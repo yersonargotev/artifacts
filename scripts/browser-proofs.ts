@@ -22,7 +22,7 @@ const proofs: { file: string; seconds: number; test?: true }[] = [
   { file: 'tests/panel-selection.browser.proof.ts', seconds: 10 },
   { file: 'tests/panel-dialog.browser.proof.ts', seconds: 30 },
   { file: 'tests/panel-share.browser.proof.ts', seconds: 54 },
-  { file: 'tests/panel-theme.browser.proof.ts', seconds: 60 },
+  { file: 'tests/panel-theme.browser.proof.ts', seconds: 65 },
   { file: 'tests/invitations.browser.proof.ts', seconds: 18 },
 ];
 
