@@ -42,7 +42,6 @@ const json = async (path: string, value: unknown) => writeFile(path, `${JSON.str
 async function load<T>(path: string): Promise<T> { return JSON.parse(await readFile(path, 'utf8')) as T; }
 async function listen(server: Server) { if (!server.listening) await once(server, 'listening'); const address = server.address(); assert(address && typeof address === 'object'); return address.port; }
 async function close(server: Server) { if ('closeAllConnections' in server) (server as Server & { closeAllConnections(): void }).closeAllConnections(); if (server.listening) await new Promise<void>((done, reject) => server.close((error) => error ? reject(error) : done())); }
-async function freePanelPort() { const reservation = createServer().listen(0, '127.0.0.1'); const port = await listen(reservation); await close(reservation); return port; }
 async function stopChild(child: ChildProcess) { if (child.exitCode !== null || child.signalCode !== null) return; child.kill('SIGTERM'); await Promise.race([once(child, 'exit'), delay(3000)]); if (child.exitCode === null && child.signalCode === null) { child.kill('SIGKILL'); await once(child, 'exit'); } }
 
 async function tool(instance: Instance, credentials: Credentials, name: string, input: unknown = {}): Promise<{ status: number; result?: ToolResult }> {
@@ -118,7 +117,9 @@ async function supervisor() {
   process.on('SIGINT', requestStop);
   const expiry = setTimeout(requestStop, 15 * 60_000);
   try {
-    const panelOrigin = `http://localhost:${await freePanelPort()}`;
+    const panelPort = createServer().listen(0, '127.0.0.1');
+    servers.push(panelPort);
+    const panelOrigin = `http://localhost:${await listen(panelPort)}`;
     let viewHandler: (request: Request) => Promise<Response> = async () => new Response('Starting', { status: 503 });
     const view = serve({ fetch: (request) => viewHandler(request), hostname: '::1', port: 0 });
     servers.push(view);
@@ -130,6 +131,7 @@ async function supervisor() {
     const client = await app.auth.api.adminCreateOAuthClient({ headers: new Headers({ cookie: app.cookie }), body: { client_name: 'Verification panel', application_type: 'native', redirect_uris: [`${panelOrigin}/auth/callback`], token_endpoint_auth_method: 'client_secret_basic', grant_types: ['authorization_code'], response_types: ['code'], scope: 'openid profile', enable_end_session: true, skip_consent: true, require_pkce: true } });
     assert(client.client_secret);
     const log = await open(join(run, 'panel.log'), 'a', 0o600);
+    await close(panelPort);
     panel = spawn(process.execPath, [entry], { cwd: root, env: { PATH: process.env.PATH, ...(args.includes('--invitations') && app.emailSink ? { EMAIL_TRANSPORT: 'file', EMAIL_FILE_PATH: app.emailSink } : {}), OWNER_EMAIL: app.config.access.ownerEmail, ALLOW_GUEST_ACCESS: String(app.config.access.allowGuests), DATABASE_URL: app.databaseUrl, DATABASE_AUTH_TOKEN: '', AUTH_URL: app.config.origin, MCP_URL: app.config.resource, DASHBOARD_URL: panelOrigin, PUBLISH_URL: viewOrigin, PUBLICATION_SERVICE_SECRET: serviceSecret, PUBLICATION_COOKIE_SECRET: cookieSecret, PANEL_CLIENT_ID: client.client_id, PANEL_CLIENT_SECRET: client.client_secret, PORT: new URL(panelOrigin).port, HOST: '127.0.0.1' }, stdio: ['ignore', log.fd, log.fd] });
     await log.close();
     panel.once('error', requestStop);
@@ -736,12 +738,22 @@ async function drive(feature: Feature) {
   }
 }
 
-async function runFeatures(names: string[], base: string) {
+async function runFeatures(names: string[], base: string, jobs: number) {
   const requested = [...new Set(names)];
   const unknown = requested.filter((feature) => !features.includes(feature as Feature));
   assert(requested.length > 0 && unknown.length === 0, `Choose run ${features.join('|')}${unknown.length ? `; unknown: ${unknown.join(', ')}` : ''}`);
   const failures: string[] = [];
-  for (const feature of requested as Feature[]) {
+  if (jobs > 1) {
+    const queue = [...requested];
+    const flags = args.filter((value) => value.startsWith('--') && value !== '--run' && value !== '--jobs');
+    await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async () => {
+      for (let feature = queue.shift(); feature; feature = queue.shift()) {
+        const child = spawn(process.execPath, ['--import', 'tsx', script, 'run', feature, '--run', base, ...flags], { cwd: root, stdio: 'inherit' });
+        const code = await new Promise<number | null>((done) => { child.once('error', () => done(null)); child.once('exit', done); });
+        if (code !== 0) failures.push(feature);
+      }
+    }));
+  } else for (const feature of requested as Feature[]) {
     run = join(base, feature);
     runtime = join(run, 'runtime');
     let launched = false;
@@ -774,7 +786,11 @@ if (process.argv[1] && resolve(process.argv[1]) === script) try {
   else if (command === 'serve') await supervisor();
   else if (command === 'doctor') { const { proof } = await doctor(); console.log(JSON.stringify(proof)); }
   else if (command === 'cleanup') await cleanup();
-  else if (command === 'run') await runFeatures(args.slice(1).filter((value, index, all) => !value.startsWith('--') && all[index - 1] !== '--run'), run);
+  else if (command === 'run') {
+    const jobs = args.includes('--jobs') ? Number(args[args.indexOf('--jobs') + 1]) : 1;
+    assert(Number.isInteger(jobs) && jobs >= 1, '--jobs takes a positive integer');
+    await runFeatures(args.slice(1).filter((value, index, all) => !value.startsWith('--') && all[index - 1] !== '--run' && all[index - 1] !== '--jobs'), run, jobs);
+  }
   else if (command === 'drive') { const feature = args[1]; assert(features.includes(feature as Feature), `Choose drive ${features.join('|')}`); await drive(feature as Feature); }
   else if (command === 'account') {
     const email = args[args.indexOf('--email') + 1];
@@ -782,7 +798,7 @@ if (process.argv[1] && resolve(process.argv[1]) === script) try {
     const { accessToken: _accessToken, ...created } = await account(email, !args.includes('--unverified'));
     console.log(JSON.stringify({ ...created, credentials: accountFile(created.email) }));
   }
-  else throw new Error('Usage: control.ts run FEATURE... [--headed] [--run PATH] | launch [--email-code] [--invitations] [--allow-guests] [--run PATH] | doctor --run PATH | drive FEATURE [--headed] --run PATH | account --email ADDRESS [--unverified] --run PATH | cleanup --run PATH');
+  else throw new Error('Usage: control.ts run FEATURE... [--jobs N] [--headed] [--run PATH] | launch [--email-code] [--invitations] [--allow-guests] [--run PATH] | doctor --run PATH | drive FEATURE [--headed] --run PATH | account --email ADDRESS [--unverified] --run PATH | cleanup --run PATH');
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exitCode = 1;
