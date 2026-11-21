@@ -48,6 +48,7 @@ async function race(input: RaceCase) {
     }
     const seedShares = (await app.client.execute('SELECT id, artifact_id, kind, value, created_by FROM artifact_share ORDER BY id')).rows;
     let acquired: number | undefined;
+    let contender: number | undefined;
     let contended = false;
     async function start(crashAfterCommit = false) {
       const typescript = import.meta.url.endsWith('.ts');
@@ -59,10 +60,12 @@ async function race(input: RaceCase) {
         if (event.event === 'commit_ok' || event.event === 'rollback_ok') for (const other of children) if (other !== child && other.connected) other.send({ rivalEnded: true });
         if (event.event === 'ready') resolve({ port: Number(event.detail.port), child });
         if (scenario === 'quota') {
+          // The two children report over separate channels, so the contender's failure can arrive before the holder's success.
           if (event.event === 'begin_ok' && acquired === undefined) acquired = event.actor;
-          if (event.event === 'begin_failed' && event.detail.code === 'SQLITE_BUSY' && acquired !== undefined && event.actor !== acquired && !contended) {
+          if (event.event === 'begin_failed' && event.detail.code === 'SQLITE_BUSY') contender ??= event.actor;
+          if (acquired !== undefined && contender !== undefined && contender !== acquired && !contended) {
             contended = true;
-            report('contention_observed', { holder: acquired, contender: event.actor });
+            report('contention_observed', { holder: acquired, contender });
             for (const process of children) process.send({ releaseTransaction: true });
           }
         }
