@@ -56,6 +56,7 @@ async function race(input: RaceCase) {
       child.stderr!.on('data', (bytes: Buffer) => report('child_stderr', { actor: child.pid, text: bytes.toString() }));
       const ready = new Promise<{ port: number; child: ChildProcess }>((resolve) => child.on('message', (event: InvitationProcessEvent) => {
         events.push(event);
+        if (event.event === 'commit_ok' || event.event === 'rollback_ok') for (const other of children) if (other !== child && other.connected) other.send({ rivalEnded: true });
         if (event.event === 'ready') resolve({ port: Number(event.detail.port), child });
         if (scenario === 'quota') {
           if (event.event === 'begin_ok' && acquired === undefined) acquired = event.actor;
@@ -66,7 +67,7 @@ async function race(input: RaceCase) {
           }
         }
       }));
-      child.send({ databaseUrl: app.databaseUrl, sink: app.emailSink, config: app.mcpOptions, crashAfterCommit, holdTransaction: scenario === 'quota' || exhaustBeginRetries });
+      child.send({ databaseUrl: app.databaseUrl, sink: app.emailSink, config: app.mcpOptions, crashAfterCommit, holdTransaction: scenario === 'quota' || exhaustBeginRetries, retryAfterRivalEnds: scenario === 'quota' || scenario === 'same-request' });
       return Promise.race([ready, once(child, 'exit').then(() => { throw new Error('API child exited before readiness'); })]);
     }
     const processes = await Promise.all([start(scenario === 'crash'), start()]);
