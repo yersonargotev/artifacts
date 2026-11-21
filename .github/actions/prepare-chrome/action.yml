@@ -1,0 +1,27 @@
+name: Prepare Chrome
+description: Use the Google Chrome on the runner image, add the fonts that Playwright installs for Chrome from a cache, and fail if any Playwright dependency for Chrome is missing.
+runs:
+  using: composite
+  steps:
+    - id: image
+      shell: bash
+      run: echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
+    - id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ~/.cache/chrome-fonts
+        key: chrome-fonts-${{ steps.image.outputs.os }}-${{ runner.arch }}-${{ hashFiles('.github/actions/prepare-chrome/action.yml') }}
+    # These are the packages that `playwright install --with-deps chrome` adds to ubuntu-24.04. The apt mirror once took 4 min to serve them, so a cache miss is the only download.
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        sudo apt-get update
+        mkdir -p ~/.cache/chrome-fonts
+        cd ~/.cache/chrome-fonts
+        apt-get download fonts-freefont-ttf fonts-ipafont-gothic fonts-tlwg-loma-otf fonts-unifont fonts-wqy-zenhei xfonts-cyrillic xfonts-encodings xfonts-scalable xfonts-utils
+    - shell: bash
+      run: sudo dpkg -i ~/.cache/chrome-fonts/*.deb
+    - shell: bash
+      run: pnpm exec playwright install-deps --dry-run chrome
+    - shell: bash
+      run: /opt/google/chrome/chrome --version
