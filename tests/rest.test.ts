@@ -1,4 +1,4 @@
-import { artifact, artifactShare } from '../packages/db/src/schema.ts';
+import { artifact, artifactShare, user } from '../packages/db/src/schema.ts';
 import { eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -209,6 +209,47 @@ test('REST sharing recovers lost committed POST and DELETE responses with the sa
     assert.equal(removed.status, 204);
     assert.equal(await removed.text(), '');
     assert.deepEqual(await (await call(path)).json(), { items: [] });
+  } finally { await app.close(); }
+});
+
+test('REST lists published artifacts shared with the caller without the owner project or slug', async () => {
+  const app = await fixture({ allowGuests: true, transport: 'rest' });
+  try {
+    const owner = api(app, (await grant(app, fullScope)).access_token);
+    const create = async (requestId: string, call = owner) => await (await call('/artifacts', 'POST', { requestId, snapshot, project: 'Private project', slug: requestId })).json() as ArtifactRead;
+    const publish = async (read: ArtifactRead, call = owner) => await (await call(`/artifacts/${read.artifactId}/publication`, 'PUT', { requestId: `${read.artifactId}-publish`, artifactId: read.artifactId, revisionId: read.revision.id, expectedPublicationVersion: 0 })).json() as { url: string };
+    const share = async (read: ArtifactRead, call = owner) => assert.equal((await call(`/artifacts/${read.artifactId}/shares`, 'POST', { requestId: `${read.artifactId}-share`, email: 'shared-guest@example.test' })).status, 201);
+    const published = await create('shared-list-published');
+    const publication = await publish(published);
+    await share(published);
+    await share(await create('shared-list-unpublished'));
+    await publish(await create('shared-list-not-shared'));
+    const signedUp = await app.auth.api.signUpEmail({ body: { name: 'Guest', email: 'shared-guest@example.test', password: app.password } });
+    await app.db.update(user).set({ emailVerified: true }).where(eq(user.id, signedUp.user.id));
+    const signIn = await app.auth.api.signInEmail({ body: { email: 'shared-guest@example.test', password: app.password }, returnHeaders: true });
+    const cookie = signIn.headers.getSetCookie().map((value) => value.split(';')[0]).join('; ');
+    const guest = api(app, (await grant({ ...app, cookie }, fullScope)).access_token);
+    const own = await create('shared-list-guest-own', guest);
+    await publish(own, guest);
+    await share(own, guest);
+
+    const response = await guest('/shared');
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), { items: [{ artifactId: published.artifactId, title: snapshot.metadata.title, ownerName: 'Test owner', url: publication.url }] }, 'only the published artifact another owner shared, without project or slug');
+    assert.deepEqual(await (await owner('/shared')).json(), { items: [] }, 'a caller with no shares gets an empty list');
+
+    const missing = await fetch(`${restBase(app.config.resource)}/shared`);
+    await error(missing, 401, 'unauthenticated');
+    assert.match(missing.headers.get('www-authenticate')!, /invalid_token/);
+    const limited = await api(app, (await grant(app, 'openid profile offline_access artifacts:write artifacts:publish')).access_token)('/shared');
+    assert.deepEqual((await error(limited, 403, 'forbidden')).details, { requiredScopes: ['artifacts:read'] });
+    assert.match(limited.headers.get('www-authenticate')!, /insufficient_scope/);
+    const wrongMethod = await guest('/shared', 'POST', {});
+    await error(wrongMethod, 405, 'method_not_allowed');
+    assert.equal(wrongMethod.headers.get('allow'), 'GET');
+    await error(await guest('/shared?limit=1'), 400, 'invalid_input');
+    await error(await guest('/shared/extra'), 404, 'not_found');
   } finally { await app.close(); }
 });
 

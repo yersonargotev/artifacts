@@ -47,8 +47,9 @@ Paths below are relative to `${API_URL}/v1`.
 | DELETE | `/artifacts/:artifactId/shares/:shareId` | `{ "requestId": "..." }` |
 | GET | `/artifacts/:artifactId/revisions/:revisionId/export` | None |
 | GET | `/projects` | None |
+| GET | `/shared` | None |
 
-Command bodies use the existing strict contracts and require `Content-Type: application/json`. Update, publish, and move bodies include `artifactId`, which must match the route. Share and unshare bodies omit route identifiers and reject them as unknown properties. Unknown or repeated query parameters fail. Sharing routes accept no query parameters. Body streaming stops after 8 MiB. Create and share return 201, including receipt replays. Unshare returns 204 with an empty body. Other successes return 200. All protected responses use `Cache-Control: no-store`.
+Command bodies use the existing strict contracts and require `Content-Type: application/json`. Update, publish, and move bodies include `artifactId`, which must match the route. Share and unshare bodies omit route identifiers and reject them as unknown properties. Unknown or repeated query parameters fail. Sharing routes and `/shared` accept no query parameters. Body streaming stops after 8 MiB. Create and share return 201, including receipt replays. Unshare returns 204 with an empty body. Other successes return 200. All protected responses use `Cache-Control: no-store`.
 
 ```sh
 curl --fail-with-body "$ARTIFACTS_SERVER/v1/identity" \
@@ -88,6 +89,8 @@ Only an artifact's owner can create, list, or revoke its shares. All three route
 
 A verified guest whose email matches a share can open the published revision. A share on an artifact that has never been published waits until publication. Revoking a share denies the guest's next read. Sharing does not grant access to owner history, export, editing, or share management.
 
+`GET /shared` lists the artifacts that other owners shared with the caller's verified email and have published. It requires `artifacts:read`, not ownership. The response is `{ "items": [{ "artifactId": "...", "title": "...", "ownerName": "...", "url": "..." }] }`, ordered by newest share and then artifact ID, with no pagination. `title` is the published revision's title, `ownerName` is the owner's display name, and `url` is the protected publication. The caller's own artifacts, including ones shared with their own email, and shared artifacts that have no publication are omitted. Items never carry the owner's ID, email, project, slug, draft title, or share roster.
+
 The typed client's `share` and `unshare` methods accept complete commands with route identifiers. `listShares` accepts `{ artifactId }`. The client projects the short HTTP bodies, validates returned shares, and resolves `unshare` with `undefined` only after an empty 204 response.
 
 ## Invitations and admission limits
@@ -110,7 +113,7 @@ Each owner has 100 invitation reservations per UTC day, based on database time. 
 
 Errors have the shape `{ "error": { "code": "conflict", "message": "Artifact head changed", "details": { "currentRevisionId": "..." } } }`. Invalid input returns 400, missing authentication 401, forbidden access 403, missing owned objects 404, conflicts 409, oversized requests 413, unsupported content types 415, unsupported methods 405 with `Allow`, and unavailable dependencies 503.
 
-Every bearer request verifies signature, claims, and fresh introspection. Artifact reads, lookups, artifact lists, search, and projects require `artifacts:read`. Create, update, move, and batch require `artifacts:write`. Publication and every sharing route require `artifacts:publish`. A missing scope returns 403 with JSON code `forbidden`, `details.requiredScopes`, and a `WWW-Authenticate` challenge containing `insufficient_scope`. The store independently verifies scopes and live sessions before receipt lookup.
+Every bearer request verifies signature, claims, and fresh introspection. Artifact reads, lookups, artifact lists, search, projects, and the shared list require `artifacts:read`. Create, update, move, and batch require `artifacts:write`. Publication and every sharing route require `artifacts:publish`. A missing scope returns 403 with JSON code `forbidden`, `details.requiredScopes`, and a `WWW-Authenticate` challenge containing `insufficient_scope`. The store independently verifies scopes and live sessions before receipt lookup.
 
 Retry a mutation with its exact complete command. Preserve omitted response fields, request ID, snapshot, and expected versions. While the artifact exists, an exact retry returns the original receipt, which can describe an older head or publication. Read fresh state separately. A conflict requires a deliberate new command, not a changed retry.
 
