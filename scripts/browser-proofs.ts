@@ -1,29 +1,30 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { availableParallelism, cpus } from 'node:os';
 import { parseArgs } from 'node:util';
 
 // Seconds each proof took in CI. The shards balance on these weights. Each run warns when a proof's time drifts past the tolerance below; refresh the weights from that log.
 const proofs: { file: string; seconds: number; test?: true }[] = [
-  { file: 'tests/browser.proof.ts', seconds: 7 },
-  { file: 'tests/sign-in-code.browser.proof.ts', seconds: 79 },
-  { file: 'tests/email-code.browser.proof.ts', seconds: 21 },
-  { file: 'tests/artifact-browser.proof.ts', seconds: 23 },
-  { file: 'tests/artifact-deletion.browser.proof.ts', seconds: 5 },
-  { file: 'tests/publication-network.proof.ts', seconds: 11 },
+  { file: 'tests/browser.proof.ts', seconds: 6 },
+  { file: 'tests/sign-in-code.browser.proof.ts', seconds: 23 },
+  { file: 'tests/email-code.browser.proof.ts', seconds: 15 },
+  { file: 'tests/artifact-browser.proof.ts', seconds: 21 },
+  { file: 'tests/artifact-deletion.browser.proof.ts', seconds: 6 },
+  { file: 'tests/publication-network.proof.ts', seconds: 13 },
   { file: 'tests/design-canvas.browser.proof.ts', seconds: 9 },
-  { file: 'tests/retained-verification.browser.proof.ts', seconds: 85, test: true },
-  { file: 'tests/retained-browser.proof.ts', seconds: 17 },
-  { file: 'tests/panel-detail.browser.proof.ts', seconds: 31 },
-  { file: 'tests/panel-library.browser.proof.ts', seconds: 12 },
-  { file: 'tests/panel-table.browser.proof.ts', seconds: 9 },
-  { file: 'tests/panel-read-mode.browser.proof.ts', seconds: 15 },
-  { file: 'tests/panel-palette.browser.proof.ts', seconds: 14 },
-  { file: 'tests/panel-move.browser.proof.ts', seconds: 9 },
-  { file: 'tests/panel-selection.browser.proof.ts', seconds: 10 },
-  { file: 'tests/panel-dialog.browser.proof.ts', seconds: 30 },
-  { file: 'tests/panel-share.browser.proof.ts', seconds: 54 },
-  { file: 'tests/panel-theme.browser.proof.ts', seconds: 265 },
-  { file: 'tests/invitations.browser.proof.ts', seconds: 18 },
+  { file: 'tests/retained-verification.browser.proof.ts', seconds: 28, test: true },
+  { file: 'tests/retained-browser.proof.ts', seconds: 19 },
+  { file: 'tests/panel-detail.browser.proof.ts', seconds: 22 },
+  { file: 'tests/panel-library.browser.proof.ts', seconds: 14 },
+  { file: 'tests/panel-table.browser.proof.ts', seconds: 12 },
+  { file: 'tests/panel-read-mode.browser.proof.ts', seconds: 19 },
+  { file: 'tests/panel-palette.browser.proof.ts', seconds: 20 },
+  { file: 'tests/panel-move.browser.proof.ts', seconds: 10 },
+  { file: 'tests/panel-selection.browser.proof.ts', seconds: 11 },
+  { file: 'tests/panel-dialog.browser.proof.ts', seconds: 26 },
+  { file: 'tests/panel-share.browser.proof.ts', seconds: 66 },
+  { file: 'tests/panel-theme.browser.proof.ts', seconds: 81 },
+  { file: 'tests/invitations.browser.proof.ts', seconds: 17 },
 ];
 
 // A proof drifts when its measured time differs from its weight by more than 25% and more than 10 s.
@@ -40,7 +41,7 @@ for (const proof of [...proofs].sort((left, right) => right.seconds - left.secon
   lightest.files.push(proof);
 }
 const shard = loads[index - 1];
-console.log(`Shard ${index}/${count} runs ${shard.files.length} proofs, about ${shard.seconds} s`);
+console.log(`Shard ${index}/${count} runs ${shard.files.length} proofs, about ${shard.seconds} s, on ${availableParallelism()} × ${cpus()[0]?.model ?? 'unknown CPU'}`);
 
 for (const proof of proofs.filter((proof) => shard.files.includes(proof))) {
   const started = Date.now();
