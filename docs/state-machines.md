@@ -203,6 +203,37 @@ Every panel mutation is a server-rendered POST followed by a redirect, so the pa
 
 The share dialog moves `Loading → Ready → Submitting → Ready | Uncertain | Denied`. `Uncertain` disables the inputs and allows only a retry of the same command. A generation counter discards a load that lands while a submit is in flight. Removing a share that another tab already removed confirms and reloads the list. `Denied` comes only from an artifact the owner cannot read.
 
+## Mobile session
+
+The app keeps its tokens and client registration in the platform secure store, and its status in memory (`apps/mobile/src/session.ts`, `session-store.ts`, `session-state.ts`). States: `Checking`, `SignedIn`, `SignedOut(notice?)`. The root layout routes `SignedIn` to the tabs and `SignedOut` to the sign-in screen.
+
+Invariants: only one refresh runs at a time, and it reads the stored tokens itself, because the provider rotates refresh tokens. Leaving `SignedIn` switches the screens to `SignedOut` first, then deletes the tokens and the last-seen cache. Each session is a generation: a refresh or a read that started in an ended session saves no tokens and caches nothing. A refresh that cannot reach the server leaves the session alone. A new install starts signed out, because iOS keeps Keychain items after the app is deleted.
+
+| From | Event | Guard | To | Code |
+| --- | --- | --- | --- | --- |
+| `Checking` | launch | first launch since install (no marker in AsyncStorage) | `SignedOut`; deletes the tokens and the registration, then writes the marker | `session-store.ts` `restore` |
+| `Checking` | launch | tokens stored | `SignedIn`, else `SignedOut` | `session-store.ts` `restore` |
+| `SignedOut` | sign-in | code exchanged | `SignedIn` | `session.ts` `signIn` |
+| `SignedOut` | sign-in | refused, dismissed, or unreachable | `SignedOut(notice)` | `session.ts` `signIn`, `session-state.ts` `signInNotice` |
+| `SignedIn` | token needed | access token expires within 30 s | refresh, or join the one in flight, then `SignedIn` | `session-store.ts` `accessToken` |
+| `SignedOut` | refresh returns | started in an ended session | unchanged; the tokens are not saved and the caller gets `SessionEnded` | `session-store.ts` `renew` |
+| `SignedIn` | refresh | `invalid_grant` | `SignedOut(expired or refused)` | `session.ts` `refresh`, `use-read.ts` |
+| `SignedIn` | refresh | network failure | unchanged; the read is offline | `session.ts` `refresh` |
+| `SignedIn` | REST 401 | — | `SignedOut(expired)` | `screen.ts` `failure`, `use-read.ts` |
+| `SignedIn` | sign-out | — | `SignedOut` | `session.ts` `signOut`, `session-store.ts` `end` |
+
+## Mobile screen read
+
+Each app screen renders one `Screen<T>` value from one read (`apps/mobile/src/screen.ts` `next`). The last-seen cache keeps the last successful response of each read, keyed by the request (`cache.ts`). Writes are never queued.
+
+| From | Event | Guard | To |
+| --- | --- | --- | --- |
+| any | started | data seen, in memory or cached | `Loading(cached)`, else `Loading` |
+| any | succeeded | — | `Ready(data, fetchedAt)`; the cache is written unless the session ended since the read started |
+| any | unreachable | data seen | `Offline(cached)`, else `Failed(error)` |
+| any | rejected | data seen | `Failed(error, cached)`, else `Failed(error)` |
+| any | unauthorized | — | `SignedOut`; the session ends |
+
 ## Findings
 
 Ranked by impact. Each confirmed finding has a runtime repro.
