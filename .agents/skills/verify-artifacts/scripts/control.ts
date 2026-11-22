@@ -203,7 +203,7 @@ async function supervisor() {
     } });
     servers.push(control);
     const instance: Instance = { id, pid: process.pid, panelPid: panel.pid!, build: hash(await readFile(entry)), ownerId: app.ownerId, auth: app.config.origin, api: app.config.apiResource!, mcp: app.config.resource, panel: panelOrigin, view: viewOrigin, control: `http://127.0.0.1:${await listen(control)}/doctor`, expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() };
-    if (app.emailSink) await json(join(runtime, 'email-code.json'), { path: app.emailSink });
+    if (app.emailSink) await json(join(runtime, 'email-code.json'), { path: app.emailSink, databaseUrl: app.databaseUrl });
     await json(join(runtime, 'credentials.json'), { controlToken, accessToken: tokens.access_token, restAccessToken: restTokens.access_token, password: app.password } satisfies Credentials);
     await json(join(run, 'instance.json'), instance);
     console.log(JSON.stringify({ ready: true, run, auth: instance.auth, api: instance.api, mcp: instance.mcp, panel: instance.panel, view: instance.view }));
@@ -220,6 +220,9 @@ async function supervisor() {
 
 const launchFlags = () => ['--email-code', '--invitations', '--allow-guests'].filter((flag) => args.includes(flag));
 
+/** The last lines of a log in this run, so a failed launch shows its cause in CI output that keeps no run directory. */
+const logTail = async (name: string) => readFile(join(run, name), 'utf8').then((text) => `--- ${name}\n${text.trimEnd().split('\n').slice(-40).join('\n')}\n`, () => '');
+
 async function launch(flags = launchFlags()) {
   const build = await readFile(entry, 'utf8').catch(() => undefined);
   assert(build !== undefined, 'Panel not built; run pnpm build');
@@ -233,7 +236,7 @@ async function launch(flags = launchFlags()) {
   child.unref();
   try {
     for (let attempt = 0; attempt < 200; attempt++) {
-      assert(child.exitCode === null, 'Supervisor exited; inspect supervisor.log');
+      if (child.exitCode !== null) throw new Error(`Supervisor exited with code ${child.exitCode}\n${await logTail('supervisor.log')}${await logTail('panel.log')}`);
       const instance = await load<Instance>(join(run, 'instance.json')).catch(() => undefined);
       if (instance) { await doctor(); console.log(JSON.stringify({ ready: true, run, panel: instance.panel, api: instance.api, mcp: instance.mcp, auth: instance.auth, view: instance.view })); return; }
       await delay(100);

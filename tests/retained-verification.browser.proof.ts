@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { after, before, test } from 'node:test';
+import { after, before, describe, test } from 'node:test';
 import { chromium, type Browser } from 'playwright';
 import { unzipSync, zipSync } from 'fflate';
 import type { ArtifactRead } from '../packages/contracts/src/index.ts';
@@ -124,71 +124,75 @@ async function run(mode: 'markers' | 'legacy', failure: Failure, falseExpectatio
   }
 }
 
-for (const mode of ['markers', 'legacy'] as const) test(`browser verifier accepts ${mode} evidence and resets interaction at both viewport sizes`, async () => {
-  const report = await run(mode, 'none');
-  assert.equal(report.status, 'passed', JSON.stringify(report.errors));
-  assert.equal(report.publication, 'verified');
-  assert.deepEqual(report.viewports, [{ width: 1280, height: 900, panel: mode, publication: mode }, { width: 390, height: 844, panel: mode, publication: mode }]);
-  assert.deepEqual(report.attachments, [{ path: 'nested/bytes.bin', bytes: 3, sha256: '26a66b061e8f48f39927c312f25293959729eee95978e2892d49d3512a5cc092' }]);
-});
+// Each test owns its server, browser context and evidence directory, so they share only the browser. Most of a test's time is spent waiting on Chrome, and the false-expectation test waits out the full expectation timeout, so it starts first.
+describe('browser verifier', { concurrency: 4 }, () => {
+  test('browser verifier rejects false content expectations', async () => {
+    const report = await run('legacy', 'none', true);
+    assert.equal(report.status, 'failed');
+    assert.match(report.errors.at(-1)!.message, /Content text expectation failed/);
+  });
 
-test('browser verifier accepts exact legacy srcdoc transport with its original network policy', async () => {
-  const report = await run('legacy', 'none', false, 'srcdoc');
-  assert.equal(report.status, 'passed', JSON.stringify(report.errors));
-  assert.equal(report.publication, 'verified');
-});
+  for (const mode of ['markers', 'legacy'] as const) test(`browser verifier accepts ${mode} evidence and resets interaction at both viewport sizes`, async () => {
+    const report = await run(mode, 'none');
+    assert.equal(report.status, 'passed', JSON.stringify(report.errors));
+    assert.equal(report.publication, 'verified');
+    assert.deepEqual(report.viewports, [{ width: 1280, height: 900, panel: mode, publication: mode }, { width: 390, height: 844, panel: mode, publication: mode }]);
+    assert.deepEqual(report.attachments, [{ path: 'nested/bytes.bin', bytes: 3, sha256: '26a66b061e8f48f39927c312f25293959729eee95978e2892d49d3512a5cc092' }]);
+  });
 
-test('browser verifier accepts the original single-span publication revision', async () => {
-  const report = await run('legacy', 'none', false, 'response', 'original');
-  assert.equal(report.status, 'passed', JSON.stringify(report.errors));
-  assert.equal(report.publication, 'verified');
-});
+  test('browser verifier accepts exact legacy srcdoc transport with its original network policy', async () => {
+    const report = await run('legacy', 'none', false, 'srcdoc');
+    assert.equal(report.status, 'passed', JSON.stringify(report.errors));
+    assert.equal(report.publication, 'verified');
+  });
 
-test('browser verifier rejects an altered original single-span publication revision', async () => {
-  const report = await run('legacy', 'sequence', false, 'response', 'original');
-  assert.equal(report.status, 'failed');
-  assert.match(report.errors.at(-1)!.message, /sequence differs/);
-});
+  test('browser verifier accepts the original single-span publication revision', async () => {
+    const report = await run('legacy', 'none', false, 'response', 'original');
+    assert.equal(report.status, 'passed', JSON.stringify(report.errors));
+    assert.equal(report.publication, 'verified');
+  });
 
-test('browser verifier rejects corrupted legacy srcdoc bytes', async () => {
-  const report = await run('legacy', 'srcdoc', false, 'srcdoc');
-  assert.equal(report.status, 'failed');
-  assert.match(report.errors.at(-1)!.message, /srcdoc bytes differ/);
-});
+  test('browser verifier rejects an altered original single-span publication revision', async () => {
+    const report = await run('legacy', 'sequence', false, 'response', 'original');
+    assert.equal(report.status, 'failed');
+    assert.match(report.errors.at(-1)!.message, /sequence differs/);
+  });
 
-for (const [mode, failure, message] of [
-  ['markers', 'partial', /partial, malformed or mismatched/],
-  ['markers', 'wrong-marker', /partial, malformed or mismatched/],
-  ['legacy', 'publication-partial', /partial, malformed or mismatched/],
-  ['legacy', 'sequence', /sequence differs/],
-  ['legacy', 'content-binding', /frame must pin the exact retained revision/],
-  ['legacy', 'content-bytes', /content bytes differ/],
-  ['legacy', 'content-policy', /content CSP differs/],
-  ['legacy', 'content-network', /content connection policy differs/],
-  ['legacy', 'content-opener', /content must isolate cross-origin openers/],
-  ['legacy', 'wrapper-opener', /wrapper must isolate cross-origin openers/],
-  ['legacy', 'preview-url', /preview URL must pin/],
-  ['legacy', 'archive', /ZIP bytes differ/],
-  ['legacy', 'attachment-bytes', /Attachment bytes differ/],
-  ['legacy', 'attachment-binding', /bind the exact artifact/],
-  ['legacy', 'publication-moved', /publication version differs/],
-  ['legacy', 'overflow', /Wrapper overflows/],
-  ['legacy', 'frame-overflow', /Content frame overflows/],
-] as const) test(`browser verifier rejects ${mode} ${failure}`, async () => {
-  const report = await run(mode, failure);
-  assert.equal(report.status, 'failed');
-  assert.match(report.errors.at(-1)!.message, message);
-});
+  test('browser verifier rejects corrupted legacy srcdoc bytes', async () => {
+    const report = await run('legacy', 'srcdoc', false, 'srcdoc');
+    assert.equal(report.status, 'failed');
+    assert.match(report.errors.at(-1)!.message, /srcdoc bytes differ/);
+  });
 
-test('browser verifier rejects false content expectations', async () => {
-  const report = await run('legacy', 'none', true);
-  assert.equal(report.status, 'failed');
-  assert.match(report.errors.at(-1)!.message, /Content text expectation failed/);
-});
+  for (const [mode, failure, message] of [
+    ['markers', 'partial', /partial, malformed or mismatched/],
+    ['markers', 'wrong-marker', /partial, malformed or mismatched/],
+    ['legacy', 'publication-partial', /partial, malformed or mismatched/],
+    ['legacy', 'sequence', /sequence differs/],
+    ['legacy', 'content-binding', /frame must pin the exact retained revision/],
+    ['legacy', 'content-bytes', /content bytes differ/],
+    ['legacy', 'content-policy', /content CSP differs/],
+    ['legacy', 'content-network', /content connection policy differs/],
+    ['legacy', 'content-opener', /content must isolate cross-origin openers/],
+    ['legacy', 'wrapper-opener', /wrapper must isolate cross-origin openers/],
+    ['legacy', 'preview-url', /preview URL must pin/],
+    ['legacy', 'archive', /ZIP bytes differ/],
+    ['legacy', 'attachment-bytes', /Attachment bytes differ/],
+    ['legacy', 'attachment-binding', /bind the exact artifact/],
+    ['legacy', 'publication-moved', /publication version differs/],
+    ['legacy', 'overflow', /Wrapper overflows/],
+    ['legacy', 'frame-overflow', /Content frame overflows/],
+  ] as const) test(`browser verifier rejects ${mode} ${failure}`, async () => {
+    const report = await run(mode, failure);
+    assert.equal(report.status, 'failed');
+    assert.match(report.errors.at(-1)!.message, message);
+  });
 
-for (const kind of ['console', 'page'] as const) test(`browser verifier records and fails content ${kind} errors`, async () => {
-  const report = await run('legacy', kind);
-  assert.equal(report.status, 'failed');
-  assert(report.errors.some((error) => error.kind === kind && error.message.includes(kind === 'console' ? 'Retained content error' : 'Retained page error')));
-  assert.match(report.errors.at(-1)!.message, /Browser emitted console\/page errors/);
+
+  for (const kind of ['console', 'page'] as const) test(`browser verifier records and fails content ${kind} errors`, async () => {
+    const report = await run('legacy', kind);
+    assert.equal(report.status, 'failed');
+    assert(report.errors.some((error) => error.kind === kind && error.message.includes(kind === 'console' ? 'Retained content error' : 'Retained page error')));
+    assert.match(report.errors.at(-1)!.message, /Browser emitted console\/page errors/);
+  });
 });
