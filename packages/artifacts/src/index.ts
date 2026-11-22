@@ -93,6 +93,13 @@ const matchExpression = (query: string) => query.split(/\s+/).map((term) => `"${
 
 const artifactReceiptSchema = artifactReadSchema.extend({ project: artifactReadSchema.shape.project.default(null), slug: artifactReadSchema.shape.slug.default(null) });
 
+// A list cursor is the keyset of the last item, "<created_at in ms>.<artifact ID>", so it outlives the deletion of that artifact.
+const listCursor = (row: { createdAt: Date; id: string }) => `${row.createdAt.getTime()}.${row.id}`;
+function listAfter(cursor: string) {
+  const [time, artifactId] = cursor.split('.') as [string, string];
+  const createdAt = new Date(Number(time));
+  return or(lt(artifact.createdAt, createdAt), and(eq(artifact.createdAt, createdAt), lt(artifact.id, artifactId)));
+}
 export function createArtifactStore(db: Database, options: { publishOrigin: string; access: AccessPolicy; sendInvitation?: InvitationSender }) {
   const admission = createAdmission(db, options.access);
   const { transaction, read, authorize, liveSession, command, receipt, replay, projectSpelling, ownedProjects, bySlug, claimSlug, publicationUrl: urlFor, callback } = createAccess(db, options);
@@ -393,12 +400,13 @@ export function createArtifactStore(db: Database, options: { publishOrigin: stri
       return read(async (connection) => {
         await authorize(connection, actor, 'artifacts:read');
         const project = input.project === undefined ? undefined : eq(artifact.project, await projectSpelling(connection, actor.userId, input.project));
+        const after = input.cursor === undefined ? undefined : listAfter(input.cursor);
         const rows = await connection.select({ artifact, title: artifactRevision.title, publication: artifactPublication }).from(artifact)
           .innerJoin(artifactRevision, and(eq(artifactRevision.artifactId, artifact.id), eq(artifactRevision.id, artifact.headRevisionId)))
           .leftJoin(artifactPublication, eq(artifactPublication.artifactId, artifact.id))
-          .where(and(eq(artifact.ownerId, actor.userId), project, input.cursor ? gt(artifact.id, input.cursor) : undefined)).orderBy(asc(artifact.id)).limit(input.limit + 1);
-        const items = rows.slice(0, input.limit).map(summary);
-        return { items, nextCursor: rows.length > input.limit ? items.at(-1)?.artifactId ?? null : null };
+          .where(and(eq(artifact.ownerId, actor.userId), project, after)).orderBy(desc(artifact.createdAt), desc(artifact.id)).limit(input.limit + 1);
+        const last = rows.length > input.limit ? rows[input.limit - 1] : undefined;
+        return { items: rows.slice(0, input.limit).map(summary), nextCursor: last ? listCursor(last.artifact) : null };
       });
     },
 

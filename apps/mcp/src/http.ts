@@ -95,7 +95,7 @@ export function createMcpApp(config: ReturnType<typeof mcpConfig>, artifacts?: A
           inputSchema: exportSchema, annotations: readOnly,
         }, async (input) => execute(() => artifacts.export(principal, input)));
         server.registerTool('artifacts_list', {
-          title: 'List artifacts', description: 'List owned artifacts in stable ID order with bounded cursor pagination. Each item includes its project name and slug, or null. Optional project returns only artifacts in that project, matched case-insensitively.',
+          title: 'List artifacts', description: 'List owned artifacts newest first by creation time, then by artifact ID, with bounded cursor pagination. Pass the opaque nextCursor unchanged as cursor for the next page. Each item includes its project name and slug, or null. Optional project returns only artifacts in that project, matched case-insensitively.',
           inputSchema: listSchema, annotations: readOnly,
         }, async (input) => execute(() => artifacts.list(principal, input)));
         server.registerTool('artifacts_search', {

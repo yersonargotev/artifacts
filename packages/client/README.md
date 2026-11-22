@@ -39,7 +39,7 @@ Every method makes one HTTP request. The client does not retry, follow redirects
 | --- | --- | --- |
 | `identity()` | None | Verified user, session, client, and scopes |
 | `create(command)` | `requestId`, complete `snapshot`, optional `project`, `slug`, and `response` | Artifact receipt |
-| `list(query?)` | Optional `limit`, `cursor`, and `project` | Artifact summaries and `nextCursor` |
+| `list(query?)` | Optional `limit`, `cursor`, and `project` | Artifact summaries newest first by creation time, then by artifact ID, and `nextCursor` |
 | `projects()` | None | `{ items: [{ name, artifactCount }] }` |
 | `search(query)` | `query`, optional `project`, `limit`, and `cursor` | `{ items: SearchHit[], nextCursor }` |
 | `read(query)` | Exactly one of `artifactId` or `slug` with optional `project`, optional `revisionId` and `response` | Artifact revision |

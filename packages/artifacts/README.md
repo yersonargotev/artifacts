@@ -16,7 +16,7 @@ Every method checks a live central session. An actor contains `userId`, `session
 | `read` | Exactly one of `artifactId` or `slug` with optional `project`, optional `revisionId` | `artifacts:read` | Complete artifact and selected revision |
 | `update` | `requestId`, `artifactId`, `expectedRevisionId`, `snapshot` | `artifacts:write` | Complete artifact and new revision |
 | `publish` | `requestId`, `artifactId`, `revisionId`, `expectedPublicationVersion` | `artifacts:publish` | Artifact ID, revision ID, version, and URL |
-| `list` | Optional `limit`, `cursor`, and `project` | `artifacts:read` | Summaries and `nextCursor` |
+| `list` | Optional `limit`, `cursor`, and `project` | `artifacts:read` | Summaries newest first by creation time, then by artifact ID, and `nextCursor` |
 | `search` | `query`, optional `project`, `limit`, and `cursor` | `artifacts:read` | Search hits and `nextCursor` |
 | `batch` | `requestId` and 1 to 25 `create`, `update`, or `move` operations | `artifacts:write` | `{ results: [{ index, artifactId, revisionId }] }` |
 | `move` | `requestId`, `artifactId`, and at least one of `project` (name or null) and `slug` (slug or null) | `artifacts:write` | Artifact ID and stored project |

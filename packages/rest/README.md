@@ -61,7 +61,7 @@ curl --fail-with-body "$ARTIFACTS_SERVER/v1/artifacts" \
 
 ## Projects
 
-A create command accepts an optional `project` name. Every artifact response and list item includes `project`, a name or null. A name that matches an existing project of the owner regardless of letter case reuses its stored spelling. `GET /artifacts?project=NAME` lists only that project's artifacts.
+A create command accepts an optional `project` name. Every artifact response and list item includes `project`, a name or null. A name that matches an existing project of the owner regardless of letter case reuses its stored spelling. `GET /artifacts?project=NAME` lists only that project's artifacts. `GET /artifacts` returns items newest first by creation time, then by artifact ID. `nextCursor` is an opaque string or null; pass it back unchanged as `cursor`. A cursor keeps working after its artifact is deleted. A malformed cursor, including a plain artifact ID from before this order, returns 400 `invalid_input`.
 
 A move command is `{ "requestId": "...", "artifactId": "...", "project": "Beta" }`. Use `"project": null` to remove the artifact from its project. The result is `{ "artifactId": "...", "project": "Beta" }` with the stored spelling. A move never creates a revision or changes the publication. Moving to the current project succeeds without change.
 

@@ -178,7 +178,7 @@ test('lists, projects, move subjects, and shares show the metadata of the revisi
     assert.deepEqual(library.cards.map(({ artifactId, title, description, kind }) => ({ artifactId, title, description, kind })).sort(byId), expected, 'library cards show the head revision');
     assert.deepEqual((await panel.library(app.owner, { q: 'published edition' })).page.cards, [], 'the library searches head titles only');
     assert.deepEqual((await panel.library(app.owner, { sort: 'title', direction: 'asc' })).page.cards.map(({ title }) => title), ['Batch created', 'Batch updated', 'First draft']);
-    assert.deepEqual((await app.store.list(app.owner)).items.map(({ artifactId, title }) => ({ artifactId, title })), titles, 'the store list shows the head revision');
+    assert.deepEqual((await app.store.list(app.owner)).items.map(({ artifactId, title }) => ({ artifactId, title })).sort(byId), titles, 'the store list shows the head revision');
     const projects = await panel.projectsIndex(app.owner);
     assert.deepEqual(projects.overview.projects.map(({ project, recent }) => ({ name: project.name, recent: recent.map(({ artifactId, title }) => ({ artifactId, title })).sort(byId) })), [{ name: 'Notes', recent: titles }], 'projects show the head revision');
     assert.deepEqual((await panel.moveSubject(app.owner, ids)).items.map(({ artifactId, title }) => ({ artifactId, title })), titles, 'move subjects show the head revision');
