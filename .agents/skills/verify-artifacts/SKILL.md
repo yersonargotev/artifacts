@@ -53,7 +53,7 @@ Launch starts a supervisor, auth, the combined MCP+REST resource, the built Astr
 
 The run uses ephemeral ports with distinct auth (`127.0.0.1`), panel (`localhost`), and viewer (`[::1]`) hosts. It never loads the normal `.env`, rewrites MCP registrations, or uses the owner's Turso database. Credentials remain in the private `runtime/` directory. Run one feature per fresh instance; the seeded MCP token expires after approximately five minutes. The supervisor automatically stops after 15 minutes. If the token expires, clean up and start a fresh run.
 
-Instances have independent databases, ports and browser contexts. They share the installed dependencies and built panel read-only: finish active runs before rebuilding. The loopback panel port is reserved and then handed to Astro; if another process wins that handoff, launch must fail rather than driving its instance.
+Instances have independent databases, ports and browser contexts. They share the installed dependencies and built panel read-only: finish active runs before rebuilding. The panel origin `http://localhost:PORT` resolves to `[::1]` or `127.0.0.1`, so the supervisor holds the port on `[::1]` for the whole run and forwards it to Astro on `127.0.0.1`; no viewer on `[::1]` can answer for the panel. The `127.0.0.1` port is reserved and then handed to Astro; if another process wins that handoff, launch must fail rather than driving its instance.
 
 ## Doctor
 

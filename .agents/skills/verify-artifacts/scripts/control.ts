@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { createServer, type Server } from 'node:net';
+import { connect, createServer, type Server } from 'node:net';
+import { pipeline } from 'node:stream';
 import { mkdir, readFile, writeFile, appendFile, open, rm } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { serve } from '@hono/node-server';
@@ -42,6 +43,19 @@ const json = async (path: string, value: unknown) => writeFile(path, `${JSON.str
 async function load<T>(path: string): Promise<T> { return JSON.parse(await readFile(path, 'utf8')) as T; }
 async function listen(server: Server) { if (!server.listening) await once(server, 'listening'); const address = server.address(); assert(address && typeof address === 'object'); return address.port; }
 async function close(server: Server) { if ('closeAllConnections' in server) (server as Server & { closeAllConnections(): void }).closeAllConnections(); if (server.listening) await new Promise<void>((done, reject) => server.close((error) => error ? reject(error) : done())); }
+/** The panel origin is http://localhost:PORT, which clients reach on [::1] or 127.0.0.1, whichever the resolver lists first. The panel listens on 127.0.0.1 only, so the supervisor holds the port on [::1] for the whole run and forwards it to the panel. Otherwise another server, such as a viewer bound to [::1] port 0, can take that port and answer for the panel. */
+async function holdPanelPort() {
+  for (let attempt = 1; ; attempt++) {
+    let port = 0;
+    const forwarder = createServer((socket) => pipeline(socket, connect(port, '127.0.0.1'), socket, () => undefined)).listen(0, '::1');
+    port = await listen(forwarder);
+    const reservation = createServer();
+    const reserved = await new Promise<boolean>((done, reject) => { reservation.once('listening', () => done(true)).once('error', (error: NodeJS.ErrnoException) => error.code === 'EADDRINUSE' ? done(false) : reject(error)).listen(port, '127.0.0.1'); });
+    if (reserved) return { port, forwarder, reservation };
+    await close(forwarder);
+    assert(attempt < 20, `No port is free on both [::1] and 127.0.0.1 after ${attempt} attempts`);
+  }
+}
 async function stopChild(child: ChildProcess) { if (child.exitCode !== null || child.signalCode !== null) return; child.kill('SIGTERM'); await Promise.race([once(child, 'exit'), delay(3000)]); if (child.exitCode === null && child.signalCode === null) { child.kill('SIGKILL'); await once(child, 'exit'); } }
 
 async function tool(instance: Instance, credentials: Credentials, name: string, input: unknown = {}): Promise<{ status: number; result?: ToolResult }> {
@@ -117,9 +131,9 @@ async function supervisor() {
   process.on('SIGINT', requestStop);
   const expiry = setTimeout(requestStop, 15 * 60_000);
   try {
-    const panelPort = createServer().listen(0, '127.0.0.1');
-    servers.push(panelPort);
-    const panelOrigin = `http://localhost:${await listen(panelPort)}`;
+    const panelPort = await holdPanelPort();
+    servers.push(panelPort.forwarder, panelPort.reservation);
+    const panelOrigin = `http://localhost:${panelPort.port}`;
     let viewHandler: (request: Request) => Promise<Response> = async () => new Response('Starting', { status: 503 });
     const view = serve({ fetch: (request) => viewHandler(request), hostname: '::1', port: 0 });
     servers.push(view);
@@ -131,19 +145,20 @@ async function supervisor() {
     const client = await app.auth.api.adminCreateOAuthClient({ headers: new Headers({ cookie: app.cookie }), body: { client_name: 'Verification panel', application_type: 'native', redirect_uris: [`${panelOrigin}/auth/callback`], token_endpoint_auth_method: 'client_secret_basic', grant_types: ['authorization_code'], response_types: ['code'], scope: 'openid profile', enable_end_session: true, skip_consent: true, require_pkce: true } });
     assert(client.client_secret);
     const log = await open(join(run, 'panel.log'), 'a', 0o600);
-    await close(panelPort);
+    await close(panelPort.reservation);
     panel = spawn(process.execPath, [entry], { cwd: root, env: { PATH: process.env.PATH, ...(args.includes('--invitations') && app.emailSink ? { EMAIL_TRANSPORT: 'file', EMAIL_FILE_PATH: app.emailSink } : {}), OWNER_EMAIL: app.config.access.ownerEmail, ALLOW_GUEST_ACCESS: String(app.config.access.allowGuests), DATABASE_URL: app.databaseUrl, DATABASE_AUTH_TOKEN: '', AUTH_URL: app.config.origin, MCP_URL: app.config.resource, DASHBOARD_URL: panelOrigin, PUBLISH_URL: viewOrigin, PUBLICATION_SERVICE_SECRET: serviceSecret, PUBLICATION_COOKIE_SECRET: cookieSecret, PANEL_CLIENT_ID: client.client_id, PANEL_CLIENT_SECRET: client.client_secret, PORT: new URL(panelOrigin).port, HOST: '127.0.0.1' }, stdio: ['ignore', log.fd, log.fd] });
     await log.close();
     panel.once('error', requestStop);
     panel.once('exit', () => { if (!shuttingDown) requestStop(); });
     let ready = false;
+    let last = 'no request';
     for (let attempt = 0; attempt < 100; attempt++) {
-      assert(!shuttingDown && panel.exitCode === null, 'Panel stayed alive during startup; inspect panel.log');
-      ready = await fetch(panelOrigin, { signal: AbortSignal.timeout(1500) }).then((response) => response.status === 200).catch(() => false);
+      assert(!shuttingDown && panel.exitCode === null, `Panel stopped during startup (exit code ${panel.exitCode}, stop requested: ${shuttingDown}); inspect panel.log`);
+      ready = await fetch(panelOrigin, { signal: AbortSignal.timeout(1500) }).then((response) => { last = `status ${response.status}`; return response.status === 200; }, (error: Error) => { last = `${error.message} ${error.cause instanceof Error ? error.cause.message : ''}`; return false; });
       if (ready) break;
       await delay(100);
     }
-    assert(ready, 'Built panel is ready');
+    assert(ready, `Panel did not answer 200 at ${panelOrigin} in 100 attempts; the last one got ${last}`);
     const tokens = await grant(app, scopes);
     const restTokens = await grant({ ...app, config: { ...app.config, resource: app.config.apiResource! } }, scopes, tokens.clientId);
     const fixtureApp = app;
@@ -800,6 +815,8 @@ if (process.argv[1] && resolve(process.argv[1]) === script) try {
   }
   else throw new Error('Usage: control.ts run FEATURE... [--jobs N] [--headed] [--run PATH] | launch [--email-code] [--invitations] [--allow-guests] [--run PATH] | doctor --run PATH | drive FEATURE [--headed] --run PATH | account --email ADDRESS [--unverified] --run PATH | cleanup --run PATH');
 } catch (error) {
-  console.error(error instanceof Error ? error.message : String(error));
+  // supervisor.log is the only record of why a supervisor exited, so serve keeps the error name and stack.
+  if (process.argv[2] === 'serve') console.error(new Date().toISOString(), error);
+  else console.error(error instanceof Error ? error.message : String(error));
   process.exitCode = 1;
 }
