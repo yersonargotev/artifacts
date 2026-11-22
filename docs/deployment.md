@@ -33,7 +33,7 @@ pnpm deploy:worker view --secrets-file /absolute/private/view.env
 pnpm deploy:worker panel --secrets-file /absolute/private/panel.env
 ```
 
-Auth, API, and panel serve their `scripts/cloudflare.ts` origins as Workers Custom Domains in the `sparkydevs.com` zone. Each declares `domains` with its origin's hostname, and `cf deploy` attaches it, creating the DNS record and certificate. They set `workersDev: true` because `cf deploy` turns the `workers.dev` host off when a Worker declares a domain without it. The publication declares no domain and stays on `workers.dev`, a separate site from the panel, as the [hostnames decision](decisions/hostnames.md) records. The configurations explicitly enable runtime `process.env` bindings through `nodejs_compat_populate_process_env`. The panel uses those bindings for its existing runtime and internal publication service checks. Auth and MCP also receive typed environment objects at their Worker entrypoints.
+Auth, API, and panel serve their `scripts/cloudflare.ts` origins as Workers Custom Domains in the `sparkydevs.com` zone. Each declares `domains` with its origin's hostname, and `cf deploy` attaches it, creating the DNS record and certificate. They set `workersDev: false`, so their old `workers.dev` hosts no longer answer. The publication declares no domain and stays on `workers.dev`, a separate site from the panel, as the [hostnames decision](decisions/hostnames.md) records. The configurations explicitly enable runtime `process.env` bindings through `nodejs_compat_populate_process_env`. The panel uses those bindings for its existing runtime and internal publication service checks. Auth and MCP also receive typed environment objects at their Worker entrypoints.
 
 The `mcp` service key now builds and deploys the `artifacts-api` Worker. Its public REST routes use `/v1`, and its MCP endpoint uses `/mcp`. The commands and `dist/workers/mcp` output directory retain the internal service key.
 
@@ -234,7 +234,7 @@ Production runs four Workers on one Cloudflare account and stores its data in th
 | Panel | `artifacts-panel` | `https://artifacts.sparkydevs.com` |
 | Publication | `artifacts-view` | `https://artifacts-view.yersonargotev.workers.dev` |
 
-`scripts/cloudflare.ts` holds the origins, and each service's `cloudflare.config.ts` holds its Worker name and custom domain. Auth, API, and panel also keep their `workers.dev` hosts until the [retirement step](#retire-the-old-hosts) turns them off.
+`scripts/cloudflare.ts` holds the origins, and each service's `cloudflare.config.ts` holds its Worker name and custom domain. Auth, API, and panel answer only on their custom domains, since the [retirement step](#retire-the-old-hosts) turned their `workers.dev` hosts off.
 
 ### Use the cf CLI
 
