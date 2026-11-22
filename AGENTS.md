@@ -52,8 +52,8 @@ pnpm 12 rejects `-s`. To shorten output, pipe it to `tail`, for example `pnpm ch
 | No chained `as` casts, `Reflect.get`, or `Reflect.apply`. | `tools/oxlint/anti-slop/` in `pnpm lint` | An error that names the rule. |
 | Document each MCP tool, CLI command, and option. | `tests/contract-surfaces.test.ts` | Names the doc and the missing item. |
 | Keep the MCP tool list current. | The schema list in `tests/artifacts.test.ts` | `tools/list` differs from the list. |
-| Map every verify-artifacts drive and Chrome proof. | `tests/verification-map.test.ts` | Names the file and the line to add. |
-| Keep the drives passing after a panel change. | The CI job `Verify drives` | Prints the assertion and the evidence path. |
+| Map every verify-artifacts drive and Chrome proof, and run every drive in CI. | `tests/verification-map.test.ts` | Names the file and the line to add. |
+| Keep the drives passing after a panel change. | The CI jobs `Verify drives 1/2` and `2/2` | Prints the assertion and the evidence path. |
 | Copy every table in the identity migration. | `tests/identity-migration.test.ts` | The copied rows differ from the source. |
 | Migrate production before the merge. | None. It needs production credentials, so the operator decides. See [Migrate the production database before merge](docs/ci-cd.md#migrate-the-production-database-before-merge). | Nothing fails. |
 | Don't pass `-s` to pnpm. | None. This file only. | pnpm 12 rejects it. |

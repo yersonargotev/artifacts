@@ -13,6 +13,10 @@ const notInRunner: Record<string, string> = {
   'tests/invitation-plain.browser.proof.ts': 'A parent and head comparison from #47; tests/invitations.test.ts and panel-share cover its checks.',
 };
 
+const notInCi: Record<string, string> = {
+  screens: 'It captures review screenshots, so people run `pnpm verify screens` by hand.',
+};
+
 const read = (path: string) => readFileSync(path, 'utf8');
 const runnerFiles = () => [...read(runner).matchAll(/file: '([^']+)'/g)].map((match) => match[1]!);
 const featureFiles = () => readdirSync(`${skill}/features`).filter((name) => name.endsWith('.md') && name !== 'README.md');
@@ -29,6 +33,19 @@ test('every control.ts drive has a feature file and a map entry', () => {
     ...(existsSync(`${skill}/features/${drive}.md`) ? [] : [`Drive \`${drive}\` has no ${skill}/features/${drive}.md. Add the recipe.`]),
     ...(index.includes(`(./${drive}.md): \`${drive}\``) ? [] : [`Drive \`${drive}\` has no entry in ${map}. Add \`- [Title](./${drive}.md): \`${drive}\` covers ...\` under ## Features.`]),
   ]);
+  assert.deepEqual(problems, [], problems.join('\n'));
+});
+
+test('the Verify drives jobs run every drive once', () => {
+  const groups = [...read('.github/workflows/ci-cd.yml').matchAll(/^ +drives: (.+)$/gm)].map((match) => match[1]!.trim().split(/\s+/));
+  const listed = groups.flat();
+  const problems = [
+    ...drives().filter((drive) => !(drive in notInCi) && !listed.includes(drive)).map((drive) => `Drive \`${drive}\` runs in no Verify drives job. Add it to a \`drives:\` list in .github/workflows/ci-cd.yml, or add it to notInCi in tests/verification-map.test.ts with a one-line reason.`),
+    ...listed.filter((drive, index) => listed.indexOf(drive) !== index).map((drive) => `Drive \`${drive}\` appears in more than one \`drives:\` list in .github/workflows/ci-cd.yml. Keep one.`),
+    ...listed.filter((drive) => !drives().includes(drive) || drive in notInCi).map((drive) => `\`${drive}\` in a \`drives:\` list in .github/workflows/ci-cd.yml is not a CI drive in control.ts. Remove it, or remove its notInCi entry.`),
+  ];
+  assert.ok(groups.length > 0, '.github/workflows/ci-cd.yml has no `drives:` list for the Verify drives jobs.');
+  assert.match(read('.github/workflows/ci-cd.yml'), /pnpm verify .*\$\{\{ matrix\.drives \}\}/, 'The Verify drives step no longer runs `${{ matrix.drives }}`, so the `drives:` lists prove nothing.');
   assert.deepEqual(problems, [], problems.join('\n'));
 });
 
