@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { availableParallelism, cpus } from 'node:os';
 import { parseArgs } from 'node:util';
 
 // Seconds each proof took in CI. The shards balance on these weights. Each run warns when a proof's time drifts past the tolerance below; refresh the weights from that log.
@@ -11,7 +12,7 @@ const proofs: { file: string; seconds: number; test?: true }[] = [
   { file: 'tests/artifact-deletion.browser.proof.ts', seconds: 5 },
   { file: 'tests/publication-network.proof.ts', seconds: 11 },
   { file: 'tests/design-canvas.browser.proof.ts', seconds: 9 },
-  { file: 'tests/retained-verification.browser.proof.ts', seconds: 85, test: true },
+  { file: 'tests/retained-verification.browser.proof.ts', seconds: 26, test: true },
   { file: 'tests/retained-browser.proof.ts', seconds: 17 },
   { file: 'tests/panel-detail.browser.proof.ts', seconds: 31 },
   { file: 'tests/panel-library.browser.proof.ts', seconds: 12 },
@@ -40,7 +41,7 @@ for (const proof of [...proofs].sort((left, right) => right.seconds - left.secon
   lightest.files.push(proof);
 }
 const shard = loads[index - 1];
-console.log(`Shard ${index}/${count} runs ${shard.files.length} proofs, about ${shard.seconds} s`);
+console.log(`Shard ${index}/${count} runs ${shard.files.length} proofs, about ${shard.seconds} s, on ${availableParallelism()} × ${cpus()[0]?.model ?? 'unknown CPU'}`);
 
 for (const proof of proofs.filter((proof) => shard.files.includes(proof))) {
   const started = Date.now();
