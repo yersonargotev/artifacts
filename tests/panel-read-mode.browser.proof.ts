@@ -37,7 +37,8 @@ const list = (page: Page) => page.getByRole('navigation', { name: 'Artefactos', 
 const titles = (page: Page) => list(page).locator('.reader-item-title').allTextContents();
 const current = (page: Page) => list(page).locator('[aria-current=page] .reader-item-title').allTextContents();
 const frameSrc = (page: Page) => page.locator('iframe.reader-preview').getAttribute('src');
-const artifactParam = (page: Page) => new URL(page.url()).searchParams.get('artifact');
+// Playwright updates page.url() from a browser event that can arrive after a key press resolves, so read the page's own location.
+const artifactParam = async (page: Page) => new URL(await page.evaluate(() => location.href)).searchParams.get('artifact');
 const pane = (page: Page) => page.locator('[data-reader-pane]');
 const position = async (page: Page) => (await pane(page).locator('.reader-position').count()) ? pane(page).locator('.reader-position').textContent() : null;
 /** The pane's Anterior or Siguiente link: its href, or null when it is disabled, which also leaves it out of the tab order. */
@@ -155,7 +156,7 @@ try {
   await list(page).getByRole('link', { name: /^Notas sin publicar/ }).click();
   await showsPreview(page, draft, 'Cuerpo de Notas sin publicar');
   assert.equal(await sameDocument(), true, 'clicking a row swaps the preview without a navigation');
-  assert.equal(artifactParam(page), draft.artifactId);
+  assert.equal(await artifactParam(page), draft.artifactId);
   assert.deepEqual(await current(page), ['Notas sin publicar']);
   assert.equal(await page.locator('#reader-title').textContent(), 'Notas sin publicar');
   assert.equal(await pane(page).locator('.reader-head-meta .artifact-status').textContent(), 'Sin publicar');
@@ -172,20 +173,20 @@ try {
     return getComputedStyle(document.querySelector('.reader-document')!).opacity;
   }), '1', 'j replaces the pane with the next document at full opacity, without fading it in over the panel background');
   await showsPreview(page, published, 'Cuerpo de Guía publicada');
-  assert.equal(artifactParam(page), published.artifactId);
+  assert.equal(await artifactParam(page), published.artifactId);
   assert.deepEqual(await current(page), ['Guía publicada']);
   assert.equal(await position(page), '3 de 3', 'j moves the position with the selection');
   assert.equal(await stepHref(page, 'Siguiente'), null, 'the last row of the last page has no next artifact');
   assert.equal(await publishButton(page).count(), 0, 'a published selection offers no publish button');
   await page.keyboard.press('j');
-  assert.equal(artifactParam(page), published.artifactId, 'j stops at the last row');
+  assert.equal(await artifactParam(page), published.artifactId, 'j stops at the last row');
   await list(page).getByRole('link', { name: /^Guía publicada/ }).focus();
   await page.keyboard.press('ArrowUp');
   await showsPreview(page, draft, 'Cuerpo de Notas sin publicar');
   assert.equal(await page.evaluate(() => document.activeElement?.querySelector('.reader-item-title')?.textContent), 'Notas sin publicar');
   await page.getByRole('searchbox', { name: 'Buscar artefactos', exact: true }).focus();
   await page.keyboard.press('k');
-  assert.equal(artifactParam(page), draft.artifactId, 'typing in the search box does not move the selection');
+  assert.equal(await artifactParam(page), draft.artifactId, 'typing in the search box does not move the selection');
   assert.equal(await sameDocument(), true);
   await pane(page).getByRole('link', { name: 'Anterior', exact: true }).click();
   await showsPreview(page, pending, 'Contenido nuevo del borrador');
@@ -193,7 +194,7 @@ try {
   assert.equal(await sameDocument(), true, 'Anterior moves within the page without a navigation');
   await pane(page).getByRole('link', { name: 'Siguiente', exact: true }).click();
   await showsPreview(page, draft, 'Cuerpo de Notas sin publicar');
-  assert.equal(artifactParam(page), draft.artifactId);
+  assert.equal(await artifactParam(page), draft.artifactId);
   checks.push('j and ArrowUp move the selection, position, and URL without reloading, the pane links do the same, and typing in an input is ignored');
 
   await page.goBack();
@@ -227,7 +228,7 @@ try {
   assert.equal(await stepHref(page, 'Anterior'), null);
   assert.equal(await stepHref(page, 'Siguiente'), null);
   await page.keyboard.press('j');
-  assert.equal(artifactParam(page), archive[25]!.artifactId);
+  assert.equal(await artifactParam(page), archive[25]!.artifactId);
   await page.goBack();
   await page.waitForURL(`${app.dashboard}/read?project=Archivo&artifact=${archive[0]!.artifactId}`);
   await showsPreview(page, archive[0]!, 'Cuerpo de Archivo 00');
@@ -324,17 +325,17 @@ try {
   const indexFrame = linking.frameLocator('iframe.reader-preview');
   await indexFrame.getByRole('link', { name: 'Abrir destino', exact: true }).waitFor();
   await linking.waitForTimeout(800);
-  assert.equal(artifactParam(linking), index.artifactId, 'a message the artifact posts without a click inside it is ignored');
+  assert.equal(await artifactParam(linking), index.artifactId, 'a message the artifact posts without a click inside it is ignored');
   await indexFrame.getByRole('link', { name: 'Ir a la sección', exact: true }).click();
   await indexFrame.getByRole('link', { name: 'Cerrar sesión', exact: true }).click();
   await linking.waitForTimeout(500);
-  assert.deepEqual([new URL(linking.url()).pathname, artifactParam(linking)], ['/read', index.artifactId], 'a link within the page and a link to a panel route that is not a reader or detail page stay in the frame');
+  assert.deepEqual([new URL(linking.url()).pathname, await artifactParam(linking)], ['/read', index.artifactId], 'a link within the page and a link to a panel route that is not a reader or detail page stay in the frame');
   await indexFrame.getByRole('link', { name: 'Abrir destino', exact: true }).click();
   await showsPreview(linking, target, 'Inicio del destino');
-  assert.deepEqual([artifactParam(linking), await current(linking), await linking.evaluate(() => Boolean(document.querySelector('[data-reader-swapped]')))], [target.artifactId, ['Destino enlazado'], true], 'a link to a row of the list opens it in place and marks its row');
+  assert.deepEqual([await artifactParam(linking), await current(linking), await linking.evaluate(() => Boolean(document.querySelector('[data-reader-swapped]')))], [target.artifactId, ['Destino enlazado'], true], 'a link to a row of the list opens it in place and marks its row');
   await linking.goBack();
   await showsPreview(linking, index, 'Abrir el final');
-  assert.equal(artifactParam(linking), index.artifactId, 'Back returns to the artifact that held the link');
+  assert.equal(await artifactParam(linking), index.artifactId, 'Back returns to the artifact that held the link');
   await linking.waitForTimeout(800);
   await indexFrame.getByRole('link', { name: 'Abrir el final', exact: true }).click();
   await linking.frameLocator('iframe.reader-preview').getByText('Fin del destino', { exact: true }).waitFor();
