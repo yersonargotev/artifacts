@@ -7,6 +7,7 @@ import { artifactParam, historyPage, historyQuery, revisionMarks, type Detail } 
 import { publicationLabels, publicationState } from '../../src/library.ts';
 import type { Tail } from '../../src/pages.ts';
 import { cachedOf, unreachable } from '../../src/screen.ts';
+import { PublishAction } from '../../src/publish-action.tsx';
 import { ScreenView } from '../../src/screen-view.tsx';
 import { SharesSection } from '../../src/shares-section.tsx';
 import { usePages } from '../../src/use-pages.ts';
@@ -32,7 +33,7 @@ export default function ArtifactDetail() {
           data={pages?.items}
           keyExtractor={(item) => item.id}
           refreshControl={<RefreshControl refreshing={read.screen.kind === 'loading'} onRefresh={() => void Promise.all([read.refresh(), shares.refresh()])} />}
-          ListHeaderComponent={<Header artifact={artifact} shares={shares} />}
+          ListHeaderComponent={<Header artifact={artifact} refresh={read.refresh} shares={shares} />}
           ListFooterComponent={pages && <Footer tail={pages.tail} loadMore={loadMore} retry={retry} />}
           renderItem={({ item }) => <RevisionRow revision={item} marks={revisionMarks(item.id, artifact)} />}
         />
@@ -41,7 +42,7 @@ export default function ArtifactDetail() {
   );
 }
 
-function Header({ artifact, shares }: { artifact: Detail['artifact']; shares: Read<ListSharesResult> }) {
+function Header({ artifact, refresh, shares }: { artifact: Detail['artifact']; refresh: () => Promise<void>; shares: Read<ListSharesResult> }) {
   const state = publicationState(artifact);
   const { publication } = artifact;
   return (
@@ -56,6 +57,7 @@ function Header({ artifact, shares }: { artifact: Detail['artifact']; shares: Re
         <Text style={styles.heading}>Publicación</Text>
         <Text style={[styles.state, styles[state]]}>{publicationLabels[state]}</Text>
         {publication && <Button title="Abrir publicación" onPress={() => void WebBrowser.openBrowserAsync(publication.url)} />}
+        <PublishAction artifact={artifact} refresh={refresh} />
       </View>
       <SharesSection artifactId={artifact.artifactId} published={publication !== null} read={shares} />
       <Text style={[styles.heading, styles.historyHeading]}>Historial de revisiones</Text>
