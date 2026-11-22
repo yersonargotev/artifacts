@@ -1,6 +1,6 @@
 # Artifacts contracts
 
-`@yargote/artifacts-contracts` contains strict domain schemas, types, `ArtifactError`, snapshot serialization, and pure retained-edit helpers. It has no database, ZIP, server, or CLI dependency. Node 24 or later is required.
+`@yargote/artifacts-contracts` contains strict domain schemas, types, `ArtifactError`, snapshot serialization, and pure retained-edit helpers. It has no database, ZIP, server, or CLI dependency. It hashes with `@noble/hashes` and uses no Node `Buffer` or `crypto.subtle`, so it also runs on React Native's Hermes engine. Node 24 or later is required.
 
 ```sh
 npm install @yargote/artifacts-contracts@0.1.0-beta.11

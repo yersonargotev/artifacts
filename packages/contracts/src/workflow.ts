@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ArtifactError, artifactReadSchema, batchOperationSchema, batchSchema, createSchema, decodeFile, locator, locatorRule, readByIdSchema, snapshotSchema, updateSchema, type ArtifactRead, type BatchInput, type Revision, type Snapshot, type UpdateInput } from './index.ts';
+import { utf8Bytes } from './bytes.ts';
 import { canonicalJson, sha256 } from './serialization.ts';
 
 export type { UpdateInput } from './index.ts';
@@ -46,7 +47,7 @@ export async function summarizeRevision(revision: Revision): Promise<RevisionSum
   return {
     ...identity,
     metadata: { title: snapshot.metadata.title, description: snapshot.metadata.description },
-    content: { kind: snapshot.content.kind, utf8Bytes: Buffer.byteLength(snapshot.content.text) },
+    content: { kind: snapshot.content.kind, utf8Bytes: utf8Bytes(snapshot.content.text).length },
     files: await summarizeFiles(snapshot.files),
   };
 }

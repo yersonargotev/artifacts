@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { artifactReadSchema, batchResultSchema, batchSchema, createSchema, exportSchema, historySchema, listSchema, listSharesSchema, moveResultSchema, moveSchema, publishResultSchema, publishSchema, readSchema, searchResultSchema, searchSchema, shareCommandResultSchema, shareResultSchema, shareSchema, unshareSchema, updateSchema, type ArtifactRead, type BatchResult, type SearchResult, type Share, type ShareResult, type UpdateInput } from '@yargote/artifacts-contracts';
 import { compactArtifactReadSchema, historyResultSchema, httpErrorSchema, identitySchema, listResultSchema, projectsResultSchema, restBase, sharedWithMeResultSchema, summaryHistoryResultSchema, type Identity } from '@yargote/artifacts-contracts/http';
+import { sha256 } from '@yargote/artifacts-contracts/serialization';
 import type { CompactArtifactRead } from '@yargote/artifacts-contracts/workflow';
 
 export type { ArtifactRead, Share, SharedArtifactSummary, Snapshot, UpdateInput } from '@yargote/artifacts-contracts';
@@ -237,8 +238,7 @@ export function createArtifactHttpClient(options: {
         const filename = /^attachment; filename="([A-Za-z0-9._-]+\.zip)"$/.exec(disposition ?? '')?.[1];
         const digest = response.headers.get('x-artifact-sha256');
         if (!filename || !digest || !/^[a-f0-9]{64}$/.test(digest) || response.headers.get('content-type')?.split(';')[0].trim() !== 'application/zip') throw new HttpError(response.status, 'invalid_response', 'The server returned invalid archive headers');
-        const actualDigest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes))), (byte) => byte.toString(16).padStart(2, '0')).join('');
-        if (actualDigest !== digest) throw new HttpError(response.status, 'archive_digest_mismatch', 'The archive SHA-256 does not match its response header');
+        if (await sha256(bytes) !== digest) throw new HttpError(response.status, 'archive_digest_mismatch', 'The archive SHA-256 does not match its response header');
         return { filename, mediaType: 'application/zip' as const, bytes, sha256: digest };
       }, undefined, maxArchiveBytes);
     },

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { base64ByteLength, decodeBase64, utf8Bytes } from './bytes.ts';
 
 const identifier = z.string().min(1).max(128);
 const requestId = z.string().min(8).max(128);
@@ -10,7 +11,7 @@ const fileSchema = z.strictObject({
   encoding: z.enum(['utf8', 'base64']),
   data: z.string().max(1_398_104).refine((data) => data.isWellFormed(), 'File text must contain well-formed Unicode'),
 }).superRefine((file, context) => {
-  if (file.encoding === 'base64' && Buffer.from(file.data, 'base64').toString('base64') !== file.data) context.addIssue({ code: 'custom', path: ['data'], message: 'Use canonical padded base64' });
+  if (file.encoding === 'base64' && decodeBase64(file.data) === undefined) context.addIssue({ code: 'custom', path: ['data'], message: 'Use canonical padded base64' });
 });
 
 const canvasId = z.string().regex(/^[A-Za-z0-9_-]{1,40}$/, 'Use 1 to 40 letters, digits, underscores, or hyphens').refine((id) => id !== '__proto__', 'Use an id other than __proto__');
@@ -75,7 +76,7 @@ export const snapshotSchema = z.strictObject({
 });
 
 export function snapshotBytes(snapshot: Snapshot): number {
-  return Buffer.byteLength(JSON.stringify(snapshot.metadata)) + Buffer.byteLength(snapshot.content.text) + snapshot.files.reduce((total, file) => total + Buffer.byteLength(file.path) + Buffer.byteLength(file.mediaType) + decodeFile(file).length, 0);
+  return utf8Bytes(JSON.stringify(snapshot.metadata)).length + utf8Bytes(snapshot.content.text).length + snapshot.files.reduce((total, file) => total + utf8Bytes(file.path).length + utf8Bytes(file.mediaType).length + (file.encoding === 'utf8' ? utf8Bytes(file.data).length : base64ByteLength(file.data)), 0);
 }
 
 export type CanvasIndex = z.infer<typeof canvasIndexSchema>;
@@ -229,7 +230,10 @@ export class ArtifactError extends Error {
 }
 
 export function decodeFile(file: { encoding: 'utf8' | 'base64'; data: string }): Uint8Array {
-  return Buffer.from(file.data, file.encoding === 'utf8' ? 'utf8' : 'base64');
+  if (file.encoding === 'utf8') return utf8Bytes(file.data);
+  const bytes = decodeBase64(file.data);
+  if (!bytes) throw new TypeError('Use canonical padded base64');
+  return bytes;
 }
 
 export const publicationSchema = z.strictObject({ revisionId: identifier, version: z.number().int().positive(), url: z.url() });
