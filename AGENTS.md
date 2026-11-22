@@ -51,6 +51,7 @@ pnpm 12 rejects `-s`. To shorten output, pipe it to `tail`, for example `pnpm ch
 | Import contracts only from `@yargote/artifacts-contracts`. | `pnpm check` | TS2307 or TS2459 on the old import. |
 | Leave no Oxlint warning. | `pnpm lint` | Exit 1 on any warning or error. |
 | No chained `as` casts, `Reflect.get`, or `Reflect.apply`. | `tools/oxlint/anti-slop/` in `pnpm lint` | An error that names the rule. |
+| No `Buffer`, `crypto.subtle`, or Node `buffer` and `crypto` imports in the contracts and the client, because the mobile app runs them on Hermes. | `anti-slop/no-buffer-or-crypto-subtle` in `pnpm lint` | An error that names the rule and the replacement. |
 | Document each MCP tool, CLI command, and option. | `tests/contract-surfaces.test.ts` | Names the doc and the missing item. |
 | Keep the MCP tool list current. | The schema list in `tests/artifacts.test.ts` | `tools/list` differs from the list. |
 | Map every verify-artifacts drive and Chrome proof, and run every drive in CI. | `tests/verification-map.test.ts` | Names the file and the line to add. |
