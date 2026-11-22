@@ -186,7 +186,7 @@ async function supervisor() {
     } });
     servers.push(control);
     const instance: Instance = { id, pid: process.pid, panelPid: panel.pid!, build: hash(await readFile(entry)), ownerId: app.ownerId, auth: app.config.origin, api: app.config.apiResource!, mcp: app.config.resource, panel: panelOrigin, view: viewOrigin, control: `http://127.0.0.1:${await listen(control)}/doctor`, expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() };
-    if (app.emailSink) await json(join(runtime, 'email-code.json'), { path: app.emailSink });
+    if (app.emailSink) await json(join(runtime, 'email-code.json'), { path: app.emailSink, databaseUrl: app.databaseUrl });
     await json(join(runtime, 'credentials.json'), { controlToken, accessToken: tokens.access_token, restAccessToken: restTokens.access_token, password: app.password } satisfies Credentials);
     await json(join(run, 'instance.json'), instance);
     console.log(JSON.stringify({ ready: true, run, auth: instance.auth, api: instance.api, mcp: instance.mcp, panel: instance.panel, view: instance.view }));
