@@ -7,10 +7,10 @@ export const workerCompatibility = {
 export const workerObservability = { enabled: true, headSamplingRate: 1 };
 
 export const workerOrigins = {
-  AUTH_URL: 'https://artifacts-auth.yersonargotev.workers.dev',
-  API_URL: 'https://artifacts-api.yersonargotev.workers.dev',
-  MCP_URL: 'https://artifacts-api.yersonargotev.workers.dev/mcp',
-  DASHBOARD_URL: 'https://artifacts-panel.yersonargotev.workers.dev',
+  AUTH_URL: 'https://artifacts-auth.sparkydevs.com',
+  API_URL: 'https://artifacts-api.sparkydevs.com',
+  MCP_URL: 'https://artifacts-api.sparkydevs.com/mcp',
+  DASHBOARD_URL: 'https://artifacts.sparkydevs.com',
   PUBLISH_URL: 'https://artifacts-view.yersonargotev.workers.dev',
 };
 
@@ -26,6 +26,8 @@ export type WorkerConfiguration<Environment> = {
     compatibilityFlags: string[];
     entrypoint: string;
     observability: { enabled: boolean; headSamplingRate: number };
+    domains?: string[];
+    workersDev?: boolean;
     env: { [Name in keyof Environment]-?: Binding };
   };
 };

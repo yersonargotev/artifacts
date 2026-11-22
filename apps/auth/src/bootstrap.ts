@@ -22,15 +22,17 @@ try {
       if (!link) await auth.api.adminLinkClientResource({ headers, params: { identifier: resource, client_id: clientId } });
     }
   }
+  const panelCallback = `${config.dashboard}/auth/callback`;
   for (const kind of ['PANEL', 'MCP_INTROSPECTION'] as const) {
     const id = process.env[`${kind}_CLIENT_ID`];
     if (id) {
       const existing = await db.select().from(oauthClient).where(eq(oauthClient.clientId, id)).get();
       if (!existing) throw new Error(`${kind}_CLIENT_ID does not exist in this database`);
       if (kind === 'MCP_INTROSPECTION') await ensureResourceLink(id);
+      if (kind === 'PANEL' && existing.redirectUris !== JSON.stringify([panelCallback])) await auth.api.adminUpdateOAuthClient({ headers, body: { client_id: id, update: { redirect_uris: [panelCallback] } } });
       continue;
     }
-    const redirectUri = kind === 'PANEL' ? `${config.dashboard}/auth/callback` : `${new URL(config.resource).origin}/oauth/unused`;
+    const redirectUri = kind === 'PANEL' ? panelCallback : `${new URL(config.resource).origin}/oauth/unused`;
     const result = await auth.api.adminCreateOAuthClient({ headers, body: {
       client_name: kind === 'PANEL' ? 'Artifacts dashboard' : 'Artifacts MCP resource',
       redirect_uris: [redirectUri],

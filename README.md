@@ -8,13 +8,13 @@ Create an artifact from Claude Code, Codex, the standalone CLI, or direct HTTP, 
 
 | Service | URL |
 | --- | --- |
-| Panel | https://artifacts-panel.yersonargotev.workers.dev |
-| REST | https://artifacts-api.yersonargotev.workers.dev/v1 |
-| MCP | https://artifacts-api.yersonargotev.workers.dev/mcp |
-| Authorization | https://artifacts-auth.yersonargotev.workers.dev |
+| Panel | https://artifacts.sparkydevs.com |
+| REST | https://artifacts-api.sparkydevs.com/v1 |
+| MCP | https://artifacts-api.sparkydevs.com/mcp |
+| Authorization | https://artifacts-auth.sparkydevs.com |
 | Publication | https://artifacts-view.yersonargotev.workers.dev |
 
-These are the checked-in deployment targets. When upgrading a previous deployment, complete the [migration procedure](docs/deployment.md#migrate-the-api-hostname) before changing existing connections.
+These are the checked-in deployment targets. When upgrading a previous deployment, complete the [migration procedure](docs/deployment.md#migrate-to-sparkydevscom-hostnames) before changing existing connections.
 
 The publication Worker is separate from the panel. It receives no database or authoring credentials. For every document and attachment request, the authenticated internal service checks the live central session and authorizes the owner or a viewer whose verified email matches a current share. Anonymous document requests redirect to login; anonymous attachments return 401. Revoked access returns 403. Backend failures return 503 without content.
 
@@ -23,10 +23,10 @@ The publication Worker is separate from the panel. It receives no database or au
 After the hostname migration, register the HTTP MCP endpoint and complete its OAuth browser login. Existing local registrations can remain under another name.
 
 ```sh
-codex mcp add artifacts-cloud --url https://artifacts-api.yersonargotev.workers.dev/mcp
+codex mcp add artifacts-cloud --url https://artifacts-api.sparkydevs.com/mcp
 codex mcp login artifacts-cloud --scopes openid,profile,offline_access,artifacts:read,artifacts:write,artifacts:publish
 
-claude mcp add --scope user --transport http artifacts-cloud https://artifacts-api.yersonargotev.workers.dev/mcp
+claude mcp add --scope user --transport http artifacts-cloud https://artifacts-api.sparkydevs.com/mcp
 claude mcp login artifacts-cloud
 ```
 
@@ -43,7 +43,7 @@ Use Node 24 or later. The public beta uses three MIT packages under `@yargote`; 
 ```sh
 npm install --global @yargote/artifacts-cli@0.1.0-beta.11
 artifacts --version
-export ARTIFACTS_SERVER='https://artifacts-api.yersonargotev.workers.dev'
+export ARTIFACTS_SERVER='https://artifacts-api.sparkydevs.com'
 artifacts login
 artifacts whoami
 ```
@@ -147,7 +147,7 @@ pnpm identity:bootstrap
 pnpm dev
 ```
 
-`configure` creates an ignored mode-0600 `.env` and preserves an existing file. Read the owner credentials in your editor. Bootstrap preserves existing identities and configured client secrets. For an existing `.env`, add `API_URL=http://127.0.0.1:4101` and rerun `pnpm identity:bootstrap` before restarting the services. Set local `ARTIFACTS_SERVER` to that API origin and sign in again. Without `API_URL`, the previous REST routes under `/mcp/v1` remain in use.
+`configure` creates an ignored mode-0600 `.env` and preserves an existing file. Read the owner credentials in your editor. Bootstrap preserves existing identities and configured client secrets, and moves an existing panel client's redirect URI to `DASHBOARD_URL`. For an existing `.env`, add `API_URL=http://127.0.0.1:4101` and rerun `pnpm identity:bootstrap` before restarting the services. Set local `ARTIFACTS_SERVER` to that API origin and sign in again. Without `API_URL`, the previous REST routes under `/mcp/v1` remain in use.
 
 Local hosts are authorization `http://localhost:4100`, API `http://127.0.0.1:4101` with REST at `/v1` and MCP at `/mcp`, panel `http://127.0.0.1:4321`, and publication `http://[::1]:4102`. Keep these distinct cookie hosts. `pnpm dev` supervises all four services. Each also has a `dev:<service>` command; use `dev:dashboard` for the panel.
 
@@ -165,7 +165,7 @@ pnpm identity:migrate --source-env .env --target-env .env.turso
 
 The migration uses a consistent source snapshot and one destination transaction. It preserves all application tables and typed values, checks exact rows and foreign keys, rejects incompatible or conflicting target state, and can replay before destination writers start. It does not change either environment file. Change the database configuration only after verification.
 
-Preserve `BETTER_AUTH_SECRET` with the copied signing keys. Public issuer or callback changes require fresh confidential clients and fresh CLI OAuth, using the same canonical owner. The bootstrap supports an explicitly selected private file:
+Preserve `BETTER_AUTH_SECRET` with the copied signing keys. A public issuer change requires fresh CLI and MCP OAuth with the same canonical owner. A callback change needs only a bootstrap rerun, which moves the existing panel client to the new `DASHBOARD_URL` callback and keeps its ID and secret. The bootstrap supports an explicitly selected private file:
 
 ```sh
 ARTIFACTS_ENV_FILE=.env.deploy pnpm identity:bootstrap
