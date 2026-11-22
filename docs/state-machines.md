@@ -234,6 +234,21 @@ Each app screen renders one `Screen<T>` value from one read (`apps/mobile/src/sc
 | any | rejected | data seen | `Failed(error, cached)`, else `Failed(error)` |
 | any | unauthorized | — | `SignedOut`; the session ends |
 
+## Mobile paged list
+
+A paged screen reads its first page as a screen read, so the first page is cached and refreshed there. The pages after it live in memory as `Pages<T>`, the loaded items and a `Tail` (`apps/mobile/src/pages.ts` `nextPages`, `use-pages.ts`). States of the tail: `More(cursor)`, `Loading(cursor)`, `Failed(cursor, error)`, `End`.
+
+Invariants: at most one page request runs, and only a response for the cursor in flight changes the list. A new first page, from the cache, the network, or a pull to refresh, restarts the tail from its `nextCursor`. Scrolling requests only from `More`; `Failed` waits for the retry button.
+
+| From | Event | Guard | To |
+| --- | --- | --- | --- |
+| — | first page | `nextCursor` | `More(nextCursor)`, else `End` |
+| `More` | scrolled to the end | — | `Loading(cursor)` |
+| `Failed` | retry | — | `Loading(cursor)` |
+| `Loading(cursor)` | page loaded for `cursor` | `nextCursor` | items appended, `More(nextCursor)`, else `End` |
+| `Loading(cursor)` | page failed for `cursor` | — | `Failed(cursor, error)`; an auth failure ends the session instead |
+| `Loading(cursor)` | response for another cursor | — | unchanged |
+
 ## Findings
 
 Ranked by impact. Each confirmed finding has a runtime repro.
