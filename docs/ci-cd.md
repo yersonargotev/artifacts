@@ -8,7 +8,10 @@ Each job runs in its own Ubuntu 24.04 workspace with Node 24 and the package man
 
 | Job | Commands and evidence |
 | --- | --- |
-| `checks` | Frozen dependency installation, `pnpm check`, `pnpm lint`, and `pnpm test`. A newer validation can cancel stale checks for the same ref. |
+| `checks` | Frozen dependency installation, `pnpm check`, and `pnpm lint`. A newer validation can cancel stale checks for the same ref. |
+| `test` | Three matrix shards. Each runs `tests/*.test.ts` with `node --test --test-shard <n>/3`, so together they run every file of `pnpm test`. |
+| `packages` | `pnpm test:packages`. |
+| `packages-native` | `pnpm test:packages:native`. |
 | `browser` | Three matrix shards. Each runs a frozen installation, `.github/actions/prepare-chrome`, and `pnpm test:browser --shard <n>/3`, then uploads its evidence as `browser-<n>-…`. Shard 1 also runs the REST and CLI browser proof. The proofs require real Google Chrome, IPv6 loopback, and an active UDP control. They run on the current Google Chrome stable. The action reads its version from the Google apt index, installs its package and the fonts that `--with-deps` adds from caches, checks the package hash, fails if `playwright install-deps --dry-run chrome` reports a missing package, and fails if the installed Chrome has another version. |
 | `workers` | Frozen installation, `pnpm build:workers`, and `deploy:worker --dry-run` for all four services without production credentials. |
 
@@ -18,7 +21,7 @@ The Worker artifact contains only `dist/workers/auth`, `mcp`, `panel`, and `view
 
 ## Production eligibility
 
-Production requires a push to `refs/heads/main` and successful `checks`, `browser`, and `workers` jobs. The `production` GitHub environment restricts deployments to `main`. See [Configure GitHub production releases](deployment.md#configure-github-production-releases) for setup.
+Production requires a push to `refs/heads/main` and successful `checks`, `test`, `packages`, `packages-native`, `browser`, `verify`, and `workers` jobs. The `production` GitHub environment restricts deployments to `main`. See [Configure GitHub production releases](deployment.md#configure-github-production-releases) for setup.
 
 The fixed `artifacts-production` concurrency group permits one running release. It does not cancel that release when a newer push arrives. GitHub can replace a pending run with a newer pending run, so the workflow does not promise to release every push. [GitHub concurrency documentation](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) describes the pending-run behavior.
 
