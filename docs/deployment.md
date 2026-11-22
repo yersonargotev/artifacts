@@ -39,28 +39,167 @@ The `mcp` service key now builds and deploys the `artifacts-api` Worker. Its pub
 
 The authorization Worker's CIMD transport approves only the exact Codex and Claude metadata document URLs in `apps/auth/src/metadata-worker.ts`. It never follows redirects or fetches unapproved JWKS locations. The local Node service retains the pinned DNS transport. Codex metadata returned 403 in the earlier local workerd probe. Both actual deployed CLI OAuth flows subsequently succeeded through the exact vendor transport; Claude created and published a revision and Codex updated, published, read history, and exported its original revision. The local probe result did not establish production reachability. [Execution evidence](../.audit/artifact-e2e/runtime.md) records the final observed gates.
 
-## Migrate the API hostname
+## Migrate to sparkydevs.com hostnames
 
-The checked-in target is `https://artifacts-api.yersonargotev.workers.dev`. Historical acceptance reports describe the previous `artifacts-mcp` address. Follow this procedure when upgrading that deployment. This migration uses a `workers.dev` hostname and requires no custom-domain DNS changes.
+This procedure moves the panel, the REST and MCP API, and the authorization server from `*.yersonargotev.workers.dev` to `sparkydevs.com` subdomains in one direct cutover, with no second issuer. The [hostnames decision](decisions/hostnames.md) records why the publication stays on `workers.dev`. The owner runs every step. Each step says whether it reads or changes production.
 
-1. Review the private deployment environment. Set `API_URL=https://artifacts-api.yersonargotev.workers.dev` and `MCP_URL=https://artifacts-api.yersonargotev.workers.dev/mcp`. Keep the existing database, owner identity, and confidential client credentials. `API_URL` must be an origin, and `MCP_URL` must be that same origin followed by `/mcp`.
-2. Run `ARTIFACTS_ENV_FILE=.env.deploy pnpm identity:bootstrap` against that reviewed environment. This seeds both resources and links the existing introspection client to both. Repeat runs preserve the client ID and secret. Complete this before the new Worker receives authenticated requests. Do not pass owner bootstrap credentials to CI.
-3. Build and inspect the bundles with `pnpm build:workers` and each service's `deploy:worker --dry-run` command above. `API_URL` is a public text binding in auth, API, and panel configuration. It does not belong in the runtime secret JSON.
-4. After deployment is authorized, deploy auth, `mcp`, view, and panel in that order using the checked bundles and existing per-service secret files. The `mcp` deployment creates `artifacts-api`; it does not rename or retire the previous Worker.
-5. Run the release's read-only smoke checks. They require exact origin metadata, exact `/mcp` metadata, and HTTP 401 for anonymous MCP and REST requests. Also verify native CLI login and the actual MCP clients against the new address. A passing `/health` response alone does not establish OAuth compatibility.
-6. Set `ARTIFACTS_SERVER` to the new API origin and run `artifacts login`. Reconnect MCP clients to the new `/mcp` URL and complete their OAuth login. Credentials and retained operation files remain bound to their original resource. Do not rewrite old operation files or redirect bearer requests to the new hostname.
-7. Keep the previous Worker until its retirement is deliberate. Keeping that Worker alone does not establish continued authorization at the old address. Verify old-client support separately if it is needed during cutover. Preserve the prior checked bundles and auth bindings for rollback.
+| Service | Old origin | New origin |
+| --- | --- | --- |
+| Panel | `https://artifacts-panel.yersonargotev.workers.dev` | `https://artifacts.sparkydevs.com` |
+| REST and MCP | `https://artifacts-api.yersonargotev.workers.dev` | `https://artifacts-api.sparkydevs.com` |
+| Authorization | `https://artifacts-auth.yersonargotev.workers.dev` | `https://artifacts-auth.sparkydevs.com` |
+| Publication | `https://artifacts-view.yersonargotev.workers.dev` | unchanged |
 
-The two metadata documents must identify different resources.
+### Know what the cutover changes
+
+- The issuer moves from `https://artifacts-auth.yersonargotev.workers.dev/api/auth` to `https://artifacts-auth.sparkydevs.com/api/auth`. Every browser session, panel cookie, CLI token, and MCP token stops working, and every client signs in again.
+- The REST resource becomes `https://artifacts-api.sparkydevs.com`, and the MCP resource becomes `https://artifacts-api.sparkydevs.com/mcp`.
+- The publication host does not change, so invitation links already sent by email keep working.
+- No schema migration runs. Bootstrap writes two kinds of rows: resource links for the introspection client, and the panel client's redirect URI.
+- The runtime secret union does not change. The origins are text bindings in each `cloudflare.config.ts`, so `ARTIFACTS_RUNTIME_SECRETS` keeps its current value.
+- Auth, API, and panel keep answering on their `workers.dev` hosts until [retirement](#retire-the-old-hosts). After the release, those hosts run the new version, so use only the new hosts.
+
+### Check the zone, the names, and the bundles
+
+You run this step. It reads production and changes nothing.
+
+1. Confirm that the `sparkydevs.com` zone belongs to the Workers account. In the output, the `sparkydevs.com` zone must show the same account ID as `CLOUDFLARE_ACCOUNT_ID`.
 
 ```sh
-curl --fail-with-body https://artifacts-api.yersonargotev.workers.dev/.well-known/oauth-protected-resource
-curl --fail-with-body https://artifacts-api.yersonargotev.workers.dev/.well-known/oauth-protected-resource/mcp
+export CLOUDFLARE_ACCOUNT_ID=<account id>
+pnpm exec cf zones list
 ```
 
-The first document's `resource` must equal the API origin. The second must equal the same origin with `/mcp`. REST tokens target the origin, and MCP tokens target `/mcp`. Both use the same account issuer and artifact store.
+2. Confirm that no DNS record exists at `artifacts`, `artifacts-api`, or `artifacts-auth`. The custom domain attach creates these records. A record that already exists at one of these names conflicts with the attach, so remove it before you merge.
 
-For an existing local `.env`, add `API_URL=http://127.0.0.1:4101`, keep `MCP_URL=http://127.0.0.1:4101/mcp`, rerun `pnpm identity:bootstrap`, and restart the services. Set local `ARTIFACTS_SERVER` to the API origin and sign in again. Omitting `API_URL` preserves the previous REST resource and routes under `/mcp/v1`.
+```sh
+pnpm exec cf dns records list --zone sparkydevs.com
+```
+
+3. Build the bundles and run the dry runs from [Deploy checked local bundles](#deploy-checked-local-bundles). A dry run validates each `worker.config.json` and uploads nothing. It does not print the domains. Read them in `dist/workers/<service>/.cloudflare/output/v0/workers/default/worker.config.json`. Auth, `mcp`, and panel must each show `domains` with their new hostname and `workersDev: true`. The view config must have no `domains`.
+
+### Move the identity data to the new origins
+
+You run this step before the merge. It changes the production database.
+
+1. In the private `.env.deploy`, set the new origins. Keep `PUBLISH_URL`, the database credentials, the owner, and the client credentials unchanged.
+
+```sh
+AUTH_URL=https://artifacts-auth.sparkydevs.com
+API_URL=https://artifacts-api.sparkydevs.com
+MCP_URL=https://artifacts-api.sparkydevs.com/mcp
+DASHBOARD_URL=https://artifacts.sparkydevs.com
+```
+
+2. Run bootstrap against that file. Do not pass owner bootstrap credentials to CI.
+
+```sh
+ARTIFACTS_ENV_FILE=.env.deploy pnpm identity:bootstrap
+```
+
+Bootstrap links the introspection client to the new MCP and API resource identifiers and keeps the old links. It sets the panel client's only redirect URI to `https://artifacts.sparkydevs.com/auth/callback`. Both clients keep their IDs and secrets, and a rerun changes nothing.
+
+From this moment, the deployed panel on the old host cannot complete sign-in, because its callback is no longer registered. The cutover has a single user, so this gap is acceptable. Merge soon after bootstrap.
+
+### Merge and let CI deploy
+
+You merge. CI changes production.
+
+Merge the change into `main`. The production job deploys auth, `mcp` (the `artifacts-api` Worker), view, and panel in that order. For auth, API, and panel, `cf deploy` uploads the new version and then attaches the custom domain. Cloudflare creates the DNS record and issues the certificate. After the four deployments, the job runs the [read-only smoke](ci-cd.md#read-only-production-smoke) against the new origins.
+
+If the smoke fails right after the first attach, the cause is usually a certificate that Cloudflare is still issuing. Each probe makes four attempts 1.5 seconds apart, and a new certificate can take longer than that. The deployed Workers stay in place. Wait a few minutes, then rerun only the smoke from a checkout of the merged `main`. The command reads `PUBLICATION_SERVICE_SECRET` from the private runtime JSON and prints `Production read-only smoke passed` on success.
+
+```sh
+PUBLICATION_SERVICE_SECRET="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).PUBLICATION_SERVICE_SECRET' /absolute/private/runtime.json)" \
+	node --import tsx -e 'import("./scripts/release-production.ts").then(({ smokeProduction }) => smokeProduction(process.env.PUBLICATION_SERVICE_SECRET)).then(() => console.log("Production read-only smoke passed"))'
+```
+
+If a domain attach fails, `cf deploy` exits non-zero after it has deployed that Worker's new version, and the release stops before the next Worker. Earlier Workers run the new version, and later Workers still run the old one. The job log names the failed service but not the Cloudflare error, because the release discards `cf` output. To read the error and retry only the attach, build the same commit locally and apply the triggers without uploading a version. Replace `panel` with the failed service key.
+
+```sh
+pnpm build:workers panel
+cd dist/workers/panel && pnpm exec cf workers triggers deploy --prebuilt
+```
+
+Fix the cause, such as a conflicting DNS record or a missing token permission. Then rerun the failed jobs of the original push run, as [Release behavior](ci-cd.md#release-behavior) describes. The rerun deploys all four Workers again and then runs the smoke.
+
+### Check the new hosts by hand
+
+You run this step. It reads production and changes nothing.
+
+The two protected-resource documents must name different resources and the new issuer. In the first document, `resource` must be `https://artifacts-api.sparkydevs.com`. In the second, `resource` must be `https://artifacts-api.sparkydevs.com/mcp`. In both, `authorization_servers` must be `["https://artifacts-auth.sparkydevs.com/api/auth"]`.
+
+```sh
+curl --fail-with-body https://artifacts-api.sparkydevs.com/.well-known/oauth-protected-resource
+curl --fail-with-body https://artifacts-api.sparkydevs.com/.well-known/oauth-protected-resource/mcp
+```
+
+In the OpenID configuration, `issuer` must be `https://artifacts-auth.sparkydevs.com/api/auth`.
+
+```sh
+curl --fail-with-body https://artifacts-auth.sparkydevs.com/api/auth/.well-known/openid-configuration
+```
+
+Anonymous requests to MCP and REST must both print `401`.
+
+```sh
+curl -s -o /dev/null -w '%{http_code}\n' https://artifacts-api.sparkydevs.com/mcp
+curl -s -o /dev/null -w '%{http_code}\n' https://artifacts-api.sparkydevs.com/v1/identity
+```
+
+A passing `/health` response alone does not prove OAuth compatibility.
+
+### Reconnect the CLI and the MCP clients
+
+You run this step on your own machine. It creates new sessions and tokens in production.
+
+Sign in to the CLI against the new API origin. If your shell exports `ARTIFACTS_SERVER`, set it to `https://artifacts-api.sparkydevs.com` first, because it overrides the saved connection.
+
+```sh
+artifacts login --server https://artifacts-api.sparkydevs.com
+artifacts whoami
+```
+
+Replace the Claude Code and Codex registrations, then complete each OAuth login.
+
+```sh
+claude mcp remove --scope user artifacts-cloud
+claude mcp add --scope user --transport http artifacts-cloud https://artifacts-api.sparkydevs.com/mcp
+claude mcp login artifacts-cloud
+
+codex mcp remove artifacts-cloud
+codex mcp add artifacts-cloud --url https://artifacts-api.sparkydevs.com/mcp
+codex mcp login artifacts-cloud --scopes openid,profile,offline_access,artifacts:read,artifacts:write,artifacts:publish
+```
+
+Credentials and retained operation files stay bound to their original resource. Do not rewrite old operation files or redirect bearer requests to the new hostname.
+
+### Open a shared publication
+
+You run this step in a browser. It reads production and creates a panel session.
+
+Open a shared publication link of the form `https://artifacts-view.yersonargotev.workers.dev/a/<artifact id>`. It must redirect through `https://artifacts.sparkydevs.com/publication/open`, ask you to sign in if you have no panel session, and then render the artifact.
+
+### Roll back before retirement
+
+Rollback works only while the old `workers.dev` hosts are on. It changes the production database and the Workers.
+
+1. Restore the old origins in `.env.deploy` and rerun `ARTIFACTS_ENV_FILE=.env.deploy pnpm identity:bootstrap`. The panel client's redirect URI moves back to `https://artifacts-panel.yersonargotev.workers.dev/auth/callback`. The old resource links still exist.
+2. Revert the merge on `main` through a pull request, and let CI deploy the previous configuration. The custom domains stay attached, because the previous configuration declares no domains and `cf deploy` leaves existing ones alone.
+3. Sign in again on the old hosts, and reconnect the CLI and the MCP clients to `https://artifacts-api.yersonargotev.workers.dev`.
+
+Rollback moves the issuer back, so it cannot keep anything that the new issuer created. Sessions, panel cookies, CLI tokens, and MCP tokens from the new hosts stop working. Do not count on the sessions and tokens from before the cutover either. Sign in again.
+
+### Retire the old hosts
+
+Retire the old hosts only after the bundle check, the bootstrap, the release, the manual checks, the reconnection, and the publication check have all passed. This step changes production.
+
+1. In a follow-up pull request, set `workersDev: false` in `apps/auth/cloudflare.config.ts`, `apps/mcp/cloudflare.config.ts`, and `apps/dashboard/cloudflare.config.ts`. Change the `workersDev` expectation in `tests/worker-config.test.ts` to match. Merge it, and let CI deploy it. The view Worker keeps its `workers.dev` host.
+2. Optionally, delete the stale `artifacts-mcp` Worker. It served the API before `artifacts-api` and is not a current production Worker. Never delete `artifacts-auth`, `artifacts-api`, `artifacts-panel`, or `artifacts-view`.
+
+```sh
+pnpm exec cf workers delete artifacts-mcp --force
+```
 
 ## Configure GitHub production releases
 
