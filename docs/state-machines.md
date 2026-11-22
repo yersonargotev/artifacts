@@ -251,7 +251,7 @@ Invariants: at most one page request runs, and only a response for the cursor in
 
 ## Mobile share write
 
-The detail's share section reads the share list as its own screen read and runs one write at a time as a `ShareWrite` (`apps/mobile/src/shares.ts` `next`, `shares-section.tsx`). States: `Idle`, `Confirming(unshare)`, `Sending(intent)`, `Done(intent, notification?)`, `Failed(invalid email)`, `Failed(intent, error)`. An intent carries its request ID.
+The detail reads the share list as a second screen read, which its pull to refresh reloads with the detail, and the share section runs one write at a time as a `ShareWrite` (`apps/mobile/src/shares.ts` `next`, `shares-section.tsx`). States: `Idle`, `Confirming(unshare)`, `Sending(intent)`, `Done(intent, notification?)`, `Failed(invalid email)`, `Failed(intent, error)`. An intent carries its request ID.
 
 Invariants: a request starts only on the move into `Sending`, so an invalid address never reaches the network. A tap that repeats the failed intent (the same normalized address and notify choice, or the same share) reuses its request ID, so the server replays a write it already applied. Nothing retries on its own, and writes are never queued offline. Shares are sent with `requireNew`, so an address that already has access fails as `exists` instead of sending a second invitation.
 
