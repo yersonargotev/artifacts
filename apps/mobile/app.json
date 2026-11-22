@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "Artifacts",
+    "slug": "artifacts",
+    "scheme": "com.sparkydevs.artifacts",
+    "version": "0.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "com.sparkydevs.artifacts",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.sparkydevs.artifacts",
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-web-browser",
+      "expo-secure-store"
+    ],
+    "platforms": [
+      "ios",
+      "android"
+    ]
+  }
+}

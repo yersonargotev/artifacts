@@ -8,7 +8,7 @@
   },
   "scripts": {
     "prepare:native": "node scripts/prepare-native.mjs",
-    "check": "tsc --noEmit && pnpm --filter @artifacts/dashboard check",
+    "check": "tsc --noEmit && pnpm --filter @artifacts/dashboard check && pnpm --filter @artifacts/mobile check",
     "lint": "oxlint --deny-warnings",
     "build": "pnpm --filter @artifacts/dashboard build",
     "test": "node --import tsx --test tests/*.test.ts",
