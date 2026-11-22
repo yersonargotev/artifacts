@@ -12,7 +12,7 @@ Each job runs in its own Ubuntu 24.04 workspace with Node 24 and the package man
 | `test` | Three matrix shards. Each runs `tests/*.test.ts` with `node --test --test-shard <n>/3`, so together they run every file of `pnpm test`. |
 | `packages` | `pnpm test:packages`. |
 | `packages-native` | `pnpm test:packages:native`. |
-| `browser` | Three matrix shards. Each runs a frozen installation, `playwright install --with-deps chrome`, and `pnpm test:browser --shard <n>/3`, then uploads its evidence as `browser-<n>-…`. Shard 1 also runs the REST and CLI browser proof. The proofs require real Google Chrome, IPv6 loopback, and an active UDP control. |
+| `browser` | Three matrix shards. Each runs a frozen installation, `.github/actions/prepare-chrome`, and `pnpm test:browser --shard <n>/3`, then uploads its evidence as `browser-<n>-…`. Shard 1 also runs the REST and CLI browser proof. The proofs require real Google Chrome, IPv6 loopback, and an active UDP control. They run on the current Google Chrome stable. The action reads its version from the Google apt index, installs its package and the fonts that `--with-deps` adds from caches, checks the package hash, fails if `playwright install-deps --dry-run chrome` reports a missing package, and fails if the installed Chrome has another version. |
 | `workers` | Frozen installation, `pnpm build:workers`, and `deploy:worker --dry-run` for all four services without production credentials. |
 
 The browser and Worker jobs use different workspaces because their Astro build targets replace the same panel output directory. Browser evidence includes only three fixture screenshots and `publication-network.json`. Uploads exclude authentication state, traces, databases, browser profiles, and downloaded artifacts.

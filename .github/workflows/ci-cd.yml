@@ -99,7 +99,7 @@ jobs:
       - uses: ./.github/actions/prepare-pnpm
       - uses: ./.github/actions/prepare-native
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chrome
+      - uses: ./.github/actions/prepare-chrome
       - run: pnpm test:browser --shard ${{ matrix.shard }}/3
       - if: matrix.shard == 1
         run: node --import tsx tests/rest-cli.browser.proof.ts
@@ -132,7 +132,7 @@ jobs:
       - uses: ./.github/actions/prepare-pnpm
       - uses: ./.github/actions/prepare-native
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chrome
+      - uses: ./.github/actions/prepare-chrome
       - run: pnpm verify identity authoring cli projects slugs links search batch preview publication export sharing design
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: failure()
