@@ -1,7 +1,13 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as AuthSession from 'expo-auth-session';
 import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
+import { useSyncExternalStore } from 'react';
+import { HttpError } from '@yargote/artifacts-client';
 import { protectedResourceMetadataSchema } from '@yargote/artifacts-contracts/http';
+import { createLastSeenCache } from './cache.ts';
+import { refreshNotice, SessionEnded, signInNotice, type Session, type SignInFailure } from './session-state.ts';
+import { createSessionStore, type Tokens } from './session-store.ts';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -9,13 +15,25 @@ export const resource = 'https://artifacts-api.sparkydevs.com';
 const redirectUri = 'com.sparkydevs.artifacts:/oauth/callback';
 const scopes = ['openid', 'profile', 'offline_access', 'artifacts:read', 'artifacts:write', 'artifacts:publish'];
 
+// Cached reads hold the signed-in user's data, so they live and die with the session. Tokens stay in SecureStore only.
+export const lastSeen = createLastSeenCache(AsyncStorage);
+
 type Registration = { issuer: string; clientId: string };
-type Tokens = { accessToken: string; refreshToken?: string; expiresAt: number };
 type Provider = { issuer: string; discovery: AuthSession.DiscoveryDocument };
+
+const store = createSessionStore({ secrets: SecureStore, storage: AsyncStorage, cache: lastSeen, refresh });
+
+export const { session, accessToken, remember } = store;
+export const restoreSession = store.restore;
+export const endSession = store.end;
+
+export function useSession(): Session {
+  return useSyncExternalStore(store.subscribe, store.session);
+}
 
 async function provider(): Promise<Provider> {
   const response = await fetch(`${resource}/.well-known/oauth-protected-resource`);
-  if (!response.ok) throw new Error(`Resource metadata failed with HTTP ${response.status}`);
+  if (!response.ok) throw new HttpError(response.status, 'invalid_response', `Resource metadata failed with HTTP ${response.status}`);
   const metadata = protectedResourceMetadataSchema.parse(await response.json());
   if (metadata.resource !== resource) throw new Error('Resource metadata does not match the API URL');
   const issuer = metadata.authorization_servers[0]!;
@@ -40,50 +58,57 @@ async function clientId({ issuer, discovery }: Provider): Promise<string> {
       redirect_uris: [redirectUri], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], scope: scopes.join(' '),
     }),
   });
-  if (!response.ok) throw new Error(`Client registration failed with HTTP ${response.status}`);
+  if (!response.ok) throw new HttpError(response.status, 'invalid_response', `Client registration failed with HTTP ${response.status}`);
   const registered: { client_id: string } = await response.json();
   await SecureStore.setItemAsync('registration', JSON.stringify({ issuer, clientId: registered.client_id } satisfies Registration));
   return registered.client_id;
 }
 
-async function save(response: AuthSession.TokenResponse, previousRefreshToken?: string): Promise<Tokens> {
+function tokensOf(response: AuthSession.TokenResponse, previousRefreshToken?: string): Tokens {
   const refreshToken = response.refreshToken ?? previousRefreshToken;
-  const tokens: Tokens = { accessToken: response.accessToken, expiresAt: (response.issuedAt + (response.expiresIn ?? 0)) * 1000, ...(refreshToken ? { refreshToken } : {}) };
-  await SecureStore.setItemAsync('tokens', JSON.stringify(tokens));
-  return tokens;
+  return { accessToken: response.accessToken, expiresAt: (response.issuedAt + (response.expiresIn ?? 0)) * 1000, ...(refreshToken ? { refreshToken } : {}) };
 }
 
-export async function signedIn(): Promise<boolean> {
-  return (await readJson<Tokens>('tokens')) !== undefined;
+function signInFailure(error: unknown): SignInFailure {
+  if (error instanceof AuthSession.ResponseError) return { kind: 'refused', code: error.code, ...(error.description ? { description: error.description } : {}) };
+  if (error instanceof HttpError) return error.status === 0 ? { kind: 'unreachable' } : { kind: 'refused', code: error.code };
+  // React Native's fetch rejects with a TypeError when the network fails.
+  return error instanceof TypeError ? { kind: 'unreachable' } : { kind: 'refused', code: 'unexpected_error' };
 }
 
 export async function signIn(): Promise<void> {
-  const current = await provider();
-  const client = await clientId(current);
-  const request = new AuthSession.AuthRequest({ clientId: client, redirectUri, scopes, usePKCE: true, extraParams: { resource } });
-  const result = await request.promptAsync(current.discovery);
-  if (result.type !== 'success') throw new Error(result.type === 'error' ? result.error?.message ?? 'Authorization failed' : `Sign-in ended: ${result.type}`);
-  const tokens = await AuthSession.exchangeCodeAsync({ clientId: client, code: result.params.code!, redirectUri, extraParams: { code_verifier: request.codeVerifier!, resource } }, current.discovery);
-  await save(tokens);
+  try {
+    const current = await provider();
+    const client = await clientId(current);
+    const request = new AuthSession.AuthRequest({ clientId: client, redirectUri, scopes, usePKCE: true, extraParams: { resource } });
+    const result = await request.promptAsync(current.discovery);
+    if (result.type === 'error') {
+      const code = result.params.error ?? result.error?.code ?? 'authorization_failed';
+      const description = result.params.error_description ?? result.error?.description;
+      return endSession(signInNotice({ kind: 'refused', code, ...(description ? { description } : {}) }));
+    }
+    if (result.type !== 'success') return endSession(signInNotice({ kind: 'dismissed' }));
+    const tokens = await AuthSession.exchangeCodeAsync({ clientId: client, code: result.params.code!, redirectUri, extraParams: { code_verifier: request.codeVerifier!, resource } }, current.discovery);
+    await store.signedIn(tokensOf(tokens));
+  } catch (error) {
+    await endSession(signInNotice(signInFailure(error)));
+  }
 }
 
-export async function signOut(): Promise<void> {
-  await SecureStore.deleteItemAsync('tokens');
+export function signOut(): Promise<void> {
+  return endSession();
 }
 
-let refreshing: Promise<Tokens> | undefined;
-
-// One refresh at a time: the provider rotates refresh tokens.
-export async function accessToken(): Promise<string> {
-  const tokens = await readJson<Tokens>('tokens');
-  if (!tokens) throw new Error('Not signed in');
-  if (tokens.expiresAt > Date.now() + 30_000) return tokens.accessToken;
-  const refreshToken = tokens.refreshToken;
-  if (!refreshToken) throw new Error('Session expired');
-  refreshing ??= (async () => {
+async function refresh(refreshToken: string): Promise<Tokens> {
+  try {
     const current = await provider();
     const response = await AuthSession.refreshAsync({ clientId: await clientId(current), refreshToken, extraParams: { resource } }, current.discovery);
-    return save(response, refreshToken);
-  })().finally(() => { refreshing = undefined; });
-  return (await refreshing).accessToken;
+    return tokensOf(response, refreshToken);
+  } catch (error) {
+    if (error instanceof AuthSession.TokenError) throw new SessionEnded(refreshNotice({ code: error.code, ...(error.description ? { description: error.description } : {}) }));
+    if (error instanceof HttpError) throw error;
+    // Without a network the refresh cannot tell whether the session is still valid, so the screen shows what it last saw instead of signing out.
+    throw new HttpError(0, 'network_error', 'The sign-in server could not be reached', {}, { cause: error });
+  }
 }
+

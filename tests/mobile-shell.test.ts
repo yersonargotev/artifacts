@@ -4,6 +4,7 @@ import { HttpError } from '../packages/client/src/index.ts';
 import { createLastSeenCache, type KeyValueStorage } from '../apps/mobile/src/cache.ts';
 import { failure, next, type ReadEvent, type Screen } from '../apps/mobile/src/screen.ts';
 import { notices, refreshNotice, SessionEnded, signInNotice } from '../apps/mobile/src/session-state.ts';
+import { createSessionStore, type SecretStorage, type Tokens } from '../apps/mobile/src/session-store.ts';
 
 type List = { titles: string[] };
 const run = (events: ReadEvent<List>[], from: Screen<List> = { kind: 'loading' }) => events.reduce(next<List>, from);
@@ -109,4 +110,115 @@ test('a refused or failed sign-in explains itself', () => {
   assert.equal(signInNotice({ kind: 'refused', code: 'invalid_request' }), notices.failed);
   assert.equal(refreshNotice({ code: 'invalid_grant', description: 'Account access is disabled' }), notices.refused);
   assert.equal(refreshNotice({ code: 'invalid_grant', description: 'invalid refresh token' }), notices.expired);
+});
+
+function memorySecrets(entries: Record<string, string> = {}): SecretStorage & { items: Map<string, string> } {
+  const items = new Map(Object.entries(entries));
+  return {
+    items,
+    getItemAsync: async (key) => items.get(key) ?? null,
+    setItemAsync: async (key, value) => { items.set(key, value); },
+    deleteItemAsync: async (key) => { items.delete(key); },
+  };
+}
+
+function gate() {
+  let open!: () => void;
+  const opened = new Promise<void>((resolve) => { open = resolve; });
+  return { open, opened };
+}
+
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+const expired = (refreshToken: string) => JSON.stringify({ accessToken: 'old', refreshToken, expiresAt: 0 } satisfies Tokens);
+const renewed = (): Tokens => ({ accessToken: 'new', refreshToken: 'r2', expiresAt: Date.now() + 3_600_000 });
+
+function installedStorage() {
+  const storage = memoryStorage();
+  storage.items.set('installed', 'true');
+  return storage;
+}
+
+test('signing out while a refresh is in flight keeps the session ended after the refresh returns', async () => {
+  const secrets = memorySecrets({ tokens: expired('r1') });
+  const storage = installedStorage();
+  const answer = gate();
+  const store = createSessionStore({ secrets, storage, cache: createLastSeenCache(storage), refresh: async () => { await answer.opened; return renewed(); } });
+  await store.restore();
+  const token = store.accessToken();
+  await tick();
+  await store.end();
+  answer.open();
+  await assert.rejects(token, SessionEnded);
+  assert.equal(secrets.items.has('tokens'), false, 'the refreshed tokens are not saved');
+  const relaunched = createSessionStore({ secrets, storage, cache: createLastSeenCache(storage), refresh: async () => renewed() });
+  await relaunched.restore();
+  assert.deepEqual(relaunched.session(), { kind: 'signed-out' });
+});
+
+test('a new install starts signed out even when the platform kept the old tokens and registration', async () => {
+  const secrets = memorySecrets({ tokens: JSON.stringify(renewed()), registration: '{"issuer":"https://auth.example.test","clientId":"c1"}' });
+  const storage = memoryStorage();
+  const store = createSessionStore({ secrets, storage, cache: createLastSeenCache(storage), refresh: async () => renewed() });
+  await store.restore();
+  assert.deepEqual(store.session(), { kind: 'signed-out' });
+  assert.deepEqual([...secrets.items], []);
+  await store.signedIn(renewed());
+  const relaunched = createSessionStore({ secrets, storage, cache: createLastSeenCache(storage), refresh: async () => renewed() });
+  await relaunched.restore();
+  assert.deepEqual(relaunched.session(), { kind: 'signed-in' });
+});
+
+test('a read that resolves while sign-out clears the cache is not cached for the next account', async () => {
+  const storage = installedStorage();
+  const cache = createLastSeenCache(storage);
+  const store = createSessionStore({ secrets: memorySecrets({ tokens: JSON.stringify(renewed()) }), storage, cache, refresh: async () => renewed() });
+  await store.restore();
+  await store.remember()(['identity'], { data: 'owner', fetchedAt: 1 });
+  assert.deepEqual(await cache.get(['identity']), { data: 'owner', fetchedAt: 1 }, 'a read during the session is cached');
+  const remember = store.remember();
+  const listKeys = storage.getAllKeys;
+  storage.getAllKeys = async () => {
+    const keys = await listKeys();
+    await remember(['artifacts.list'], { data: 'previous owner', fetchedAt: 2 });
+    return keys;
+  };
+  await store.end();
+  assert.equal(await cache.get(['artifacts.list']), undefined);
+  assert.equal(await cache.get(['identity']), undefined);
+});
+
+test('a caller that read the tokens before another refresh rotated them does not send the old refresh token', async () => {
+  const secrets = memorySecrets({ tokens: expired('r1') });
+  const paused: (() => void)[] = [];
+  let pause = false;
+  const read = secrets.getItemAsync;
+  secrets.getItemAsync = async (key) => {
+    const value = await read(key);
+    if (pause) await new Promise<void>((resolve) => paused.push(resolve));
+    return value;
+  };
+  const storage = installedStorage();
+  const answer = gate();
+  const sent: string[] = [];
+  const store = createSessionStore({
+    secrets, storage, cache: createLastSeenCache(storage),
+    refresh: async (refreshToken) => {
+      sent.push(refreshToken);
+      if (sent.filter((token) => token === refreshToken).length > 1) throw new SessionEnded(notices.expired);
+      await answer.opened;
+      return renewed();
+    },
+  });
+  await store.restore();
+  const first = store.accessToken();
+  await tick();
+  pause = true;
+  const second = store.accessToken();
+  await tick();
+  answer.open();
+  assert.equal(await first, 'new');
+  pause = false;
+  for (const resume of paused) resume();
+  assert.equal(await second, 'new');
+  assert.deepEqual(sent, ['r1']);
 });
