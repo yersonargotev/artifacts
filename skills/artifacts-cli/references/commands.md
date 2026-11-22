@@ -70,6 +70,8 @@ artifacts list --limit 25
 artifacts read ARTIFACT_ID --out saved.json --quiet
 ```
 
+`list` prints `{ "items": [...], "nextCursor": ... }` with items newest first by creation time, then by artifact ID. Pass the opaque `nextCursor` unchanged as `--cursor` for the next page; `null` means there are no more artifacts.
+
 Keep the request ID printed for the mutation. Successful JSON goes to stdout; diagnostics and recovery instructions go to stderr. Exit zero indicates command success. A nonzero exit must be inspected before claiming completion.
 
 For `read`, `--out FILE --quiet` saves the returned response without printing successful JSON. It requires a nonempty output path. It preserves the selected response mode, so use the default full response for snapshot verification. Errors still go to stderr and exit nonzero. Without `--quiet`, `read --out FILE` also prints the response to stdout.

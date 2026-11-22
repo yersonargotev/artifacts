@@ -123,6 +123,55 @@ test('competing updates and publishers produce one winner and report current ver
   } finally { await app.close(); }
 });
 
+test('list pages run newest first by creation time, then by artifact ID, through the cursor', async () => {
+  const app = await artifactFixture();
+  try {
+    const created = [];
+    for (const [index, project] of ['Alpha', 'Beta', 'Alpha', 'Alpha'].entries()) {
+      const read = await app.store.create(app.actor, { ...createInput(), project });
+      await app.db.update(artifact).set({ createdAt: new Date(Date.UTC(2026, 0, index === 3 ? 3 : index + 1)) }).where(eq(artifact.id, read.artifactId));
+      created.push(read);
+    }
+    const [oldest, beta, tied, alsoTied] = created.map((read) => read.artifactId) as [string, string, string, string];
+    const newestTied = [tied, alsoTied].sort().reverse();
+    const pages: string[][] = [];
+    const cursors: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await app.store.list(app.actor, { limit: 1, ...(cursor ? { cursor } : {}) });
+      pages.push(page.items.map((item) => item.artifactId));
+      cursor = page.nextCursor ?? undefined;
+      if (cursor) cursors.push(cursor);
+    } while (cursor);
+    assert.deepEqual(pages, [[newestTied[0]], [newestTied[1]], [beta], [oldest]]);
+    const alpha = await app.store.list(app.actor, { project: 'alpha', limit: 2 });
+    assert.deepEqual(alpha.items.map((item) => item.artifactId), newestTied);
+    assert.deepEqual((await app.store.list(app.actor, { project: 'alpha', cursor: alpha.nextCursor! })).items.map((item) => item.artifactId), [oldest]);
+    await app.store.delete(app.actor, { requestId: randomUUID(), artifactId: beta, expectedRevisionId: created[1]!.revision.id, expectedPublicationVersion: 0 });
+  } finally { await app.close(); }
+});
+
+test('a list cursor survives the deletion of its artifact, and a malformed cursor is invalid input', async () => {
+  const app = await artifactFixture();
+  try {
+    const created = [];
+    for (const day of [1, 2, 3]) {
+      const read = await app.store.create(app.actor, createInput());
+      await app.db.update(artifact).set({ createdAt: new Date(Date.UTC(2026, 0, day)) }).where(eq(artifact.id, read.artifactId));
+      created.push(read);
+    }
+    const [oldest, middle, newest] = created.map((read) => read.artifactId);
+    const first = await app.store.list(app.actor, { limit: 2 });
+    assert.deepEqual(first.items.map((item) => item.artifactId), [newest, middle]);
+    await app.store.delete(app.actor, { requestId: randomUUID(), artifactId: middle!, expectedRevisionId: created[1]!.revision.id, expectedPublicationVersion: 0 });
+    const rest = await app.store.list(app.actor, { limit: 2, cursor: first.nextCursor! });
+    assert.deepEqual([rest.items.map((item) => item.artifactId), rest.nextCursor], [[oldest], null]);
+    for (const cursor of [oldest!, '', 'abc', '12.', '.abc', '-1.abc', '1.2.3', `1.${'a'.repeat(101)}`]) {
+      await assert.rejects(app.store.list(app.actor, { cursor }), { name: 'ZodError' }, cursor);
+    }
+  } finally { await app.close(); }
+});
+
 test('owner filters and revision membership prevent reads or publication through another artifact', async () => {
   const app = await artifactFixture();
   try {
@@ -206,7 +255,7 @@ test('projects group case-insensitively, move without new revisions, and vanish 
     const folded = await app.store.create(app.actor, { ...createInput(), project: 'éxito' });
     assert.deepEqual([alpha.project, beta.project, loose.project, accented.project, folded.project], ['Alpha', 'Alpha', null, 'Éxito', 'Éxito']);
     assert.deepEqual(await app.store.projects(app.actor), { items: [{ name: 'Alpha', artifactCount: 2 }, { name: 'Éxito', artifactCount: 2 }] });
-    assert.deepEqual((await app.store.list(app.actor, { project: 'ALPHA' })).items.map((item) => [item.artifactId, item.project]), [[alpha.artifactId, 'Alpha'], [beta.artifactId, 'Alpha']].sort(([left], [right]) => left!.localeCompare(right!)));
+    assert.deepEqual((await app.store.list(app.actor, { project: 'ALPHA' })).items.map((item) => [item.artifactId, item.project]).sort(), [[alpha.artifactId, 'Alpha'], [beta.artifactId, 'Alpha']].sort());
     assert.deepEqual((await app.store.list(app.actor, { project: 'Missing' })).items, []);
     assert.equal((await app.store.list(app.actor)).items.find((item) => item.artifactId === loose.artifactId)?.project, null);
 

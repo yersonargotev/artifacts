@@ -200,7 +200,7 @@ Check installed help for `--quiet` support. Version `0.1.0-beta.1` predates this
 
 A default full read contains the complete snapshot under `revision.snapshot`. `export --out FILE` saves the exact ZIP and prints its filename, local path, media type, SHA-256, and byte count. Output files use exclusive creation and never overwrite an existing path.
 
-History defaults to complete revisions. `--summary` returns revision metadata and attachment summaries. `--before-sequence` continues a page. `list --cursor` continues an artifact list.
+History defaults to complete revisions. `--summary` returns revision metadata and attachment summaries. `--before-sequence` continues a page. `list` prints artifacts newest first by creation time, then by artifact ID, and `list --cursor` continues the list from the previous `nextCursor`, an opaque string to pass back unchanged.
 
 ## Projects
 

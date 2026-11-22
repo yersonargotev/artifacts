@@ -167,7 +167,7 @@ export type ShareResult = z.infer<typeof shareCommandResultSchema>;
 export type Notification = z.infer<typeof notificationSchema>;
 export type UnshareResult = z.infer<typeof unshareResultSchema>;
 export const exportSchema = z.strictObject({ artifactId: identifier, revisionId: identifier });
-export const listSchema = z.strictObject({ limit: z.number().int().min(1).max(100).default(25), cursor: identifier.optional(), project: projectNameSchema.optional() });
+export const listSchema = z.strictObject({ limit: z.number().int().min(1).max(100).default(25), cursor: z.string().regex(/^\d{1,16}\.[\w-]{1,100}$/, 'Use the nextCursor from a previous list').optional(), project: projectNameSchema.optional() });
 export const searchSchema = z.strictObject({
   query: z.string().trim().min(1).max(256),
   project: projectNameSchema.optional(),
