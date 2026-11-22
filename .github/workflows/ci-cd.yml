@@ -22,11 +22,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@f520eceda224fe1a4aed5a2a27a194379a409996
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
-        with:
-          node-version: '24'
-          cache: pnpm
+      - uses: ./.github/actions/prepare-pnpm
       - uses: ./.github/actions/prepare-native
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
@@ -50,11 +46,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@f520eceda224fe1a4aed5a2a27a194379a409996
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
-        with:
-          node-version: '24'
-          cache: pnpm
+      - uses: ./.github/actions/prepare-pnpm
       - uses: ./.github/actions/prepare-native
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chrome
@@ -87,11 +79,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@f520eceda224fe1a4aed5a2a27a194379a409996
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
-        with:
-          node-version: '24'
-          cache: pnpm
+      - uses: ./.github/actions/prepare-pnpm
       - uses: ./.github/actions/prepare-native
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chrome
@@ -123,11 +111,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@f520eceda224fe1a4aed5a2a27a194379a409996
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
-        with:
-          node-version: '24'
-          cache: pnpm
+      - uses: ./.github/actions/prepare-pnpm
       - uses: ./.github/actions/prepare-native
       - run: pnpm install --frozen-lockfile
       - run: pnpm build:workers
