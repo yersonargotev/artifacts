@@ -265,6 +265,24 @@ Invariants: a request starts only on the move into `Sending`, so an invalid addr
 | `Sending` | sent, or unshare answered `not_found` | — | `Done`; the share list is read again |
 | `Sending` | refused | — | `Failed(intent, error)` with `offline`, `exists`, `share-limit`, `request-conflict`, or `rejected`; an auth failure ends the session instead |
 
+## Mobile publish
+
+The detail's publication section publishes the head revision through one `Publish` value (`apps/mobile/src/publish.ts` `nextPublish`, `publish-action.tsx`). States: `Idle`, `Confirming(intent)`, `Sending(intent)`, `Done(publication)`, `Failed(reason, error, intent)` with reason `offline`, `conflict`, or `rejected`. The intent is the `PublishInput`: a request ID generated when the owner taps publish, the head revision, and the publication version the detail last read (0 when unpublished).
+
+Invariants: at most one publish request runs. A retry sends the same intent, so the store replays its receipt instead of publishing twice. Nothing retries on its own, and nothing is queued offline. A conflict cannot be retried, because its expected version is stale; the detail reloads and the owner asks again. The action is hidden when the head revision is the published one.
+
+| From | Event | Guard | To |
+| --- | --- | --- | --- |
+| `Idle`, `Done`, `Failed(conflict)` | publish tapped | head is not published | `Confirming(intent)` with a new request ID |
+| `Confirming` | cancel | — | `Idle` |
+| `Confirming` | confirm | — | `Sending(intent)` |
+| `Sending` | published | — | `Done(publication)`; the detail reloads |
+| `Sending` | failed | network error or timeout | `Failed(offline)` |
+| `Sending` | failed | 409 `conflict` | `Failed(conflict)`; the detail reloads |
+| `Sending` | failed | other error | `Failed(rejected)`; a 401 ends the session instead |
+| `Failed(offline)`, `Failed(rejected)` | retry | — | `Sending(intent)`, same request ID |
+| `Failed(offline)`, `Failed(rejected)` | cancel | — | `Idle` |
+
 ## Findings
 
 Ranked by impact. Each confirmed finding has a runtime repro.

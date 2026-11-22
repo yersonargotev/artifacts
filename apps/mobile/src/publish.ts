@@ -36,6 +36,12 @@ export function publishFailure(error: HttpError): PublishFailure {
   return error.status === 409 && error.code === 'conflict' ? 'conflict' : 'rejected';
 }
 
+// A request starts only on the step into Sending, so a second tap that lands before React re-renders sends nothing.
+export function startPublish(state: Publish, event: PublishEvent): { state: Publish; request?: PublishIntent } {
+  const updated = nextPublish(state, event);
+  return updated.kind === 'sending' && state.kind !== 'sending' ? { state: updated, request: updated.intent } : { state: updated };
+}
+
 // A conflict means the intent was built from a publication that no longer exists, so it cannot be retried; the owner asks again from the reloaded detail.
 export function nextPublish(state: Publish, event: PublishEvent): Publish {
   switch (event.kind) {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createArtifactHttpClient, HttpError } from '../packages/client/src/index.ts';
 import type { Snapshot } from '../packages/contracts/src/index.ts';
-import { nextPublish, publishIntent, type Publish, type PublishEvent, type PublishIntent } from '../apps/mobile/src/publish.ts';
+import { nextPublish, publishIntent, startPublish, type Publish, type PublishEvent, type PublishIntent } from '../apps/mobile/src/publish.ts';
 import { fixture, grant } from './helpers.ts';
 
 const fullScope = 'openid profile offline_access artifacts:read artifacts:write artifacts:publish';
@@ -20,6 +20,17 @@ test('publishing asks for confirmation, sends once, and ends with the new public
   assert.deepEqual(sending, { kind: 'sending', intent });
   assert.deepEqual(run([{ kind: 'confirmed' }, { kind: 'asked', intent }, { kind: 'retried' }], sending), sending, 'a second tap while sending sends nothing');
   assert.deepEqual(run([{ kind: 'published', publication }], sending), { kind: 'done', publication, sequence: 2 });
+});
+
+test('a double tap on Publicar or Reintentar starts one request', () => {
+  const taps = (state: Publish, event: PublishEvent) => {
+    const first = startPublish(state, event);
+    const second = startPublish(first.state, event);
+    return [first.request, second.request].filter(Boolean);
+  };
+  assert.deepEqual(taps(run([{ kind: 'asked', intent }]), { kind: 'confirmed' }), [intent]);
+  assert.deepEqual(taps(run([{ kind: 'asked', intent }, { kind: 'confirmed' }, { kind: 'failed', error: offline }]), { kind: 'retried' }), [intent]);
+  assert.deepEqual(startPublish({ kind: 'idle' }, { kind: 'confirmed' }), { state: { kind: 'idle' } });
 });
 
 test('a failure without network keeps the intent, and only the retry button sends it again with the same request ID', () => {
