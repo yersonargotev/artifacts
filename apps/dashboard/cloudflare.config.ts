@@ -7,6 +7,8 @@ export default {
     ...workerCompatibility,
     entrypoint: './src/worker.ts',
     observability: workerObservability,
+    domains: [new URL(workerOrigins.DASHBOARD_URL).hostname],
+    workersDev: true,
     env: {
       SENTRY_DSN: { type: 'text', value: sentryDsn },
       OWNER_EMAIL: { type: 'secret' },

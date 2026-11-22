@@ -7,6 +7,8 @@ export default {
     ...workerCompatibility,
     entrypoint: './src/worker.ts',
     observability: workerObservability,
+    domains: [new URL(workerOrigins.AUTH_URL).hostname],
+    workersDev: true,
     env: {
       SENTRY_DSN: { type: 'text', value: sentryDsn },
       ALLOW_GUEST_ACCESS: { type: 'text', value: 'false' },
