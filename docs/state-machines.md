@@ -249,6 +249,22 @@ Invariants: at most one page request runs, and only a response for the cursor in
 | `Loading(cursor)` | page failed for `cursor` | — | `Failed(cursor, error)`; an auth failure ends the session instead |
 | `Loading(cursor)` | response for another cursor | — | unchanged |
 
+## Mobile share write
+
+The detail reads the share list as a second screen read, which its pull to refresh reloads with the detail, and the share section runs one write at a time as a `ShareWrite` (`apps/mobile/src/shares.ts` `next`, `shares-section.tsx`). States: `Idle`, `Confirming(unshare)`, `Sending(intent)`, `Done(intent, notification?)`, `Failed(invalid email)`, `Failed(intent, error)`. An intent carries its request ID.
+
+Invariants: a request starts only on the move into `Sending`, so an invalid address never reaches the network. A tap that repeats the failed intent (the same normalized address and notify choice, or the same share) reuses its request ID, so the server replays a write it already applied. Nothing retries on its own, and writes are never queued offline. Shares are sent with `requireNew`, so an address that already has access fails as `exists` instead of sending a second invitation.
+
+| From | Event | Guard | To |
+| --- | --- | --- | --- |
+| not `Sending` or `Confirming` | share tapped | address fails the contracts' email schema | `Failed(invalid email)` |
+| not `Sending` or `Confirming` | share tapped | valid address | `Sending(share)`, with the failed intent's request ID when it is the same intent, else a new one |
+| not `Sending` or `Confirming` | remove tapped | — | `Confirming(unshare)`, with the same request ID rule |
+| `Confirming` | cancel | — | `Idle` |
+| `Confirming` | confirm | — | `Sending(unshare)` |
+| `Sending` | sent, or unshare answered `not_found` | — | `Done`; the share list is read again |
+| `Sending` | refused | — | `Failed(intent, error)` with `offline`, `exists`, `share-limit`, `request-conflict`, or `rejected`; an auth failure ends the session instead |
+
 ## Findings
 
 Ranked by impact. Each confirmed finding has a runtime repro.

@@ -1,4 +1,4 @@
-import type { RevisionSummary } from '@yargote/artifacts-client';
+import type { ListSharesResult, RevisionSummary } from '@yargote/artifacts-client';
 import { useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { ActivityIndicator, Button, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
@@ -8,8 +8,9 @@ import { publicationLabels, publicationState } from '../../src/library.ts';
 import type { Tail } from '../../src/pages.ts';
 import { cachedOf, unreachable } from '../../src/screen.ts';
 import { ScreenView } from '../../src/screen-view.tsx';
+import { SharesSection } from '../../src/shares-section.tsx';
 import { usePages } from '../../src/use-pages.ts';
-import { useRead } from '../../src/use-read.ts';
+import { useRead, type Read } from '../../src/use-read.ts';
 
 const shownAt = (iso: string) => new Date(iso).toLocaleString('es');
 
@@ -21,6 +22,7 @@ async function readDetail(artifactId: string): Promise<Detail> {
 export default function ArtifactDetail() {
   const artifactId = artifactParam(useLocalSearchParams<{ id: string }>().id);
   const read = useRead(['artifact.detail', artifactId], () => readDetail(artifactId));
+  const shares = useRead(['artifact.shares', artifactId], () => artifacts.listShares({ artifactId }));
   const { pages, loadMore, retry } = usePages(cachedOf(read.screen)?.data.history, async (cursor) => historyPage(await artifacts.history(historyQuery(artifactId, cursor))));
   return (
     <ScreenView read={read}>
@@ -29,8 +31,8 @@ export default function ArtifactDetail() {
           contentInsetAdjustmentBehavior="automatic"
           data={pages?.items}
           keyExtractor={(item) => item.id}
-          refreshControl={<RefreshControl refreshing={read.screen.kind === 'loading'} onRefresh={() => void read.refresh()} />}
-          ListHeaderComponent={<Header artifact={artifact} />}
+          refreshControl={<RefreshControl refreshing={read.screen.kind === 'loading'} onRefresh={() => void Promise.all([read.refresh(), shares.refresh()])} />}
+          ListHeaderComponent={<Header artifact={artifact} shares={shares} />}
           ListFooterComponent={pages && <Footer tail={pages.tail} loadMore={loadMore} retry={retry} />}
           renderItem={({ item }) => <RevisionRow revision={item} marks={revisionMarks(item.id, artifact)} />}
         />
@@ -39,7 +41,7 @@ export default function ArtifactDetail() {
   );
 }
 
-function Header({ artifact }: { artifact: Detail['artifact'] }) {
+function Header({ artifact, shares }: { artifact: Detail['artifact']; shares: Read<ListSharesResult> }) {
   const state = publicationState(artifact);
   const { publication } = artifact;
   return (
@@ -55,6 +57,7 @@ function Header({ artifact }: { artifact: Detail['artifact'] }) {
         <Text style={[styles.state, styles[state]]}>{publicationLabels[state]}</Text>
         {publication && <Button title="Abrir publicación" onPress={() => void WebBrowser.openBrowserAsync(publication.url)} />}
       </View>
+      <SharesSection artifactId={artifact.artifactId} published={publication !== null} read={shares} />
       <Text style={[styles.heading, styles.historyHeading]}>Historial de revisiones</Text>
     </View>
   );
