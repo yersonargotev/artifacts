@@ -15,7 +15,7 @@ An owner shares a published artifact with an exact email address through the MCP
 
 ## How to get to it (user POV)
 
-- The owner publishes an artifact and shares it by calling the MCP tool `artifacts_share` with the guest's email. The owner can also manage shares through REST or the typed client's `share`, `listShares`, and `unshare` methods. The CLI provides `share ID --email EMAIL`, `shares ID`, and `unshare ID SHARE_ID`. The panel exposes **Compartir** from each library card menu and the detail header. The native `/artifacts/:artifactId/share` page supports the same add, list, and revoke forms without JavaScript. Granting access does not send an invitation email.
+- The owner publishes an artifact and shares it by calling the MCP tool `artifacts_share` with the guest's email. The owner can also manage shares through REST or the typed client's `share`, `listShares`, and `unshare` methods. The guest lists what was shared with them through `GET /v1/shared` or the typed client's `listSharedWithMe`. The CLI provides `share ID --email EMAIL`, `shares ID`, and `unshare ID SHARE_ID`. The panel exposes **Compartir** from each library card menu and the detail header. The native `/artifacts/:artifactId/share` page supports the same add, list, and revoke forms without JavaScript. Granting access does not send an invitation email.
 - The guest opens the owner's publication URL and signs in with `Correo electrónico` and `Contraseña`.
 - The guest page shows the frame titled `Contenido del artefacto` and the title menu with `Información` and `Archivos`. It shows no `Volver al proyecto` link, no `Revisión N` label, and no `Cliente autor` row.
 

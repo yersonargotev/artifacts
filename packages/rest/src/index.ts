@@ -18,6 +18,7 @@ const routePolicies = {
   projects: { GET: 'artifacts:read' },
   lookup: { GET: 'artifacts:read' },
   search: { GET: 'artifacts:read' },
+  shared: { GET: 'artifacts:read' },
   batch: { POST: 'artifacts:write' },
   collection: { GET: 'artifacts:read', POST: 'artifacts:write' },
   artifact: { GET: 'artifacts:read', PUT: 'artifacts:write' },
@@ -102,6 +103,7 @@ export function createArtifactRestApp(config: BearerConfig, artifacts: ArtifactS
         : collection === 'projects' && segments.length === 1 ? 'projects'
         : collection === 'lookup' && segments.length === 1 ? 'lookup'
         : collection === 'search' && segments.length === 1 ? 'search'
+        : collection === 'shared' && segments.length === 1 ? 'shared'
         : collection === 'batch' && segments.length === 1 ? 'batch'
         : collection !== 'artifacts' ? null
         : segments.length === 1 ? 'collection'
@@ -146,6 +148,7 @@ export function createArtifactRestApp(config: BearerConfig, artifacts: ArtifactS
       }
       query(url, []);
       if (route === 'projects') return json(await artifacts.projects(actor));
+      if (route === 'shared') return json(await artifacts.listSharedWithMe(actor));
       if (route === 'export') {
         const result = await artifacts.export(actor, exportSchema.parse({ artifactId, revisionId: itemId }));
         return new Response(Buffer.from(result.base64, 'base64'), { headers: { 'cache-control': 'no-store', 'content-type': result.mediaType, 'content-disposition': `attachment; filename="${result.filename}"`, 'x-artifact-sha256': result.sha256, 'x-content-type-options': 'nosniff' } });

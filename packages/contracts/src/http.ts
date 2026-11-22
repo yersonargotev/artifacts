@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { artifactReadSchema, contentKinds, publicationSchema, revisionSchema, snapshotSchema } from './index.ts';
+import { artifactReadSchema, contentKinds, publicationSchema, revisionSchema, sharedArtifactSummarySchema, snapshotSchema } from './index.ts';
 
 const identifier = z.string().min(1).max(128);
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
@@ -14,6 +14,7 @@ export const revisionSummarySchema = revisionSchema.omit({ snapshot: true }).ext
 export const compactArtifactReadSchema = artifactReadSchema.omit({ revision: true }).extend({ revision: revisionSummarySchema });
 export const artifactSummarySchema = z.strictObject({ artifactId: identifier, title: z.string(), headRevisionId: identifier, createdAt: z.iso.datetime(), project: z.string().nullable(), slug: z.string().nullable(), publication: publicationSchema.nullable() });
 export const listResultSchema = z.strictObject({ items: z.array(artifactSummarySchema).max(100), nextCursor: identifier.nullable() });
+export const sharedWithMeResultSchema = z.strictObject({ items: z.array(sharedArtifactSummarySchema) });
 export const projectSummarySchema = z.strictObject({ name: z.string(), artifactCount: z.number().int().positive() });
 export const projectsResultSchema = z.strictObject({ items: z.array(projectSummarySchema) });
 export const historyResultSchema = z.strictObject({ items: z.array(revisionSchema).max(10), nextBeforeSequence: z.number().int().positive().nullable() });
