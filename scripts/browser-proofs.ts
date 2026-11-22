@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { availableParallelism, cpus } from 'node:os';
 import { parseArgs } from 'node:util';
 
 // Seconds each proof took in CI. The shards balance on these weights. Each run warns when a proof's time drifts past the tolerance below; refresh the weights from that log.
@@ -40,7 +41,7 @@ for (const proof of [...proofs].sort((left, right) => right.seconds - left.secon
   lightest.files.push(proof);
 }
 const shard = loads[index - 1];
-console.log(`Shard ${index}/${count} runs ${shard.files.length} proofs, about ${shard.seconds} s`);
+console.log(`Shard ${index}/${count} runs ${shard.files.length} proofs, about ${shard.seconds} s, on ${availableParallelism()} × ${cpus()[0]?.model ?? 'unknown CPU'}`);
 
 for (const proof of proofs.filter((proof) => shard.files.includes(proof))) {
   const started = Date.now();

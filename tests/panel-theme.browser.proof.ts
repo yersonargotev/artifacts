@@ -307,221 +307,228 @@ try {
     ['detail-links', `/artifacts/${delivery}`], ['projects', '/projects'], ['move', `/move?artifactId=${overview}`], ['delete', `/artifacts/${overview}/delete`], ['share', `/artifacts/${overview}/share`],
   ] as const;
   const previews: Record<Theme, unknown> = { dark: undefined, light: undefined };
-  for (const theme of themes) {
-    const signedOut = await context(theme);
-    for (const width of [1440, 390]) {
-      const page = active = await signedOut.newPage();
-      await page.setViewportSize({ width, height: 900 });
-      await page.goto(instance.panel);
-      await page.getByRole('link', { name: 'Iniciar sesión', exact: true }).waitFor();
-      assert.equal(await page.locator('html').getAttribute('data-theme'), theme);
-      await measure(page, theme, 'logged-out', 'static');
-      if (width === 1440) await hoverStates(page, theme, 'logged-out');
-      await page.close();
-    }
-    const signedIn = await context(theme, { storageState: owner });
-    await observeMoveReadiness(signedIn);
-    for (const width of [1440, 390]) {
-      const page = active = await signedIn.newPage();
-      await page.setViewportSize({ width, height: 900 });
-      for (const [label, path] of pages) {
-        assert.equal((await page.goto(`${instance.panel}${path}`))?.status(), 200, `${label} responds 200`);
+  // Each theme and width runs in its own contexts at the same time; none of them changes data on the server.
+  await Promise.all(themes.flatMap((theme) => [1440, 390].map(async (width) => {
+    let current: Page | undefined;
+    try {
+      const signedOut = await context(theme);
+      {
+        const page = current = await signedOut.newPage();
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(instance.panel);
+        await page.getByRole('link', { name: 'Iniciar sesión', exact: true }).waitFor();
+        assert.equal(await page.locator('html').getAttribute('data-theme'), theme);
+        await measure(page, theme, 'logged-out', 'static');
+        if (width === 1440) await hoverStates(page, theme, 'logged-out');
+        await page.close();
+      }
+      const signedIn = await context(theme, { storageState: owner });
+      await observeMoveReadiness(signedIn);
+      {
+        const page = current = await signedIn.newPage();
+        await page.setViewportSize({ width, height: 900 });
+        for (const [label, path] of pages) {
+          assert.equal((await page.goto(`${instance.panel}${path}`))?.status(), 200, `${label} responds 200`);
+          await settle(page);
+          assert.equal(await page.locator('html').getAttribute('data-theme'), theme, `${label} renders the ${theme} theme from the cookie`);
+          await measure(page, theme, label, 'static');
+          await measure(page, theme, label, 'placeholder', page.locator('body'), 'placeholder');
+          if (width !== 1440) continue;
+          await measure(page, theme, label, 'selection', page.locator('body'), 'selection');
+          await hoverStates(page, theme, label);
+          await focusStates(page, theme, label);
+          if (label === 'detail-preview') {
+            const frame = page.frameLocator('iframe.preview');
+            await frame.locator('h1').waitFor();
+            previews[theme] = { iframe: await page.locator('iframe.preview').evaluate((element) => getComputedStyle(element).backgroundColor), document: await frame.locator('html').evaluate((element) => [getComputedStyle(element).colorScheme, getComputedStyle(element).backgroundColor, getComputedStyle(document.body).color, element.getAttribute('data-theme')]) };
+          }
+          if (label === 'share') {
+            await page.locator('main button, main input').evaluateAll((controls) => controls.forEach((control) => (control as HTMLButtonElement).disabled = true));
+            await measure(page, theme, label, 'disabled', page.locator('main'));
+          }
+        }
+
+        await page.goto(`${instance.panel}/?view=table`);
         await settle(page);
-        assert.equal(await page.locator('html').getAttribute('data-theme'), theme, `${label} renders the ${theme} theme from the cookie`);
-        await measure(page, theme, label, 'static');
-        await measure(page, theme, label, 'placeholder', page.locator('body'), 'placeholder');
-        if (width !== 1440) continue;
-        await measure(page, theme, label, 'selection', page.locator('body'), 'selection');
-        await hoverStates(page, theme, label);
-        await focusStates(page, theme, label);
-        if (label === 'detail-preview') {
-          const frame = page.frameLocator('iframe.preview');
-          await frame.locator('h1').waitFor();
-          previews[theme] = { iframe: await page.locator('iframe.preview').evaluate((element) => getComputedStyle(element).backgroundColor), document: await frame.locator('html').evaluate((element) => [getComputedStyle(element).colorScheme, getComputedStyle(element).backgroundColor, getComputedStyle(document.body).color, element.getAttribute('data-theme')]) };
+        shells.push({ theme, width, ...await page.evaluate(shellGeometry) });
+        await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+        shells.push({ theme, width, scrolled: true, ...await page.evaluate(shellGeometry) });
+        await page.evaluate(() => scrollTo(0, 0));
+        for (const [label, summary, panel] of [['rail-tools', '#connect-tools > summary', '#connect-tools .rail-panel'], ['rail-account', 'summary[aria-label="Mi cuenta"]', '.identity .rail-panel']] as const) {
+          await page.locator(summary).click();
+          await page.locator(panel).waitFor();
+          const box = (await page.locator(panel).boundingBox())!;
+          const viewport = page.viewportSize()!;
+          assert(box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height, `${label} opens inside the ${width}px viewport: ${JSON.stringify(box)}`);
+          await measure(page, theme, label, 'static', page.locator(panel));
+          for (const control of await page.locator(`${panel} a, ${panel} button`).all()) { await control.hover(); await measure(page, theme, label, 'hover', control); await control.focus(); await measure(page, theme, label, 'focus', control); }
+          await page.locator(summary).focus();
+          await page.keyboard.press('Escape');
+          await page.locator(panel).waitFor({ state: 'hidden' });
+          assert.equal(await page.locator(summary).evaluate((element) => element === document.activeElement), true, `Escape closes ${label} and keeps focus on its rail button`);
         }
-        if (label === 'share') {
-          await page.locator('main button, main input').evaluateAll((controls) => controls.forEach((control) => (control as HTMLButtonElement).disabled = true));
-          await measure(page, theme, label, 'disabled', page.locator('main'));
-        }
-      }
-
-      await page.goto(`${instance.panel}/?view=table`);
-      await settle(page);
-      shells.push({ theme, width, ...await page.evaluate(shellGeometry) });
-      await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
-      shells.push({ theme, width, scrolled: true, ...await page.evaluate(shellGeometry) });
-      await page.evaluate(() => scrollTo(0, 0));
-      for (const [label, summary, panel] of [['rail-tools', '#connect-tools > summary', '#connect-tools .rail-panel'], ['rail-account', 'summary[aria-label="Mi cuenta"]', '.identity .rail-panel']] as const) {
-        await page.locator(summary).click();
-        await page.locator(panel).waitFor();
-        const box = (await page.locator(panel).boundingBox())!;
-        const viewport = page.viewportSize()!;
-        assert(box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height, `${label} opens inside the ${width}px viewport: ${JSON.stringify(box)}`);
-        await measure(page, theme, label, 'static', page.locator(panel));
-        for (const control of await page.locator(`${panel} a, ${panel} button`).all()) { await control.hover(); await measure(page, theme, label, 'hover', control); await control.focus(); await measure(page, theme, label, 'focus', control); }
-        await page.locator(summary).focus();
+        await page.goto(`${instance.panel}/?view=table`);
+        await settle(page);
+        await page.getByRole('button', { name: 'Menú de Unfiled notes', exact: true }).first().click();
+        const menu = page.locator('[data-slot=dropdown-menu-content]');
+        await menu.waitFor();
+        await measure(page, theme, 'library-menu', 'static');
+        for (const item of await menu.locator('[data-slot=dropdown-menu-item]').all()) { await item.hover(); await measure(page, theme, 'library-menu', 'hover', item); }
         await page.keyboard.press('Escape');
-        await page.locator(panel).waitFor({ state: 'hidden' });
-        assert.equal(await page.locator(summary).evaluate((element) => element === document.activeElement), true, `Escape closes ${label} and keeps focus on its rail button`);
-      }
-      await page.goto(`${instance.panel}/?view=table`);
-      await settle(page);
-      await page.getByRole('button', { name: 'Menú de Unfiled notes', exact: true }).first().click();
-      const menu = page.locator('[data-slot=dropdown-menu-content]');
-      await menu.waitFor();
-      await measure(page, theme, 'library-menu', 'static');
-      for (const item of await menu.locator('[data-slot=dropdown-menu-item]').all()) { await item.hover(); await measure(page, theme, 'library-menu', 'hover', item); }
-      await page.keyboard.press('Escape');
 
-      await page.goto(`${instance.panel}/?view=table`);
-      await settle(page);
-      for (const link of await page.locator('.library-bar > nav a, .library-bar .view-toggle a').all()) { await link.hover(); await measure(page, theme, 'library-filters', 'hover', link); await link.focus(); await measure(page, theme, 'library-filters', 'focus', link); }
-      for (const name of ['Agrupar', 'Ordenar']) {
-        const menu = page.locator('details.choice-menu').filter({ has: page.locator(`nav[aria-label="${name}"]`) });
-        await menu.locator('summary').click();
-        const list = menu.getByRole('navigation', { name, exact: true });
+        await page.goto(`${instance.panel}/?view=table`);
+        await settle(page);
+        for (const link of await page.locator('.library-bar > nav a, .library-bar .view-toggle a').all()) { await link.hover(); await measure(page, theme, 'library-filters', 'hover', link); await link.focus(); await measure(page, theme, 'library-filters', 'focus', link); }
+        for (const name of ['Agrupar', 'Ordenar']) {
+          const menu = page.locator('details.choice-menu').filter({ has: page.locator(`nav[aria-label="${name}"]`) });
+          await menu.locator('summary').click();
+          const list = menu.getByRole('navigation', { name, exact: true });
+          await list.waitFor();
+          const box = (await list.boundingBox())!;
+          assert(box.x >= 0 && box.x + box.width <= width, `${name} opens inside the ${width}px viewport: ${JSON.stringify(box)}`);
+          await measure(page, theme, `${name.toLowerCase()}-menu`, 'static', menu);
+          for (const link of await list.getByRole('link').all()) { await link.hover(); await measure(page, theme, `${name.toLowerCase()}-menu`, 'hover', link); }
+          await page.keyboard.press('Escape');
+          await list.waitFor({ state: 'hidden' });
+        }
+        const banner = page.getByRole('region', { name: 'Cambios sin publicar', exact: true });
+        await measure(page, theme, 'pending-banner', 'static', banner);
+        for (const control of await banner.locator('a, button').all()) { await control.hover(); await measure(page, theme, 'pending-banner', 'hover', control); await control.focus(); await measure(page, theme, 'pending-banner', 'focus', control); }
+        await measure(page, theme, 'group-header', 'static', page.locator('.artifact-table-group').first());
+        const rows = page.locator('.artifact-table tbody tr:not(.artifact-table-group)');
+        const row = rows.nth(1);
+        rowStates.push({ theme, width, state: 'rest', ...await row.evaluate(rowState) });
+        await row.hover();
+        await page.waitForTimeout(300);
+        rowStates.push({ theme, width, state: 'hover', ...await row.evaluate(rowState) });
+        await measure(page, theme, 'row-actions', 'hover', row);
+        if (width === 1440) for (const action of await row.locator('.row-action').all()) { await action.hover(); await measure(page, theme, 'row-actions', 'hover', action); }
+        await page.mouse.move(0, 0);
+        await rows.nth(2).locator('.artifact-table-name > a').focus();
+        await page.keyboard.press('Shift+Tab');
+        await page.keyboard.press('Tab');
+        await page.waitForTimeout(300);
+        rowStates.push({ theme, width, state: 'focus', ...await rows.nth(2).evaluate(rowState) });
+        await measure(page, theme, 'row-actions', 'focus', rows.nth(2));
+        await page.keyboard.press('Tab');
+        if (width === 1440) await measure(page, theme, 'row-actions', 'focus', rows.nth(2).getByRole('link', { name: 'Leer', exact: true }));
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+
+        await page.goto(`${instance.panel}/read?project=Alpha&artifact=${overview}`);
+        await settle(page);
+        const selectedItem = page.locator('.reader-item[aria-current]');
+        const restItem = page.locator('.reader-item:not([aria-current])').first();
+        await page.mouse.move(0, 0);
+        readerStates.push({ theme, width, state: 'selected', ...await selectedItem.evaluate(readerRowState) }, { theme, width, state: 'rest', ...await restItem.evaluate(readerRowState) });
+        await measure(page, theme, 'reader-row', 'selected', selectedItem);
+        await measure(page, theme, 'reader-row', 'rest', restItem);
+        await restItem.hover();
+        await page.waitForTimeout(300);
+        readerStates.push({ theme, width, state: 'hover', ...await restItem.evaluate(readerRowState) });
+        await measure(page, theme, 'reader-row', 'hover', restItem);
+        await page.mouse.move(0, 0);
+        await page.locator('.reader-item').first().focus();
+        await page.keyboard.press('Shift+Tab');
+        await page.keyboard.press('Tab');
+        await page.waitForTimeout(300);
+        assert.equal(await page.evaluate(() => document.activeElement?.matches('.reader-item:focus-visible')), true, 'a reader row takes keyboard focus');
+        const focusedItem = page.locator('.reader-item:focus');
+        readerStates.push({ theme, width, state: 'focus', ...await focusedItem.evaluate(readerRowState) });
+        await measure(page, theme, 'reader-row', 'focus', focusedItem);
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        const head = page.locator('.reader-head');
+        assert.deepEqual(await head.locator('a[href], button:not([hidden])').evaluateAll((controls) => controls.map((control) => control.getAttribute('aria-label') ?? control.textContent!.trim())), ['Anterior', 'Compartir', 'Detalle', 'Abrir publicación', 'Publicar rev. 2', 'Pantalla completa'], 'the pending pane header offers every action');
+        await measure(page, theme, 'reader-head', 'static', head);
+        for (const control of await head.locator('a[href], button:not([hidden])').all()) { await control.hover(); await measure(page, theme, 'reader-head', 'hover', control); await control.focus(); await measure(page, theme, 'reader-head', 'focus', control); }
+        await page.mouse.move(0, 0);
+
+        await page.goto(`${instance.panel}/?project=Alpha&view=table`);
+        await settle(page);
+        for (const title of ['Alpha overview', 'Alpha delivery']) await page.getByRole('checkbox', { name: `Seleccionar ${title}`, exact: true }).check();
+        await page.locator('[data-selection-count]').getByText('2 seleccionados', { exact: true }).waitFor();
+        await page.mouse.move(0, 0);
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        await page.waitForTimeout(300);
+        rowStates.push({ theme, width, state: 'selected', ...await page.locator('.artifact-table tbody tr').filter({ has: page.getByRole('checkbox', { name: 'Seleccionar Alpha delivery', exact: true }) }).evaluate(rowState) });
+        await measure(page, theme, 'project-selection', 'static');
+        if (width === 1440) await hoverStates(page, theme, 'project-selection');
+        await page.goto(`${instance.panel}/?project=Alpha&view=cards`);
+        await settle(page);
+        await page.getByRole('checkbox', { name: 'Seleccionar Alpha overview', exact: true }).check();
+        await measure(page, theme, 'card-selection', 'static');
+        await waitForMoveReadiness(page);
+        await page.getByRole('button', { name: 'Mover a otro proyecto', exact: true }).press('Enter');
+        const dialog = page.getByRole('dialog');
+        await dialog.getByLabel('Proyecto', { exact: true }).waitFor();
+        await measure(page, theme, 'move-dialog', 'placeholder', page.locator('body'), 'placeholder');
+        await dialog.getByLabel('Proyecto', { exact: true }).fill('New project');
+        await page.getByRole('option', { name: 'Crear proyecto «New project»', exact: true }).waitFor();
+        await measure(page, theme, 'move-dialog', 'static');
+        for (const option of await page.getByRole('option').all()) { await option.hover(); await measure(page, theme, 'move-dialog', 'hover', option); }
+
+        await page.goto(`${instance.panel}/?view=table`);
+        await settle(page);
+        await page.waitForFunction(() => document.querySelector('[data-palette-open]:not([hidden])'));
+        if (width === 1440) await page.keyboard.press('ControlOrMeta+k');
+        else await page.getByRole('button', { name: 'Abrir la paleta de comandos', exact: true }).click();
+        const palette = page.getByRole('dialog', { name: 'Paleta de comandos', exact: true });
+        const query = palette.getByRole('combobox', { name: 'Buscar en la paleta', exact: true });
+        await page.waitForFunction(() => document.activeElement?.matches('[data-palette] [role=combobox]'));
+        await page.mouse.move(0, 0);
+        await measure(page, theme, 'palette', 'placeholder', palette, 'placeholder');
+        await measure(page, theme, 'palette', 'active', palette.locator('[role=option][data-highlighted]'));
+        // The list scrolls inside the palette, so each part is measured where it is shown rather than where it is clipped.
+        for (const part of await palette.locator('.palette-eyebrow, [role=option]').all()) { await part.scrollIntoViewIfNeeded(); await measure(page, theme, 'palette', 'static', part); }
+        await measure(page, theme, 'palette', 'static', palette.locator('.palette-footer'));
+        await query.fill('Alpha');
+        await palette.locator('[role=option]').first().waitFor();
+        await measure(page, theme, 'palette', 'input', palette);
+        if (width === 1440) for (const option of await palette.getByRole('option').all()) { await option.hover(); await measure(page, theme, 'palette', 'hover', option); }
+        await query.fill('sin coincidencias');
+        await palette.getByRole('status').waitFor();
+        await measure(page, theme, 'palette', 'empty', palette);
+        await page.keyboard.press('Escape');
+        await palette.waitFor({ state: 'detached' });
+        checks.push(`${theme} ${width}: the palette measures its placeholder, rest and active options, typed query, ${width === 1440 ? 'hovered options, ' : ''}and empty state`);
+
+        await page.goto(`${instance.panel}/?project=Alpha&view=table`);
+        await settle(page);
+        await page.waitForFunction(() => document.querySelector('[data-palette-open]:not([hidden])'));
+        await page.mouse.move(0, 0);
+        while (await page.evaluate(() => document.querySelector('[data-library-item][data-selected] .artifact-table-name > a')?.textContent) !== 'Alpha overview') await page.keyboard.press('j');
+        await page.waitForTimeout(300);
+        await measure(page, theme, 'library-selected', 'selected', page.locator('[data-library-item][data-selected]'));
+        await page.keyboard.press('p');
+        const confirm = page.getByRole('dialog', { name: 'Publicar rev. 2', exact: true });
+        await confirm.waitFor();
+        await measure(page, theme, 'publish-dialog', 'static', confirm);
+        for (const control of await confirm.getByRole('button').all()) { await control.focus(); await measure(page, theme, 'publish-dialog', 'focus', control); if (width === 1440) { await control.hover(); await measure(page, theme, 'publish-dialog', 'hover', control); } }
+        await page.keyboard.press('Escape');
+        await confirm.waitFor({ state: 'hidden' });
+        await page.close();
+      }
+      const plainTheme = await context(theme, { storageState: owner, javaScriptEnabled: false });
+      {
+        const page = current = await plainTheme.newPage();
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(`${instance.panel}/?view=table`);
+        const fallback = page.locator('summary[aria-label="Menú de Unfiled notes"]');
+        await fallback.click();
+        const list = page.getByRole('navigation', { name: 'Acciones de Unfiled notes', exact: true });
         await list.waitFor();
+        assert.deepEqual(await list.getByRole('link').allTextContents(), ['Ver artefacto', 'Compartir', 'Descargar revisión más reciente', 'Mover a proyecto', 'Modo lectura', 'Eliminar artefacto'], 'without JavaScript the row menu falls back to the same links');
         const box = (await list.boundingBox())!;
-        assert(box.x >= 0 && box.x + box.width <= width, `${name} opens inside the ${width}px viewport: ${JSON.stringify(box)}`);
-        await measure(page, theme, `${name.toLowerCase()}-menu`, 'static', menu);
-        for (const link of await list.getByRole('link').all()) { await link.hover(); await measure(page, theme, `${name.toLowerCase()}-menu`, 'hover', link); }
-        await page.keyboard.press('Escape');
-        await list.waitFor({ state: 'hidden' });
+        assert(box.x >= 0 && box.x + box.width <= width, `the fallback menu opens inside the ${width}px viewport`);
+        assert.equal(await list.getByRole('link', { name: 'Eliminar artefacto', exact: true }).evaluate((link) => { const probe = document.createElement('i'); probe.style.color = 'var(--danger)'; document.body.append(probe); const danger = getComputedStyle(probe).color; probe.remove(); return getComputedStyle(link).color === danger; }), true, 'the fallback menu marks Eliminar artefacto with --danger');
+        await measure(page, theme, 'row-menu-fallback', 'static', list);
+        if (width === 1440) for (const link of await list.getByRole('link').all()) { await link.hover(); await measure(page, theme, 'row-menu-fallback', 'hover', link); }
+        await page.close();
       }
-      const banner = page.getByRole('region', { name: 'Cambios sin publicar', exact: true });
-      await measure(page, theme, 'pending-banner', 'static', banner);
-      for (const control of await banner.locator('a, button').all()) { await control.hover(); await measure(page, theme, 'pending-banner', 'hover', control); await control.focus(); await measure(page, theme, 'pending-banner', 'focus', control); }
-      await measure(page, theme, 'group-header', 'static', page.locator('.artifact-table-group').first());
-      const rows = page.locator('.artifact-table tbody tr:not(.artifact-table-group)');
-      const row = rows.nth(1);
-      rowStates.push({ theme, width, state: 'rest', ...await row.evaluate(rowState) });
-      await row.hover();
-      await page.waitForTimeout(300);
-      rowStates.push({ theme, width, state: 'hover', ...await row.evaluate(rowState) });
-      await measure(page, theme, 'row-actions', 'hover', row);
-      if (width === 1440) for (const action of await row.locator('.row-action').all()) { await action.hover(); await measure(page, theme, 'row-actions', 'hover', action); }
-      await page.mouse.move(0, 0);
-      await rows.nth(2).locator('.artifact-table-name > a').focus();
-      await page.keyboard.press('Shift+Tab');
-      await page.keyboard.press('Tab');
-      await page.waitForTimeout(300);
-      rowStates.push({ theme, width, state: 'focus', ...await rows.nth(2).evaluate(rowState) });
-      await measure(page, theme, 'row-actions', 'focus', rows.nth(2));
-      await page.keyboard.press('Tab');
-      if (width === 1440) await measure(page, theme, 'row-actions', 'focus', rows.nth(2).getByRole('link', { name: 'Leer', exact: true }));
-      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-
-      await page.goto(`${instance.panel}/read?project=Alpha&artifact=${overview}`);
-      await settle(page);
-      const selectedItem = page.locator('.reader-item[aria-current]');
-      const restItem = page.locator('.reader-item:not([aria-current])').first();
-      await page.mouse.move(0, 0);
-      readerStates.push({ theme, width, state: 'selected', ...await selectedItem.evaluate(readerRowState) }, { theme, width, state: 'rest', ...await restItem.evaluate(readerRowState) });
-      await measure(page, theme, 'reader-row', 'selected', selectedItem);
-      await measure(page, theme, 'reader-row', 'rest', restItem);
-      await restItem.hover();
-      await page.waitForTimeout(300);
-      readerStates.push({ theme, width, state: 'hover', ...await restItem.evaluate(readerRowState) });
-      await measure(page, theme, 'reader-row', 'hover', restItem);
-      await page.mouse.move(0, 0);
-      await page.locator('.reader-item').first().focus();
-      await page.keyboard.press('Shift+Tab');
-      await page.keyboard.press('Tab');
-      await page.waitForTimeout(300);
-      assert.equal(await page.evaluate(() => document.activeElement?.matches('.reader-item:focus-visible')), true, 'a reader row takes keyboard focus');
-      const focusedItem = page.locator('.reader-item:focus');
-      readerStates.push({ theme, width, state: 'focus', ...await focusedItem.evaluate(readerRowState) });
-      await measure(page, theme, 'reader-row', 'focus', focusedItem);
-      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-      const head = page.locator('.reader-head');
-      assert.deepEqual(await head.locator('a[href], button:not([hidden])').evaluateAll((controls) => controls.map((control) => control.getAttribute('aria-label') ?? control.textContent!.trim())), ['Anterior', 'Compartir', 'Detalle', 'Abrir publicación', 'Publicar rev. 2', 'Pantalla completa'], 'the pending pane header offers every action');
-      await measure(page, theme, 'reader-head', 'static', head);
-      for (const control of await head.locator('a[href], button:not([hidden])').all()) { await control.hover(); await measure(page, theme, 'reader-head', 'hover', control); await control.focus(); await measure(page, theme, 'reader-head', 'focus', control); }
-      await page.mouse.move(0, 0);
-
-      await page.goto(`${instance.panel}/?project=Alpha&view=table`);
-      await settle(page);
-      for (const title of ['Alpha overview', 'Alpha delivery']) await page.getByRole('checkbox', { name: `Seleccionar ${title}`, exact: true }).check();
-      await page.locator('[data-selection-count]').getByText('2 seleccionados', { exact: true }).waitFor();
-      await page.mouse.move(0, 0);
-      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-      await page.waitForTimeout(300);
-      rowStates.push({ theme, width, state: 'selected', ...await page.locator('.artifact-table tbody tr').filter({ has: page.getByRole('checkbox', { name: 'Seleccionar Alpha delivery', exact: true }) }).evaluate(rowState) });
-      await measure(page, theme, 'project-selection', 'static');
-      if (width === 1440) await hoverStates(page, theme, 'project-selection');
-      await page.goto(`${instance.panel}/?project=Alpha&view=cards`);
-      await settle(page);
-      await page.getByRole('checkbox', { name: 'Seleccionar Alpha overview', exact: true }).check();
-      await measure(page, theme, 'card-selection', 'static');
-      await waitForMoveReadiness(page);
-      await page.getByRole('button', { name: 'Mover a otro proyecto', exact: true }).press('Enter');
-      const dialog = page.getByRole('dialog');
-      await dialog.getByLabel('Proyecto', { exact: true }).waitFor();
-      await measure(page, theme, 'move-dialog', 'placeholder', page.locator('body'), 'placeholder');
-      await dialog.getByLabel('Proyecto', { exact: true }).fill('New project');
-      await page.getByRole('option', { name: 'Crear proyecto «New project»', exact: true }).waitFor();
-      await measure(page, theme, 'move-dialog', 'static');
-      for (const option of await page.getByRole('option').all()) { await option.hover(); await measure(page, theme, 'move-dialog', 'hover', option); }
-
-      await page.goto(`${instance.panel}/?view=table`);
-      await settle(page);
-      await page.waitForFunction(() => document.querySelector('[data-palette-open]:not([hidden])'));
-      if (width === 1440) await page.keyboard.press('ControlOrMeta+k');
-      else await page.getByRole('button', { name: 'Abrir la paleta de comandos', exact: true }).click();
-      const palette = page.getByRole('dialog', { name: 'Paleta de comandos', exact: true });
-      const query = palette.getByRole('combobox', { name: 'Buscar en la paleta', exact: true });
-      await page.waitForFunction(() => document.activeElement?.matches('[data-palette] [role=combobox]'));
-      await page.mouse.move(0, 0);
-      await measure(page, theme, 'palette', 'placeholder', palette, 'placeholder');
-      await measure(page, theme, 'palette', 'active', palette.locator('[role=option][data-highlighted]'));
-      // The list scrolls inside the palette, so each part is measured where it is shown rather than where it is clipped.
-      for (const part of await palette.locator('.palette-eyebrow, [role=option]').all()) { await part.scrollIntoViewIfNeeded(); await measure(page, theme, 'palette', 'static', part); }
-      await measure(page, theme, 'palette', 'static', palette.locator('.palette-footer'));
-      await query.fill('Alpha');
-      await palette.locator('[role=option]').first().waitFor();
-      await measure(page, theme, 'palette', 'input', palette);
-      if (width === 1440) for (const option of await palette.getByRole('option').all()) { await option.hover(); await measure(page, theme, 'palette', 'hover', option); }
-      await query.fill('sin coincidencias');
-      await palette.getByRole('status').waitFor();
-      await measure(page, theme, 'palette', 'empty', palette);
-      await page.keyboard.press('Escape');
-      await palette.waitFor({ state: 'detached' });
-      checks.push(`${theme} ${width}: the palette measures its placeholder, rest and active options, typed query, ${width === 1440 ? 'hovered options, ' : ''}and empty state`);
-
-      await page.goto(`${instance.panel}/?project=Alpha&view=table`);
-      await settle(page);
-      await page.waitForFunction(() => document.querySelector('[data-palette-open]:not([hidden])'));
-      await page.mouse.move(0, 0);
-      while (await page.locator('[data-library-item][data-selected] .artifact-table-name > a').textContent().catch(() => null) !== 'Alpha overview') await page.keyboard.press('j');
-      await page.waitForTimeout(300);
-      await measure(page, theme, 'library-selected', 'selected', page.locator('[data-library-item][data-selected]'));
-      await page.keyboard.press('p');
-      const confirm = page.getByRole('dialog', { name: 'Publicar rev. 2', exact: true });
-      await confirm.waitFor();
-      await measure(page, theme, 'publish-dialog', 'static', confirm);
-      for (const control of await confirm.getByRole('button').all()) { await control.focus(); await measure(page, theme, 'publish-dialog', 'focus', control); if (width === 1440) { await control.hover(); await measure(page, theme, 'publish-dialog', 'hover', control); } }
-      await page.keyboard.press('Escape');
-      await confirm.waitFor({ state: 'hidden' });
-      await page.close();
+    } catch (error) {
+      active ??= current;
+      throw error;
     }
-    const plainTheme = await context(theme, { storageState: owner, javaScriptEnabled: false });
-    for (const width of [1440, 390]) {
-      const page = active = await plainTheme.newPage();
-      await page.setViewportSize({ width, height: 900 });
-      await page.goto(`${instance.panel}/?view=table`);
-      const fallback = page.locator('summary[aria-label="Menú de Unfiled notes"]');
-      await fallback.click();
-      const list = page.getByRole('navigation', { name: 'Acciones de Unfiled notes', exact: true });
-      await list.waitFor();
-      assert.deepEqual(await list.getByRole('link').allTextContents(), ['Ver artefacto', 'Compartir', 'Descargar revisión más reciente', 'Mover a proyecto', 'Modo lectura', 'Eliminar artefacto'], 'without JavaScript the row menu falls back to the same links');
-      const box = (await list.boundingBox())!;
-      assert(box.x >= 0 && box.x + box.width <= width, `the fallback menu opens inside the ${width}px viewport`);
-      assert.equal(await list.getByRole('link', { name: 'Eliminar artefacto', exact: true }).evaluate((link) => { const probe = document.createElement('i'); probe.style.color = 'var(--danger)'; document.body.append(probe); const danger = getComputedStyle(probe).color; probe.remove(); return getComputedStyle(link).color === danger; }), true, 'the fallback menu marks Eliminar artefacto with --danger');
-      await measure(page, theme, 'row-menu-fallback', 'static', list);
-      if (width === 1440) for (const link of await list.getByRole('link').all()) { await link.hover(); await measure(page, theme, 'row-menu-fallback', 'hover', link); }
-      await page.close();
-    }
-  }
+  })));
   for (const state of rowStates) {
     const label = `${state.theme} ${state.width} ${state.state}`;
     if (state.width === 1440) assert.equal(state.height, 38, `${label}: a row is 38px tall`);

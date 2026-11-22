@@ -8,6 +8,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from 'playwrig
 import { createArtifactHttpClient } from '../packages/client/src/index.ts';
 import { authConfig } from '../packages/config/src/index.ts';
 import { createAuthApp } from '../apps/auth/src/http.ts';
+import { openDatabase } from '../packages/db/src/index.ts';
 import { fixture } from './helpers.ts';
 
 const execute = promisify(execFile);
@@ -312,6 +313,7 @@ try {
     await rm(cliState, { recursive: true, force: true });
     pass(4, 'Actual pnpm artifacts login and whoami return the invited guest after continuation-only recovery and consent');
     const limited = await page();
+    await limited.clock.install();
     await limited.goto(`${instance.auth}/sign-in`);
     await limited.locator('#email').fill('limit@example.com');
     await limited.getByRole('button', { name: 'Recibir código', exact: true }).click();
@@ -326,7 +328,8 @@ try {
     await limited.getByRole('button', { name: 'Recibir otro código', exact: true }).click();
     const denied = await rate;
     assert.equal(denied.status(), 429);
-    assert(Number(denied.headers()['x-retry-after']) > 0);
+    const retryAfter = Number(denied.headers()['x-retry-after']);
+    assert(retryAfter > 0);
     await limited.getByText('Has hecho demasiados intentos. Espera un momento y vuelve a intentarlo.', { exact: true }).waitFor();
     assert.equal(await limited.locator('#resend-code').isDisabled(), true);
     assert.equal(await limited.locator('#back-password').isEnabled(), true);
@@ -336,11 +339,17 @@ try {
     await delay(300);
     assert.equal(await limited.locator('#request-code').isDisabled(), true);
     await capture(limited, 'limited');
-    await limited.waitForFunction(() => !document.querySelector<HTMLButtonElement>('#request-code')!.disabled, undefined, { timeout: 65_000 });
+    const { databaseUrl } = JSON.parse(await readFile(join(run, 'runtime/email-code.json'), 'utf8')) as { databaseUrl: string };
+    const store = await openDatabase({ url: databaseUrl });
+    try {
+      await store.client.execute({ sql: "UPDATE verification SET created_at = created_at - ?, updated_at = updated_at - ?, expires_at = expires_at - ? WHERE id LIKE 'artifacts:email-code:%'", args: Array(3).fill(retryAfter * 1000) });
+    } finally { store.client.close(); }
+    await limited.clock.fastForward(retryAfter * 1000);
+    await limited.waitForFunction(() => !document.querySelector<HTMLButtonElement>('#request-code')!.disabled);
     const resumed = limited.waitForResponse((response) => new URL(response.url()).pathname.endsWith('/send-verification-otp'));
     await limited.locator('#request-code').click();
     assert.equal((await resumed).status(), 200);
-    pass(9, 'Actual fourth per-email request returns 429 with X-Retry-After; back remains available, early retry is blocked and retry succeeds after the real wait');
+    pass(9, 'Actual fourth per-email request returns 429 with X-Retry-After; back remains available, early retry is blocked and retry succeeds once the advertised X-Retry-After elapses on the server and page clocks');
     const direct = await page();
     await direct.goto(`${instance.auth}/sign-in`);
     await sent(direct, 'owner@example.test');
