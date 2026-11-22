@@ -29,7 +29,7 @@ The app opens the publication page in an in-app browser tab (SFSafariViewControl
 
 ## Consequences
 
-The services move to `sparkydevs.com` before the first store release, so the app never ships with `workers.dev` URLs. The [hostnames decision](hostnames.md) records the targets.
+The panel, API and authorization server already serve from `sparkydevs.com`, as the [hostnames decision](hostnames.md) records, so the app never ships with `workers.dev` URLs.
 
 
-REST gains a shared-with-me route that exposes the store's `listSharedWithMe`; without it a viewer sees nothing. A spike must first prove on a development build that the client and Zod run on Hermes, that login against production completes, and that the artifact list loads. If one fails, this decision is revisited. Mobile end-to-end tests come after the first release; until then a development build is verified by hand.
+REST gains a shared-with-me route that exposes the store's `listSharedWithMe`; without it a viewer sees nothing. A spike proved on an iOS simulator development build that login against production returns to the app, that the client and Zod run on Hermes, and that the artifact list loads. It also read an artifact with a base64 gzip file through `artifacts.read` and decoded it with the Buffer polyfill. Mobile end-to-end tests come after the first release; until then a development build is verified by hand.

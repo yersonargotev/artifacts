@@ -5,7 +5,7 @@ import { protectedResourceMetadataSchema } from '@yargote/artifacts-contracts/ht
 
 WebBrowser.maybeCompleteAuthSession();
 
-export const resource = 'https://artifacts-api.yersonargotev.workers.dev';
+export const resource = 'https://artifacts-api.sparkydevs.com';
 const redirectUri = 'com.sparkydevs.artifacts:/oauth/callback';
 const scopes = ['openid', 'profile', 'offline_access', 'artifacts:read', 'artifacts:write', 'artifacts:publish'];
 
