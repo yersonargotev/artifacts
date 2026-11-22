@@ -32,10 +32,10 @@ pnpm dlx @yargote/artifacts-cli@0.1.0-beta.11 --help
 
 Check `artifacts --help` for saved-connection support. With an older package that requires a server on every command, keep `ARTIFACTS_SERVER` set to the selected REST resource.
 
-An existing Artifacts account is required. Select the REST OAuth resource, which is the API origin without `/mcp`. When upgrading an older deployment, complete the [API migration](../../docs/deployment.md#migrate-the-api-hostname) before using the address below.
+An existing Artifacts account is required. Select the REST OAuth resource, which is the API origin without `/mcp`. When upgrading an older deployment, complete the [hostname migration](../../docs/deployment.md#migrate-to-sparkydevscom-hostnames) before using the address below.
 
 ```sh
-artifacts login --server 'https://artifacts-api.yersonargotev.workers.dev'
+artifacts login --server 'https://artifacts-api.sparkydevs.com'
 artifacts whoami
 ```
 

@@ -8,13 +8,13 @@ Create an artifact from Claude Code, Codex, the standalone CLI, or direct HTTP, 
 
 | Service | URL |
 | --- | --- |
-| Panel | https://artifacts-panel.yersonargotev.workers.dev |
-| REST | https://artifacts-api.yersonargotev.workers.dev/v1 |
-| MCP | https://artifacts-api.yersonargotev.workers.dev/mcp |
-| Authorization | https://artifacts-auth.yersonargotev.workers.dev |
+| Panel | https://artifacts.sparkydevs.com |
+| REST | https://artifacts-api.sparkydevs.com/v1 |
+| MCP | https://artifacts-api.sparkydevs.com/mcp |
+| Authorization | https://artifacts-auth.sparkydevs.com |
 | Publication | https://artifacts-view.yersonargotev.workers.dev |
 
-These are the checked-in deployment targets. When upgrading a previous deployment, complete the [migration procedure](docs/deployment.md#migrate-the-api-hostname) before changing existing connections.
+These are the checked-in deployment targets. When upgrading a previous deployment, complete the [migration procedure](docs/deployment.md#migrate-to-sparkydevscom-hostnames) before changing existing connections.
 
 The publication Worker is separate from the panel. It receives no database or authoring credentials. For every document and attachment request, the authenticated internal service checks the live central session and authorizes the owner or a viewer whose verified email matches a current share. Anonymous document requests redirect to login; anonymous attachments return 401. Revoked access returns 403. Backend failures return 503 without content.
 
@@ -23,10 +23,10 @@ The publication Worker is separate from the panel. It receives no database or au
 After the hostname migration, register the HTTP MCP endpoint and complete its OAuth browser login. Existing local registrations can remain under another name.
 
 ```sh
-codex mcp add artifacts-cloud --url https://artifacts-api.yersonargotev.workers.dev/mcp
+codex mcp add artifacts-cloud --url https://artifacts-api.sparkydevs.com/mcp
 codex mcp login artifacts-cloud --scopes openid,profile,offline_access,artifacts:read,artifacts:write,artifacts:publish
 
-claude mcp add --scope user --transport http artifacts-cloud https://artifacts-api.yersonargotev.workers.dev/mcp
+claude mcp add --scope user --transport http artifacts-cloud https://artifacts-api.sparkydevs.com/mcp
 claude mcp login artifacts-cloud
 ```
 
@@ -43,7 +43,7 @@ Use Node 24 or later. The public beta uses three MIT packages under `@yargote`; 
 ```sh
 npm install --global @yargote/artifacts-cli@0.1.0-beta.11
 artifacts --version
-export ARTIFACTS_SERVER='https://artifacts-api.yersonargotev.workers.dev'
+export ARTIFACTS_SERVER='https://artifacts-api.sparkydevs.com'
 artifacts login
 artifacts whoami
 ```

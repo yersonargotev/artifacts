@@ -33,7 +33,7 @@ pnpm deploy:worker view --secrets-file /absolute/private/view.env
 pnpm deploy:worker panel --secrets-file /absolute/private/panel.env
 ```
 
-All services use distinct `workers.dev` hostnames. The configurations explicitly enable runtime `process.env` bindings through `nodejs_compat_populate_process_env`. The panel uses those bindings for its existing runtime and internal publication service checks. Auth and MCP also receive typed environment objects at their Worker entrypoints.
+Auth, API, and panel serve their `scripts/cloudflare.ts` origins as Workers Custom Domains in the `sparkydevs.com` zone. Each declares `domains` with its origin's hostname, and `cf deploy` attaches it, creating the DNS record and certificate. They set `workersDev: true` because `cf deploy` turns the `workers.dev` host off when a Worker declares a domain without it. The publication declares no domain and stays on `workers.dev`, a separate site from the panel, as the [hostnames decision](decisions/hostnames.md) records. The configurations explicitly enable runtime `process.env` bindings through `nodejs_compat_populate_process_env`. The panel uses those bindings for its existing runtime and internal publication service checks. Auth and MCP also receive typed environment objects at their Worker entrypoints.
 
 The `mcp` service key now builds and deploys the `artifacts-api` Worker. Its public REST routes use `/v1`, and its MCP endpoint uses `/mcp`. The commands and `dist/workers/mcp` output directory retain the internal service key.
 
@@ -64,7 +64,7 @@ For an existing local `.env`, add `API_URL=http://127.0.0.1:4101`, keep `MCP_URL
 
 ## Configure GitHub production releases
 
-1. [Create a Cloudflare API token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/) for the production account. Grant `Account Workers Scripts Edit` and `Account Account Settings Read`. The account read permission supports release preflight. These Workers use `workers.dev` hostnames and require no zone routing permission.
+1. [Create a Cloudflare API token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/) for the production account. Grant `Account Workers Scripts Edit` and `Account Account Settings Read`. The account read permission supports release preflight. Each release also attaches the custom domains through `PUT /accounts/{account_id}/workers/domains/records`, for which Cloudflare's API reference lists Workers Scripts Write as sufficient. This has not been verified with the production token. `cf deploy` attaches domains after it deploys the new version. If the attach fails, that Worker already runs the new version on its `workers.dev` host, `cf deploy` exits non-zero, and the release stops before the next Worker.
 2. Create the GitHub environment `production`. Restrict its deployment branches to `main` with a custom branch policy. The workflow separately requires a push to `main` and three successful validation jobs.
 3. Add the environment variable `CLOUDFLARE_ACCOUNT_ID` with the intended account ID.
 4. Add the environment secret `CLOUDFLARE_API_TOKEN`. [GitHub's environment secret instructions](https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions#creating-secrets-for-an-environment) cover the UI and CLI. The CLI prompts for the value without placing it in a command argument.
@@ -90,12 +90,12 @@ Production runs four Workers on one Cloudflare account and stores its data in th
 
 | Service | Worker | Origin |
 | --- | --- | --- |
-| REST and MCP | `artifacts-api` | `https://artifacts-api.yersonargotev.workers.dev` |
-| Authorization | `artifacts-auth` | `https://artifacts-auth.yersonargotev.workers.dev` |
-| Panel | `artifacts-panel` | `https://artifacts-panel.yersonargotev.workers.dev` |
+| REST and MCP | `artifacts-api` | `https://artifacts-api.sparkydevs.com` |
+| Authorization | `artifacts-auth` | `https://artifacts-auth.sparkydevs.com` |
+| Panel | `artifacts-panel` | `https://artifacts.sparkydevs.com` |
 | Publication | `artifacts-view` | `https://artifacts-view.yersonargotev.workers.dev` |
 
-`scripts/cloudflare.ts` holds the origins, and each service's `cloudflare.config.ts` holds its Worker name.
+`scripts/cloudflare.ts` holds the origins, and each service's `cloudflare.config.ts` holds its Worker name and custom domain. Auth, API, and panel also keep their `workers.dev` hosts until the [retirement step](#retire-the-old-hosts) turns them off.
 
 ### Use the cf CLI
 

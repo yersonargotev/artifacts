@@ -24,7 +24,7 @@ Native login uses public registration, browser authorization, PKCE and an exact 
 
 The configured `artifacts-api` Worker composes REST and MCP. The internal service key remains `mcp`. A reusable Fetch factory and REST-only Node entry point can serve the API without constructing MCP. Four services remain sufficient. The hostname migration is not deployed by this code change.
 
-The provider seeds both resources and grants new registrations access to request either audience. Bootstrap idempotently links the confidential introspection client to both. Deployments without `API_URL` retain the previous shared `MCP_URL` resource and REST routes under `/mcp/v1`. The [deployment migration](../deployment.md#migrate-the-api-hostname) coordinates resource links, Worker configuration, and client reconnection. Credentials and retained operations keep their original exact resource identity.
+The provider seeds both resources and grants new registrations access to request either audience. Bootstrap idempotently links the confidential introspection client to both. Deployments without `API_URL` retain the previous shared `MCP_URL` resource and REST routes under `/mcp/v1`. The [deployment migration](../deployment.md#migrate-to-sparkydevscom-hostnames) coordinates resource links, Worker configuration, and client reconnection. Credentials and retained operations keep their original exact resource identity.
 
 ## Retries and local state
 
