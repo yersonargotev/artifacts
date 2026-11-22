@@ -12,11 +12,11 @@ test('every Worker deploys with Workers Observability sampling every invocation'
   assert.deepEqual(panelWranglerConfig(services.panel.worker, 'worker.ts').observability, { enabled: true, head_sampling_rate: 1 }, 'the panel wrangler.json enables observability for every invocation');
 });
 
-test('auth, API, and panel publish their origin as a custom domain and keep workers.dev, and the publication declares no domain', () => {
+test('auth, API, and panel publish only their origin as a custom domain, and the publication declares no domain', () => {
   for (const [name, origin] of [['auth', workerOrigins.AUTH_URL], ['mcp', workerOrigins.API_URL], ['panel', workerOrigins.DASHBOARD_URL]] as const) {
     const config = workerOutputConfig(name, services[name].worker);
     assert.deepEqual(config.domains, [new URL(origin).hostname], `${config.name} worker.config.json attaches its origin's hostname`);
-    assert.equal(config.workersDev, true, `${config.name} keeps its workers.dev host until retirement`);
+    assert.equal(config.workersDev, false, `${config.name} no longer answers on its workers.dev host`);
   }
   const view = workerOutputConfig('view', services.view.worker);
   assert.equal('domains' in view, false, 'the publication stays on its workers.dev host');
