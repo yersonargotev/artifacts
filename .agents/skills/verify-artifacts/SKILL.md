@@ -36,7 +36,7 @@ pnpm verify preview
 pnpm verify preview projects links
 ```
 
-`pnpm verify` builds the panel, then runs `control.ts run`. For each feature, `run` starts a fresh instance, drives the feature, and cleans up the instance even when the drive fails. It launches `sharing` with `--allow-guests`. A failure prints the feature, the failed assertion, and the evidence path. The command exits with code 1 when any feature fails. `--jobs N` runs up to N features at once, each in its own `control.ts run` process, taking them in the order given. Put the slowest first. Each run keeps its evidence under `.test-artifacts/verify-artifacts/<run>/<feature>/`, including `<feature>/result.json`. CI runs every feature except `screens` in the `Verify drives` job. Use the separate commands below to inspect a running instance between steps.
+`pnpm verify` builds the panel, then runs `control.ts run`. For each feature, `run` starts a fresh instance, drives the feature, and cleans up the instance even when the drive fails. It launches `sharing` with `--allow-guests`. A failure prints the feature, the failed assertion, and the evidence path. The command exits with code 1 when any feature fails. `--jobs N` runs up to N features at once, each in its own `control.ts run` process, taking them in the order given. Put the slowest first. Each run keeps its evidence under `.test-artifacts/verify-artifacts/<run>/<feature>/`, including `<feature>/result.json`. CI runs every feature except `screens`, split across the two `Verify drives` jobs, and `tests/verification-map.test.ts` fails when a feature is in neither list. Use the separate commands below to inspect a running instance between steps.
 
 ## Launch
 

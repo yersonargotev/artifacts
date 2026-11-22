@@ -119,11 +119,20 @@ jobs:
           retention-days: 7
 
   verify:
-    name: Verify drives
+    name: Verify drives ${{ matrix.group }}/2
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # tests/verification-map.test.ts checks that these lists name every CI drive once. Each list puts the slowest drive first.
+        include:
+          - group: 1
+            drives: projects preview design search export
+          - group: 2
+            drives: slugs batch links cli identity sharing publication authoring
     concurrency:
-      group: verify-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+      group: verify-${{ matrix.group }}-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
       cancel-in-progress: true
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -133,11 +142,11 @@ jobs:
       - uses: ./.github/actions/prepare-native
       - run: pnpm install --frozen-lockfile
       - uses: ./.github/actions/prepare-chrome
-      - run: pnpm verify --jobs 3 projects preview design slugs batch links identity cli sharing export search publication authoring
+      - run: pnpm verify --jobs 3 ${{ matrix.drives }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: failure()
         with:
-          name: verify-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: verify-${{ matrix.group }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             .test-artifacts/verify-artifacts/*/*/*/result.json
             .test-artifacts/verify-artifacts/*/*/*/actions.jsonl
