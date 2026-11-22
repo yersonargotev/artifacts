@@ -98,6 +98,13 @@ test('typed client sharing rejects malformed results and requires an empty 204 w
     await assert.rejects(client.listShares({ artifactId: 'artifact' }), (error: unknown) => error instanceof HttpError && error.code === 'invalid_response');
     handler = () => Response.json({ items: [], ownerId: 'private' });
     await assert.rejects(client.listShares({ artifactId: 'artifact' }), (error: unknown) => error instanceof HttpError && error.code === 'invalid_response');
+    const sharedItem = { artifactId: 'artifact', title: 'Shared', ownerName: 'Ana', url: 'https://published.example/a/artifact' };
+    handler = () => Response.json({ items: [sharedItem] });
+    assert.deepEqual(await client.listSharedWithMe(), { items: [sharedItem] });
+    for (const item of [{ ...sharedItem, project: 'Private' }, { ...sharedItem, slug: 'private' }, { artifactId: 'artifact', title: 'Shared', url: sharedItem.url }, { ...sharedItem, url: 'not a url' }]) {
+      handler = () => Response.json({ items: [item] });
+      await assert.rejects(client.listSharedWithMe(), (error: unknown) => error instanceof HttpError && error.code === 'invalid_response');
+    }
     const remove = { requestId: 'client-sharing-delete-response', artifactId: 'artifact', shareId: 'share' };
     handler = () => new Response(null, { status: 204 });
     assert.equal(await client.unshare(remove), undefined);

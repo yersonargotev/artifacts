@@ -10,6 +10,7 @@ import { canonicalResource, protectedResourceMetadataUrl, restBase } from '../pa
 import { createArtifactStore } from '../packages/artifacts/src/index.ts';
 import { type ArtifactRead, type Share, type Snapshot } from '../packages/contracts/src/index.ts';
 import { createArtifactRestApp } from '../packages/rest/src/index.ts';
+import { createArtifactHttpClient } from '../packages/client/src/index.ts';
 
 const snapshot: Snapshot = { metadata: { title: 'HTTP retained artifact', description: 'A complete REST snapshot', custom: { preserved: ['one', 2] } }, content: { kind: 'html', text: '<h1>REST first revision</h1>' }, files: [{ path: 'data/raw.bin', mediaType: 'application/octet-stream', encoding: 'base64', data: 'AAEC/w==' }] };
 const fullScope = 'openid profile offline_access artifacts:read artifacts:write artifacts:publish';
@@ -228,7 +229,8 @@ test('REST lists published artifacts shared with the caller without the owner pr
     await app.db.update(user).set({ emailVerified: true }).where(eq(user.id, signedUp.user.id));
     const signIn = await app.auth.api.signInEmail({ body: { email: 'shared-guest@example.test', password: app.password }, returnHeaders: true });
     const cookie = signIn.headers.getSetCookie().map((value) => value.split(';')[0]).join('; ');
-    const guest = api(app, (await grant({ ...app, cookie }, fullScope)).access_token);
+    const guestToken = (await grant({ ...app, cookie }, fullScope)).access_token;
+    const guest = api(app, guestToken);
     const own = await create('shared-list-guest-own', guest);
     await publish(own, guest);
     await share(own, guest);
@@ -236,7 +238,9 @@ test('REST lists published artifacts shared with the caller without the owner pr
     const response = await guest('/shared');
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'no-store');
-    assert.deepEqual(await response.json(), { items: [{ artifactId: published.artifactId, title: snapshot.metadata.title, ownerName: 'Test owner', url: publication.url }] }, 'only the published artifact another owner shared, without project or slug');
+    const expected = { items: [{ artifactId: published.artifactId, title: snapshot.metadata.title, ownerName: 'Test owner', url: publication.url }] };
+    assert.deepEqual(await response.json(), expected, 'only the published artifact another owner shared, without project or slug');
+    assert.deepEqual(await createArtifactHttpClient({ resource: app.config.resource, accessToken: guestToken }).listSharedWithMe(), expected, 'the typed client parses the same list');
     assert.deepEqual(await (await owner('/shared')).json(), { items: [] }, 'a caller with no shares gets an empty list');
 
     const missing = await fetch(`${restBase(app.config.resource)}/shared`);
