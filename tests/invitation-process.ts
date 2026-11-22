@@ -6,20 +6,41 @@ import { fileEmailSender } from '../packages/config/src/email-node.ts';
 import { createArtifactRestApp, type BearerConfig } from '../packages/rest/src/index.ts';
 
 export type InvitationProcessEvent = { actor: number; time: string; event: string; detail: Record<string, unknown> };
-process.once('message', async (input: { databaseUrl: string; sink: string; config: BearerConfig; crashAfterCommit?: boolean; holdTransaction?: boolean }) => {
+process.once('message', async (input: { databaseUrl: string; sink: string; config: BearerConfig; crashAfterCommit?: boolean; holdTransaction?: boolean; retryAfterRivalEnds?: boolean }) => {
   const report = (event: string, detail: Record<string, unknown> = {}) => process.send!({ actor: process.pid, time: new Date().toISOString(), event, detail } satisfies InvitationProcessEvent);
   const connection = await openDatabase({ url: input.databaseUrl });
   let released = false;
   let release: (() => void) | undefined;
-  process.on('message', (message: { releaseTransaction?: boolean }) => {
+  // The parent counts transactions that other processes ended, so a retry after SQLITE_BUSY can wait for the holder instead of racing its commit.
+  let rivalEnds = 0;
+  let busyAt: number | undefined;
+  let rivalEnded: (() => void) | undefined;
+  process.on('message', (message: { releaseTransaction?: boolean; rivalEnded?: boolean }) => {
     if (message.releaseTransaction) { released = true; release?.(); }
+    if (message.rivalEnded) { rivalEnds++; rivalEnded?.(); }
   });
   const transaction = connection.client.transaction.bind(connection.client);
   connection.client.transaction = async (mode?: 'write' | 'read' | 'deferred') => {
+    if (input.retryAfterRivalEnds && busyAt !== undefined) {
+      const seen = busyAt;
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('The transaction that caused SQLITE_BUSY did not end')), 5000);
+        rivalEnded = () => { if (rivalEnds > seen) { clearTimeout(timer); rivalEnded = undefined; resolve(); } };
+        rivalEnded();
+      });
+      report('rival_ended');
+    }
+    busyAt = undefined;
+    const ends = rivalEnds;
     report('begin', { mode });
     let tx;
     try { tx = await transaction(mode); report('begin_ok'); }
-    catch (error) { report('begin_failed', { code: error instanceof Error && 'code' in error ? error.code : undefined }); throw error; }
+    catch (error) {
+      const code = error instanceof Error && 'code' in error ? error.code : undefined;
+      if (code === 'SQLITE_BUSY') busyAt = ends;
+      report('begin_failed', { code });
+      throw error;
+    }
     if (input.holdTransaction && !released) {
       try {
         await new Promise<void>((resolve, reject) => {
