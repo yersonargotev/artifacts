@@ -147,7 +147,7 @@ pnpm identity:bootstrap
 pnpm dev
 ```
 
-`configure` creates an ignored mode-0600 `.env` and preserves an existing file. Read the owner credentials in your editor. Bootstrap preserves existing identities and configured client secrets. For an existing `.env`, add `API_URL=http://127.0.0.1:4101` and rerun `pnpm identity:bootstrap` before restarting the services. Set local `ARTIFACTS_SERVER` to that API origin and sign in again. Without `API_URL`, the previous REST routes under `/mcp/v1` remain in use.
+`configure` creates an ignored mode-0600 `.env` and preserves an existing file. Read the owner credentials in your editor. Bootstrap preserves existing identities and configured client secrets, and moves an existing panel client's redirect URI to `DASHBOARD_URL`. For an existing `.env`, add `API_URL=http://127.0.0.1:4101` and rerun `pnpm identity:bootstrap` before restarting the services. Set local `ARTIFACTS_SERVER` to that API origin and sign in again. Without `API_URL`, the previous REST routes under `/mcp/v1` remain in use.
 
 Local hosts are authorization `http://localhost:4100`, API `http://127.0.0.1:4101` with REST at `/v1` and MCP at `/mcp`, panel `http://127.0.0.1:4321`, and publication `http://[::1]:4102`. Keep these distinct cookie hosts. `pnpm dev` supervises all four services. Each also has a `dev:<service>` command; use `dev:dashboard` for the panel.
 
@@ -165,7 +165,7 @@ pnpm identity:migrate --source-env .env --target-env .env.turso
 
 The migration uses a consistent source snapshot and one destination transaction. It preserves all application tables and typed values, checks exact rows and foreign keys, rejects incompatible or conflicting target state, and can replay before destination writers start. It does not change either environment file. Change the database configuration only after verification.
 
-Preserve `BETTER_AUTH_SECRET` with the copied signing keys. Public issuer or callback changes require fresh confidential clients and fresh CLI OAuth, using the same canonical owner. The bootstrap supports an explicitly selected private file:
+Preserve `BETTER_AUTH_SECRET` with the copied signing keys. A public issuer change requires fresh CLI and MCP OAuth with the same canonical owner. A callback change needs only a bootstrap rerun, which moves the existing panel client to the new `DASHBOARD_URL` callback and keeps its ID and secret. The bootstrap supports an explicitly selected private file:
 
 ```sh
 ARTIFACTS_ENV_FILE=.env.deploy pnpm identity:bootstrap

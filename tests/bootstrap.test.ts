@@ -79,3 +79,39 @@ test('bootstrap appends public callback clients to the selected private environm
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('bootstrap moves an existing panel client to the callback of a new dashboard origin and keeps its credentials', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'artifacts-bootstrap-dashboard-'));
+  const url = `file:${join(directory, 'identity.db')}`;
+  await migrateDatabase(url);
+  const { db, client } = await openDatabase({ url });
+  try {
+    const config = {
+      DATABASE_URL: url, AUTH_URL: 'https://auth.example.test', MCP_URL: 'https://api.example.test/mcp', API_URL: 'https://api.example.test', DASHBOARD_URL: 'https://old-panel.example.test',
+      BETTER_AUTH_SECRET: randomBytes(32).toString('base64url'), OWNER_EMAIL: 'owner@example.test', OWNER_NAME: 'Test owner', OWNER_PASSWORD: randomBytes(32).toString('base64url'),
+    };
+    const file = join(directory, '.env');
+    await writeFile(file, Object.entries(config).map(([key, value]) => `${key}=${value}`).join('\n') + '\n', { mode: 0o600 });
+    const childEnv = { ...process.env };
+    for (const key of [...Object.keys(config), 'PANEL_CLIENT_ID', 'PANEL_CLIENT_SECRET', 'MCP_INTROSPECTION_CLIENT_ID', 'MCP_INTROSPECTION_CLIENT_SECRET']) delete childEnv[key];
+    const execute = () => run(process.execPath, ['--import', import.meta.resolve('tsx'), fileURLToPath(new URL('../apps/auth/src/bootstrap.ts', import.meta.url))], { cwd: directory, env: childEnv, timeout: 15_000 });
+    await execute();
+    const first = parseEnv(await readFile(file, 'utf8'));
+    const registered = await db.select().from(oauthClient).where(eq(oauthClient.clientId, first.PANEL_CLIENT_ID!)).get();
+    assert.equal(registered?.redirectUris, '["https://old-panel.example.test/auth/callback"]');
+    await writeFile(file, `${await readFile(file, 'utf8')}DASHBOARD_URL=https://panel.example.test\n`, { mode: 0o600 });
+    await execute();
+    const second = parseEnv(await readFile(file, 'utf8'));
+    const moved = await db.select().from(oauthClient).where(eq(oauthClient.clientId, first.PANEL_CLIENT_ID!)).get();
+    assert.equal(second.PANEL_CLIENT_ID, first.PANEL_CLIENT_ID);
+    assert.equal(second.PANEL_CLIENT_SECRET, first.PANEL_CLIENT_SECRET);
+    assert.equal(moved?.clientSecret, registered?.clientSecret, 'the stored panel secret is unchanged');
+    assert.equal(moved?.redirectUris, '["https://panel.example.test/auth/callback"]');
+    assert.equal((await db.select().from(oauthClient)).length, 2, 'no client is registered again');
+    await execute();
+    assert.deepEqual(await db.select().from(oauthClient).where(eq(oauthClient.clientId, first.PANEL_CLIENT_ID!)).get(), moved, 'a rerun changes nothing');
+  } finally {
+    client.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

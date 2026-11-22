@@ -22,7 +22,7 @@ Bootstrap the confidential clients against the selected private deployment envir
 ARTIFACTS_ENV_FILE=.env.deploy pnpm identity:bootstrap
 ```
 
-The deployment environment must contain the public origins from `scripts/cloudflare.ts`, including `API_URL` and `MCP_URL`. Bootstrap preserves the owner and existing configured clients. It links the confidential introspection client to both resource identifiers, including when that client already exists. New confidential client credentials append to `.env.deploy` with mode 0600.
+The deployment environment must contain the public origins from `scripts/cloudflare.ts`, including `API_URL` and `MCP_URL`. Bootstrap preserves the owner and the IDs and secrets of existing configured clients. It sets the panel client's only redirect URI to `${DASHBOARD_URL}/auth/callback`, so a new panel origin needs only a rerun. It links the confidential introspection client to both resource identifiers, including when that client already exists. New confidential client credentials append to `.env.deploy` with mode 0600.
 
 Deploy each checked bundle with its own secret file.
 
