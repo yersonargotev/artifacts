@@ -18,4 +18,11 @@ export default defineConfig({
     "anti-slop/no-reflect-get": "error",
     "no-unused-vars": ["warn", { argsIgnorePattern: "^_", ignoreRestSiblings: true, varsIgnorePattern: "^_" }],
   },
+  overrides: [
+    {
+      // The mobile app runs these packages on Hermes, which has neither API.
+      files: ["packages/contracts/src/**", "packages/client/src/**"],
+      rules: { "anti-slop/no-buffer-or-crypto-subtle": "error" },
+    },
+  ],
 });
