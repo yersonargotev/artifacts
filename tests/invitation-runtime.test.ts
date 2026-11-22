@@ -53,7 +53,7 @@ for (const modern of [false, true]) test(`the actual standalone REST and MCP Nod
         outgoing.on('error', reject);
         outgoing.end(body);
       });
-      assert.equal(result.status, 201);
+      assert.equal(result.status, 201, `${service} answered ${JSON.stringify(result.body)}`);
       assert.deepEqual((result.body as { notification: unknown }).notification, { status: 'requested' });
       assert.equal((await client.listShares({ artifactId: created.artifactId })).items.filter((share) => share.value === `${service}@example.test`).length, 1);
     }
