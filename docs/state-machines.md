@@ -150,7 +150,7 @@ Better Auth owns these rows. The app adds admission checks on sign-in, refresh, 
 
 The publication Worker admits a viewer through three stages: a transaction cookie, a one-use grant row, and a viewer cookie.
 
-States: `NoCookie`, `Transaction(artifact, state)` (encrypted cookie named by a state prefix, one per open, 600 s), `Grant` (`publication_grant` row, at most 60 s, one use; once expired, the next `issuePublicationGrant` deletes it), `Viewer(artifact)` (encrypted cookie per artifact, at most 1 h and never past the central session).
+States: `NoCookie`, `Transaction(artifact, state)` (encrypted cookie named by a state prefix, one per open, 600 s), `Grant` (`publication_grant` row, at most 60 s, one use; once expired, the next `issuePublicationGrant` or `issuePreviewGrant` deletes it), `Viewer(artifact)` (encrypted cookie per artifact, at most 1 h and never past the central session).
 
 | From | Event | Guard | To | Code |
 | --- | --- | --- | --- | --- |
@@ -161,6 +161,21 @@ States: `NoCookie`, `Transaction(artifact, state)` (encrypted cookie named by a 
 | `Viewer` | read | live session, admitted, `canView`, published | page | `index.ts` `readPublished` |
 | `Viewer` | content or file request for a revision that is no longer published | — | `Viewer`; answers 404 | `http.ts` |
 | `Viewer` | backend answers 401, 403, 404, or 409 to the current-publication read | — | viewer cookie cleared | `http.ts` |
+
+## Preview grant
+
+A client that holds a bearer token, such as the mobile app, opens one revision on the publication origin through a one-use grant row and a preview cookie.
+
+States: `Grant(artifact, revision)` (`publication_grant` row whose `state` is the revision and whose redeem URL is `/preview`, at most 60 s, one use), `Preview(artifact, revision)` (encrypted cookie per artifact, at most 1 h and never past the central session; a redeem keeps the newest eight).
+
+| From | Event | Guard | To | Code |
+| --- | --- | --- | --- | --- |
+| — | `POST /v1/artifacts/:id/preview` | `artifacts:read`, live session, `canView`; the owner names any retained revision or gets the head, a shared user gets only the published one | `Grant` | `index.ts` `issuePreviewGrant` |
+| `Grant` | `GET /preview` | code, artifact, revision, and `/preview` match, not expired, live session, admitted, `canView` | grant deleted, `Preview` set, older previews past the newest eight cleared | `http.ts` `redeemPreview`, `index.ts` `consumePreviewGrant` |
+| `Grant` | `GET /preview` that fails, or arrives from another site (`Sec-Fetch-Site` is present and neither `none` nor `same-origin`) | — | answers 403, no cookie | `http.ts` |
+| `Preview` | page, content, or file request under `/p/:id/r/:rev` | the cookie names that revision; live session, admitted, `canView`; for a shared user the revision is still published | page | `index.ts` `readPreview` |
+| `Preview` | request for another revision, or without the cookie | — | `Preview`; answers 401 | `http.ts` |
+| `Preview` | backend answers 401, 403, 404, or 409 | — | preview cookie cleared | `http.ts` |
 
 ## CLI credential profile
 

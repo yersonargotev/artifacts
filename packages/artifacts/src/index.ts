@@ -7,7 +7,7 @@ import type { AccessPolicy } from '@artifacts/config';
 import { createAdmission } from '@artifacts/db/admission';
 import type { Database } from '@artifacts/db';
 import { artifact, artifactCommand, artifactInvitationBudget, artifactPublication, artifactRevision, artifactShare, oauthAccessToken, oauthConsent, oauthRefreshToken, publicationGrant, session, user } from '@artifacts/db/schema';
-import { ArtifactError, artifactReadSchema, batchResultSchema, batchSchema, consumeGrantSchema, createSchema, decodeFile, deleteSchema, deleteResultSchema, exportSchema, historySchema, issueGrantSchema, libraryQuerySchema, listSchema, listSharesSchema, moveResultSchema, moveSchema, publishResultSchema, publishSchema, readByIdSchema, readSchema, searchSchema, shareCommandResultSchema, shareSchema, unshareResultSchema, unshareSchema, updateSchema, viewerSchema, type Actor, type Archive, type ArtifactLibraryPage, type ArtifactLibraryQuery, type ArtifactRead, type ArtifactSummary, type BatchResult, type MoveResult, type ProjectSummary, type Publication, type Revision, type SearchResult, type Share, type ShareResult, type SharedRead, type Snapshot, type UnshareResult, type UpdateInput, type Viewer, type SharedArtifactSummary } from '@yargote/artifacts-contracts';
+import { ArtifactError, artifactReadSchema, batchResultSchema, batchSchema, consumeGrantSchema, consumePreviewSchema, createSchema, decodeFile, deleteSchema, deleteResultSchema, exportSchema, historySchema, issueGrantSchema, libraryQuerySchema, listSchema, listSharesSchema, moveResultSchema, moveSchema, previewSchema, previewViewerSchema, publishResultSchema, publishSchema, readByIdSchema, readSchema, searchSchema, shareCommandResultSchema, shareSchema, unshareResultSchema, unshareSchema, updateSchema, viewerSchema, type Actor, type Archive, type ArtifactLibraryPage, type ArtifactLibraryQuery, type ArtifactRead, type ArtifactSummary, type BatchResult, type MoveResult, type PreviewGrant, type PreviewViewer, type ProjectSummary, type Publication, type Revision, type SearchResult, type Share, type ShareResult, type SharedRead, type Snapshot, type UnshareResult, type UpdateInput, type Viewer, type SharedArtifactSummary } from '@yargote/artifacts-contracts';
 import { canonicalJson, sha256 } from '@yargote/artifacts-contracts/serialization';
 import { createAccess, isBusy, isConstraint, writeTransaction, type Connection } from './access.ts';
 import { createPanel } from './panel/index.ts';
@@ -104,7 +104,7 @@ function listAfter(cursor: string) {
 export function createArtifactStore(db: Database, options: { publishOrigin: string; access: AccessPolicy; sendInvitation?: InvitationSender }) {
   const admission = createAdmission(db, options.access);
   const panel = createPanel(db, options);
-  const { transaction, read, authorize, liveSession, command, receipt, replay, projectSpelling, ownedProjects, bySlug, claimSlug, publicationUrl: urlFor, callback } = createAccess(db, options);
+  const { transaction, read, authorize, liveSession, command, receipt, replay, projectSpelling, ownedProjects, bySlug, claimSlug, publicationUrl: urlFor, callback, previewCallback } = createAccess(db, options);
   const publication = (artifactId: string, row: typeof artifactPublication.$inferSelect | undefined): Publication | null => row ? { revisionId: row.revisionId, version: row.version, url: urlFor(artifactId) } : null;
   const summary = (row: { artifact: typeof artifact.$inferSelect; title: string; publication: typeof artifactPublication.$inferSelect | null }): ArtifactSummary => ({ artifactId: row.artifact.id, title: row.title, headRevisionId: row.artifact.headRevisionId, createdAt: row.artifact.createdAt.toISOString(), project: row.artifact.project, slug: row.artifact.slug, publication: publication(row.artifact.id, row.publication ?? undefined) });
   const shareOf = (row: typeof artifactShare.$inferSelect): Share => ({ shareId: row.id, artifactId: row.artifactId, kind: row.kind, value: row.value, createdAt: row.createdAt.toISOString() });
@@ -146,6 +146,52 @@ export function createArtifactStore(db: Database, options: { publishOrigin: stri
 
   async function readOwned(connection: Connection, ownerId: string, artifactId: string, revisionId?: string): Promise<ArtifactRead> {
     return readArtifact(connection, await owned(connection, ownerId, artifactId), revisionId);
+  }
+
+  async function publishedRevision(connection: Connection, artifactId: string) {
+    const [selected] = await connection.select().from(artifactPublication).where(eq(artifactPublication.artifactId, artifactId)).limit(1);
+    return publication(artifactId, selected);
+  }
+
+  async function grant(actor: Actor, artifactId: string, revisionFor: (connection: Connection, found: typeof artifact.$inferSelect) => Promise<string>, binding: (revisionId: string) => { state: string; callback: string }) {
+    const code = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
+    const codeHash = await sha256(code);
+    return transaction(async (connection) => {
+      const current = await authorize(connection, actor, 'artifacts:read');
+      const found = await canView(connection, actor.userId, artifactId);
+      if (!found) throw new ArtifactError('not_found', 'Artifact not found');
+      const revisionId = await revisionFor(connection, found);
+      const now = Date.now();
+      const expiresAt = Math.min(now + 60_000, current.expiresAt.getTime());
+      await connection.delete(publicationGrant).where(lte(publicationGrant.expiresAt, new Date(now)));
+      await connection.insert(publicationGrant).values({ codeHash, ...binding(revisionId), artifactId, userId: actor.userId, sessionId: actor.sessionId, expiresAt: new Date(expiresAt) });
+      return { code, revisionId, expiresAt };
+    });
+  }
+
+  async function consume(code: string, binding: { state: string; artifactId: string; callback: string }): Promise<Viewer> {
+    const codeHash = await sha256(code);
+    return transaction(async (connection) => {
+      const [found] = await connection.select({ grant: publicationGrant, session }).from(publicationGrant).innerJoin(session, and(eq(session.id, publicationGrant.sessionId), eq(session.userId, publicationGrant.userId)))
+        .where(and(eq(publicationGrant.codeHash, codeHash), eq(publicationGrant.state, binding.state), eq(publicationGrant.artifactId, binding.artifactId), eq(publicationGrant.callback, binding.callback), gt(publicationGrant.expiresAt, new Date()), gt(session.expiresAt, new Date()))).limit(1);
+      if (!found || !await admission.user(found.grant.userId, connection) || !await canView(connection, found.grant.userId, binding.artifactId)) throw new ArtifactError('invalid_grant', 'Publication grant is invalid or expired');
+      const consumed = await connection.delete(publicationGrant).where(eq(publicationGrant.codeHash, codeHash)).returning({ codeHash: publicationGrant.codeHash });
+      if (consumed.length !== 1) throw new ArtifactError('invalid_grant', 'Publication grant was already consumed');
+      return { artifactId: binding.artifactId, userId: found.grant.userId, sessionId: found.grant.sessionId, expiresAt: Math.min(Date.now() + 60 * 60_000, found.session.expiresAt.getTime()) };
+    });
+  }
+
+  async function viewerRead(connection: Connection, viewer: Viewer, revisionFor: (found: typeof artifact.$inferSelect, published: Publication | null) => string | undefined): Promise<ArtifactRead | SharedRead> {
+    await liveSession(connection, viewer.userId, viewer.sessionId);
+    const found = await canView(connection, viewer.userId, viewer.artifactId);
+    if (!found) throw new ArtifactError('not_found', 'Artifact not found');
+    const published = await publishedRevision(connection, viewer.artifactId);
+    const revisionId = revisionFor(found, published);
+    if (!revisionId) throw new ArtifactError('not_found', 'Published revision not found');
+    const read = await readArtifact(connection, found, revisionId);
+    if (found.ownerId === viewer.userId) return read;
+    const [owner] = await connection.select({ name: user.name }).from(user).where(eq(user.id, found.ownerId)).limit(1);
+    return { artifactId: read.artifactId, ownerName: displayName(owner!.name), publication: published!, revision: { id: read.revision.id, createdAt: read.revision.createdAt, sha256: read.revision.sha256, snapshot: read.revision.snapshot } };
   }
 
   const store = {
@@ -473,50 +519,49 @@ export function createArtifactStore(db: Database, options: { publishOrigin: stri
 
     async issuePublicationGrant(actor: Actor, value: z.input<typeof issueGrantSchema>): Promise<{ code: string; expiresAt: number }> {
       const input = issueGrantSchema.parse(value);
-      const code = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
-      const codeHash = await sha256(code);
-      return transaction(async (connection) => {
-        const current = await authorize(connection, actor, 'artifacts:read');
-        if (!await canView(connection, actor.userId, input.artifactId)) throw new ArtifactError('not_found', 'Artifact not found');
-        const [published] = await connection.select({ revisionId: artifactPublication.revisionId }).from(artifactPublication).where(eq(artifactPublication.artifactId, input.artifactId)).limit(1);
+      const { code, expiresAt } = await grant(actor, input.artifactId, async (connection) => {
+        const published = await publishedRevision(connection, input.artifactId);
         if (!published) throw new ArtifactError('not_found', 'Artifact is not published');
-        const now = Date.now();
-        const expiresAt = Math.min(now + 60_000, current.expiresAt.getTime());
-        await connection.delete(publicationGrant).where(lte(publicationGrant.expiresAt, new Date(now)));
-        await connection.insert(publicationGrant).values({ codeHash, state: input.state, artifactId: input.artifactId, userId: actor.userId, sessionId: actor.sessionId, callback, expiresAt: new Date(expiresAt) });
-        return { code, expiresAt };
-      });
+        return published.revisionId;
+      }, () => ({ state: input.state, callback }));
+      return { code, expiresAt };
     },
 
     async consumePublicationGrant(value: z.input<typeof consumeGrantSchema>): Promise<Viewer> {
       const input = consumeGrantSchema.parse(value);
-      const codeHash = await sha256(input.code);
-      return transaction(async (connection) => {
-        const [found] = await connection.select({ grant: publicationGrant, session }).from(publicationGrant).innerJoin(session, and(eq(session.id, publicationGrant.sessionId), eq(session.userId, publicationGrant.userId)))
-          .where(and(eq(publicationGrant.codeHash, codeHash), eq(publicationGrant.state, input.state), eq(publicationGrant.artifactId, input.artifactId), eq(publicationGrant.callback, callback), gt(publicationGrant.expiresAt, new Date()), gt(session.expiresAt, new Date()))).limit(1);
-        if (!found || !await admission.user(found.grant.userId, connection) || !await canView(connection, found.grant.userId, input.artifactId)) throw new ArtifactError('invalid_grant', 'Publication grant is invalid or expired');
-        const consumed = await connection.delete(publicationGrant).where(eq(publicationGrant.codeHash, codeHash)).returning({ codeHash: publicationGrant.codeHash });
-        if (consumed.length !== 1) throw new ArtifactError('invalid_grant', 'Publication grant was already consumed');
-        return { artifactId: input.artifactId, userId: found.grant.userId, sessionId: found.grant.sessionId, expiresAt: Math.min(Date.now() + 60 * 60_000, found.session.expiresAt.getTime()) };
-      });
+      return consume(input.code, { state: input.state, artifactId: input.artifactId, callback });
     },
 
     async readPublished(viewerValue: Viewer, value: z.input<typeof readByIdSchema>): Promise<ArtifactRead | SharedRead> {
       const viewer = viewerSchema.parse(viewerValue);
       const input = readByIdSchema.parse(value);
       if (viewer.artifactId !== input.artifactId || viewer.expiresAt <= Date.now()) throw new ArtifactError('forbidden', 'Publication viewer is invalid or expired');
-      return transaction(async (connection) => {
-        await liveSession(connection, viewer.userId, viewer.sessionId);
-        const found = await canView(connection, viewer.userId, input.artifactId);
-        if (!found) throw new ArtifactError('not_found', 'Artifact not found');
-        const [selected] = await connection.select().from(artifactPublication).where(eq(artifactPublication.artifactId, input.artifactId)).limit(1);
-        const published = publication(input.artifactId, selected);
-        if (!published || (input.revisionId && input.revisionId !== published.revisionId)) throw new ArtifactError('not_found', 'Published revision not found');
-        const read = await readArtifact(connection, found, published.revisionId);
-        if (found.ownerId === viewer.userId) return read;
-        const [owner] = await connection.select({ name: user.name }).from(user).where(eq(user.id, found.ownerId)).limit(1);
-        return { artifactId: read.artifactId, ownerName: displayName(owner!.name), publication: published, revision: { id: read.revision.id, createdAt: read.revision.createdAt, sha256: read.revision.sha256, snapshot: read.revision.snapshot } };
-      });
+      return transaction((connection) => viewerRead(connection, viewer, (_, published) => published && (!input.revisionId || input.revisionId === published.revisionId) ? published.revisionId : undefined));
+    },
+
+    async issuePreviewGrant(actor: Actor, value: z.input<typeof previewSchema>): Promise<PreviewGrant> {
+      const input = previewSchema.parse(value);
+      const { code, revisionId, expiresAt } = await grant(actor, input.artifactId, async (connection, found) => {
+        const revisionId = found.ownerId === actor.userId ? input.revisionId ?? found.headRevisionId : (await publishedRevision(connection, found.id))?.revisionId;
+        if (!revisionId || (input.revisionId && input.revisionId !== revisionId)) throw new ArtifactError('not_found', 'Revision not found');
+        const [held] = await connection.select({ id: artifactRevision.id }).from(artifactRevision).where(and(eq(artifactRevision.artifactId, found.id), eq(artifactRevision.id, revisionId))).limit(1);
+        if (!held) throw new ArtifactError('not_found', 'Revision not found');
+        return revisionId;
+      }, (revisionId) => ({ state: revisionId, callback: previewCallback }));
+      const url = new URL(previewCallback);
+      url.search = new URLSearchParams({ artifactId: input.artifactId, revisionId, code }).toString();
+      return { url: url.href, revisionId, expiresAt: new Date(expiresAt).toISOString() };
+    },
+
+    async consumePreviewGrant(value: z.input<typeof consumePreviewSchema>): Promise<PreviewViewer> {
+      const input = consumePreviewSchema.parse(value);
+      return { ...await consume(input.code, { state: input.revisionId, artifactId: input.artifactId, callback: previewCallback }), revisionId: input.revisionId };
+    },
+
+    async readPreview(viewerValue: PreviewViewer): Promise<ArtifactRead | SharedRead> {
+      const viewer = previewViewerSchema.parse(viewerValue);
+      if (viewer.expiresAt <= Date.now()) throw new ArtifactError('forbidden', 'Preview viewer is invalid or expired');
+      return transaction((connection) => viewerRead(connection, viewer, (found, published) => found.ownerId === viewer.userId || published?.revisionId === viewer.revisionId ? viewer.revisionId : undefined));
     },
   };
   return store;

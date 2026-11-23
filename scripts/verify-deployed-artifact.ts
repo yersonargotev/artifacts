@@ -67,7 +67,7 @@ try {
     assert.equal(anonymousDocument.status, 303);
     assert.equal(await anonymousDocument.text(), '');
     assert.equal((await fetch(attachment, { redirect: 'manual' })).status, 401);
-    for (const endpoint of ['read', 'consume']) {
+    for (const endpoint of ['read', 'consume', 'preview/read', 'preview/consume']) {
       for (const suffix of ['', '/']) {
         const denied: Response = await fetch(`${dashboard}/internal/publication/${endpoint}${suffix}`, { method: 'POST', headers: { origin: dashboard, 'content-type': 'application/json' }, body: '{}' });
         assert.equal(denied.status, 403);

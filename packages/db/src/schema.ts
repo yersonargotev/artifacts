@@ -89,6 +89,7 @@ export const artifactInvitationBudget = sqliteTable('artifact_invitation_budget'
   used: integer('used').notNull(),
 });
 
+// A publication grant answers the browser transaction named by `state` at `/callback`; a preview grant names its revision in `state` and is redeemed at `/preview`.
 export const publicationGrant = sqliteTable('publication_grant', {
   codeHash: text('code_hash').primaryKey(),
   state: text('state').notNull(),

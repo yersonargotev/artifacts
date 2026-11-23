@@ -99,5 +99,5 @@ export function createAccess(db: Database, options: { publishOrigin: string; acc
     return receipt(actor, 'artifacts:write', 'panel_move', input, output, work).then(({ result }) => result);
   }
 
-  return { transaction, read, authorize, liveSession, command, receipt, replay, panelMove, projectSpelling, ownedProjects, bySlug, claimSlug, callback: `${origin}/callback`, publicationUrl: (artifactId: string) => `${origin}/a/${encodeURIComponent(artifactId)}` };
+  return { transaction, read, authorize, liveSession, command, receipt, replay, panelMove, projectSpelling, ownedProjects, bySlug, claimSlug, callback: `${origin}/callback`, previewCallback: `${origin}/preview`, publicationUrl: (artifactId: string) => `${origin}/a/${encodeURIComponent(artifactId)}` };
 }

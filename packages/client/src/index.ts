@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { artifactReadSchema, batchResultSchema, batchSchema, createSchema, exportSchema, historySchema, libraryQuerySchema, libraryResultSchema, listSchema, listSharesSchema, moveResultSchema, moveSchema, publishResultSchema, publishSchema, readSchema, searchResultSchema, searchSchema, shareCommandResultSchema, shareResultSchema, shareSchema, unshareSchema, updateSchema, type ArtifactLibraryPage, type ArtifactLibraryQuery, type ArtifactRead, type BatchResult, type SearchResult, type Share, type ShareResult, type UpdateInput } from '@yargote/artifacts-contracts';
+import { artifactReadSchema, batchResultSchema, batchSchema, createSchema, exportSchema, historySchema, libraryQuerySchema, libraryResultSchema, listSchema, listSharesSchema, moveResultSchema, moveSchema, previewGrantSchema, previewSchema, publishResultSchema, publishSchema, readSchema, searchResultSchema, searchSchema, shareCommandResultSchema, shareResultSchema, shareSchema, unshareSchema, updateSchema, type ArtifactLibraryPage, type ArtifactLibraryQuery, type ArtifactRead, type BatchResult, type PreviewGrant, type SearchResult, type Share, type ShareResult, type UpdateInput } from '@yargote/artifacts-contracts';
 import { compactArtifactReadSchema, historyResultSchema, httpErrorSchema, identitySchema, listResultSchema, projectsResultSchema, restBase, sharedWithMeResultSchema, summaryHistoryResultSchema, type Identity } from '@yargote/artifacts-contracts/http';
 import { sha256 } from '@yargote/artifacts-contracts/serialization';
 import type { CompactArtifactRead } from '@yargote/artifacts-contracts/workflow';
@@ -20,6 +20,8 @@ export type ListSharesInput = z.input<typeof listSharesSchema>;
 export type ListSharesResult = { items: Share[] };
 export type SharedWithMeResult = z.infer<typeof sharedWithMeResultSchema>;
 export type ListInput = z.input<typeof listSchema>;
+export type PreviewInput = z.input<typeof previewSchema>;
+export type { PreviewGrant };
 export type SearchInput = z.input<typeof searchSchema>;
 export type { SearchResult };
 export type LibraryInput = ArtifactLibraryQuery;
@@ -71,6 +73,7 @@ export interface ArtifactHttpClient {
   unshare(input: UnshareInput): Promise<void>;
   listShares(input: ListSharesInput): Promise<ListSharesResult>;
   listSharedWithMe(): Promise<SharedWithMeResult>;
+  preview(input: PreviewInput): Promise<PreviewGrant>;
   move(input: MoveInput): Promise<MoveResult>;
   export(input: ExportInput): Promise<ArtifactArchive>;
 }
@@ -227,6 +230,10 @@ export function createArtifactHttpClient(options: {
       return json(`/artifacts/${encodeURIComponent(artifactId)}/shares`, 'GET', listSharesResultSchema);
     },
     listSharedWithMe: () => json('/shared', 'GET', sharedWithMeResultSchema),
+    preview(value: PreviewInput) {
+      const { artifactId, ...input } = previewSchema.parse(value);
+      return json(`/artifacts/${encodeURIComponent(artifactId)}/preview`, 'POST', previewGrantSchema, input, 200);
+    },
     unshare(value: UnshareInput) {
       const { artifactId, shareId, ...input } = unshareSchema.parse(value);
       return request(`/artifacts/${encodeURIComponent(artifactId)}/shares/${encodeURIComponent(shareId)}`, 'DELETE', 204, (response, bytes) => {

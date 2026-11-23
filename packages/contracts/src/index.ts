@@ -212,6 +212,10 @@ export const historySchema = z.strictObject({ artifactId: identifier, limit: z.n
 export const issueGrantSchema = z.strictObject({ artifactId: identifier, state: z.string().min(16).max(256) });
 export const consumeGrantSchema = issueGrantSchema.extend({ code: z.string().min(32).max(128) });
 export const viewerSchema = z.strictObject({ artifactId: identifier, userId: identifier, sessionId: identifier, expiresAt: z.number().int().positive() });
+export const previewSchema = z.strictObject({ artifactId: identifier, revisionId: identifier.optional() });
+export const previewGrantSchema = z.strictObject({ url: z.url(), revisionId: identifier, expiresAt: z.iso.datetime() });
+export const consumePreviewSchema = z.strictObject({ artifactId: identifier, revisionId: identifier, code: consumeGrantSchema.shape.code });
+export const previewViewerSchema = viewerSchema.extend({ revisionId: identifier });
 
 export type Snapshot = z.infer<typeof snapshotSchema>;
 export type ReadonlyJsonValue = string | number | boolean | null | { readonly [key: string]: ReadonlyJsonValue } | readonly ReadonlyJsonValue[];
@@ -228,6 +232,8 @@ export type UpdateInput = {
 };
 export type Actor = Readonly<{ userId: string; sessionId: string; clientId: string; scopes: readonly string[] }>;
 export type Viewer = z.infer<typeof viewerSchema>;
+export type PreviewGrant = z.infer<typeof previewGrantSchema>;
+export type PreviewViewer = z.infer<typeof previewViewerSchema>;
 export type Publication = z.infer<typeof publicationSchema>;
 export type Revision = z.infer<typeof revisionSchema>;
 export type ArtifactRead = z.infer<typeof artifactReadSchema>;

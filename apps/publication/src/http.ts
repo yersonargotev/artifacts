@@ -2,23 +2,34 @@ import { EncryptJWT, jwtDecrypt } from 'jose';
 import { publicationConfig } from '@artifacts/config';
 import { reportError } from '@artifacts/monitoring';
 import { z } from 'zod';
-import { artifactReadSchema, consumeGrantSchema, readByIdSchema, sharedReadSchema, viewerSchema } from '@yargote/artifacts-contracts';
-import type { Viewer } from '@yargote/artifacts-contracts';
-import { attachmentResponse, documentPolicy, publicationContent, publicationDocument, supportsInteractiveHtml, type ContentView } from './document.ts';
+import { artifactReadSchema, consumeGrantSchema, consumePreviewSchema, previewViewerSchema, readByIdSchema, sharedReadSchema, viewerSchema } from '@yargote/artifacts-contracts';
+import type { PreviewViewer, Viewer } from '@yargote/artifacts-contracts';
+import { attachmentResponse, documentPolicy, previewPage, publicationContent, publicationDocument, supportsInteractiveHtml, type ContentView } from './document.ts';
 
 export type PublicationEnvironment = { DASHBOARD_URL: string; PUBLISH_URL: string; PUBLICATION_SERVICE_SECRET: string; PUBLICATION_COOKIE_SECRET: string };
 const transactionSchema = z.strictObject({ purpose: z.literal('transaction'), artifactId: z.string().min(1).max(128), state: z.string().min(32).max(128), expiresAt: z.number().int().positive() });
 const viewerCookieSchema = z.strictObject({ purpose: z.literal('viewer'), viewer: viewerSchema });
+const previewCookieSchema = z.strictObject({ purpose: z.literal('preview'), issuedAt: z.number().int().positive(), viewer: previewViewerSchema });
 const publishedReadSchema = z.union([artifactReadSchema, sharedReadSchema]);
 /** One cookie per transaction keeps concurrent tabs apart; a state prefix keeps its name short. */
 const transactionCookie = (state: string | null) => state && /^[\w-]{16,}$/.test(state) ? `__Host-artifacts-transaction-${state.slice(0, 16)}` : undefined;
 const cookieName = (artifactId: string) => `__Host-artifacts-viewer-${base64url(new TextEncoder().encode(artifactId))}`;
+const previewPrefix = '__Host-artifacts-preview-';
+const previewCookie = (artifactId: string) => `${previewPrefix}${base64url(new TextEncoder().encode(artifactId))}`;
+/** A reader steps through many artifacts within a cookie's lifetime, so a redeem keeps only the newest previews, by issue time because expiries cap at the session's end, to bound the Cookie header. */
+const previewLimit = 8;
+const publicationRoute = /^\/a\/([^/]+)(?:\/r\/([^/]+)\/(content|files\/(.+)))?$/;
+const previewRoute = /^\/p\/([^/]+)\/r\/([^/]+)(?:\/(content|files\/(.+)))?$/;
 const base64url = (value: Uint8Array) => btoa(String.fromCharCode(...value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const random = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
 const privateHeaders = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cross-origin-opener-policy': 'same-origin' };
 
+function cookies(request: Request) {
+  return (request.headers.get('cookie') ?? '').split(';').map((item) => item.trim()).filter((item) => item.includes('=')).map((item) => [item.slice(0, item.indexOf('=')), item.slice(item.indexOf('=') + 1)] as const);
+}
+
 function cookie(request: Request, name: string) {
-  return request.headers.get('cookie')?.split(';').map((item) => item.trim()).find((item) => item.startsWith(`${name}=`))?.slice(name.length + 1);
+  return cookies(request).find(([candidate]) => candidate === name)?.[1];
 }
 
 /** A page or its content takes no query except `view=source`; files take none. */
@@ -61,6 +72,39 @@ export function createPublicationApp(environment: PublicationEnvironment, fetchB
       return credential.viewer;
     } catch { return; }
   }
+  async function admitPreview(request: Request, artifactId: string, revisionId: string): Promise<PreviewViewer | undefined> {
+    try {
+      const { viewer } = previewCookieSchema.parse(await decrypt(cookie(request, previewCookie(artifactId))));
+      if (viewer.artifactId !== artifactId || viewer.revisionId !== revisionId || viewer.expiresAt <= Date.now()) return;
+      return viewer;
+    } catch { return; }
+  }
+  async function stalePreviews(request: Request, kept: string) {
+    const held = await Promise.all(cookies(request).filter(([name]) => name.startsWith(previewPrefix) && name !== kept).map(async ([name, value]) => {
+      try { return { name, issuedAt: previewCookieSchema.parse(await decrypt(value)).issuedAt }; } catch { return { name, issuedAt: 0 }; }
+    }));
+    return held.sort((left, right) => right.issuedAt - left.issuedAt).slice(previewLimit - 1).map(({ name }) => name);
+  }
+  async function redeemPreview(request: Request, url: URL) {
+    try {
+      // Unlike /callback, a redeem has no transaction cookie, so a link from another site could plant another account's preview. Engines that send no Fetch Metadata are let through.
+      if (!['none', 'same-origin', null].includes(request.headers.get('sec-fetch-site'))) throw new Error('Cross-site preview');
+      const parameters = consumePreviewSchema.parse(Object.fromEntries(url.searchParams));
+      if (url.searchParams.size !== 3) throw new Error('Invalid preview');
+      const result = await backend('preview/consume', parameters);
+      if ('denied' in result) throw new Error('Invalid preview grant');
+      const viewer = previewViewerSchema.parse(result.value);
+      if (viewer.artifactId !== parameters.artifactId || viewer.revisionId !== parameters.revisionId || viewer.expiresAt <= Date.now()) throw new Error('Invalid preview viewer');
+      const name = previewCookie(viewer.artifactId);
+      const headers = new Headers({ ...privateHeaders, location: `${publishOrigin}/p/${encodeURIComponent(viewer.artifactId)}/r/${encodeURIComponent(viewer.revisionId)}` });
+      for (const stale of await stalePreviews(request, name)) headers.append('set-cookie', setCookie(stale, '', 0));
+      headers.append('set-cookie', setCookie(name, await encrypt({ purpose: 'preview', issuedAt: Date.now(), viewer }, viewer.expiresAt), viewer.expiresAt));
+      return new Response(null, { status: 303, headers });
+    } catch (error) {
+      if (error instanceof Error && error.message === 'Publication backend unavailable') throw error;
+      return new Response('El enlace de lectura ha vencido. Ábrelo de nuevo desde la app.', { status: 403, headers: privateHeaders });
+    }
+  }
   async function begin(artifactId: string) {
     const transaction = transactionSchema.parse({ purpose: 'transaction', artifactId, state: random(), expiresAt: Date.now() + 600_000 });
     const target = new URL('/publication/open', dashboardOrigin);
@@ -73,6 +117,7 @@ export function createPublicationApp(environment: PublicationEnvironment, fetchB
       const url = new URL(request.url);
       if (url.origin !== publishOrigin) return new Response('Invalid host', { status: 400, headers: privateHeaders });
       if (request.method !== 'GET') return new Response('Method not allowed', { status: 405, headers: { ...privateHeaders, allow: 'GET' } });
+      if (url.pathname === '/preview') return await redeemPreview(request, url);
       if (url.pathname === '/callback') {
         const transactionName = transactionCookie(url.searchParams.get('state'));
         try {
@@ -94,7 +139,8 @@ export function createPublicationApp(environment: PublicationEnvironment, fetchB
           return new Response('El enlace de acceso ha vencido. Abre de nuevo la publicación.', { status: 403, headers: { ...privateHeaders, ...(transactionName ? { 'set-cookie': setCookie(transactionName, '', 0) } : {}) } });
         }
       }
-      const route = /^\/a\/([^/]+)(?:\/r\/([^/]+)\/(content|files\/(.+)))?$/.exec(url.pathname);
+      const preview = url.pathname.startsWith('/p/');
+      const route = (preview ? previewRoute : publicationRoute).exec(url.pathname);
       const view = parseView(url.search, route);
       if (!route || !view) return new Response('No encontrado', { status: 404, headers: privateHeaders });
       let artifactId: string, revisionId: string | undefined, path: string | undefined;
@@ -103,13 +149,14 @@ export function createPublicationApp(environment: PublicationEnvironment, fetchB
         path = route[4] ? decodeURIComponent(route[4]) : undefined;
       } catch { return unavailable(); }
       const contentRequest = route[3] === 'content';
-      const viewer = await admit(request, artifactId);
-      if (!viewer) return path || contentRequest ? new Response('Acceso denegado', { status: 401, headers: privateHeaders }) : await begin(artifactId);
-      // The backend reads the current publication, so a denial always means lost access, never a republished revision.
-      const result = await backend('read', { viewer, artifactId });
-      if ('denied' in result) return new Response('Tu sesión o esta publicación ya no están disponibles.', { status: 403, headers: { ...privateHeaders, 'set-cookie': setCookie(cookieName(artifactId), '', 0) } });
+      const viewer = preview ? await admitPreview(request, artifactId, revisionId!) : await admit(request, artifactId);
+      if (!viewer) return preview || path || contentRequest ? new Response('Acceso denegado', { status: 401, headers: privateHeaders }) : await begin(artifactId);
+      // A publication read always targets the current publication, so its denial means lost access, never a republished revision. A preview denial can also mean that a shared user's revision is no longer published.
+      const result = await backend(preview ? 'preview/read' : 'read', preview ? { viewer } : { viewer, artifactId });
+      if ('denied' in result) return new Response(preview ? 'Tu sesión o esta revisión ya no están disponibles.' : 'Tu sesión o esta publicación ya no están disponibles.', { status: 403, headers: { ...privateHeaders, 'set-cookie': setCookie((preview ? previewCookie : cookieName)(artifactId), '', 0) } });
       const artifact = publishedReadSchema.parse(result.value);
-      if (artifact.artifactId !== artifactId || ('ownerId' in artifact && artifact.ownerId !== viewer.userId) || !artifact.publication || artifact.revision.id !== artifact.publication.revisionId) throw new Error('Invalid published artifact');
+      const served = preview ? artifact.revision.id === revisionId : !!artifact.publication && artifact.revision.id === artifact.publication.revisionId;
+      if (artifact.artifactId !== artifactId || ('ownerId' in artifact && artifact.ownerId !== viewer.userId) || !served) throw new Error('Invalid published artifact');
       if (revisionId && artifact.revision.id !== revisionId) return new Response('Esta versión ya no está publicada. Abre de nuevo la publicación.', { status: 404, headers: privateHeaders });
       if (path) {
         const file = artifact.revision.snapshot.files.find((candidate) => candidate.path === path);
@@ -126,7 +173,8 @@ export function createPublicationApp(environment: PublicationEnvironment, fetchB
         const connections: Record<string, string> = content.navigates ? {} : { 'connection-allowlist': '()' };
         return new Response(content.document, { headers: { ...headers, 'content-security-policy': content.policy, ...connections } });
       }
-      const revisionPath = `/a/${encodeURIComponent(artifactId)}/r/${encodeURIComponent(artifact.revision.id)}`;
+      const revisionPath = `/${preview ? 'p' : 'a'}/${encodeURIComponent(artifactId)}/r/${encodeURIComponent(artifact.revision.id)}`;
+      if (preview) return new Response(previewPage(artifact.revision.snapshot, `${revisionPath}/content${viewQuery(view)}`, interactive, view), { headers: { ...headers, 'content-security-policy': documentPolicy } });
       return new Response(publicationDocument(artifact, {
         library: libraryUrl,
         project: (name) => {
