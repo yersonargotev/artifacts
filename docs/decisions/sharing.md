@@ -34,11 +34,12 @@ The owner keeps receiving the full `ArtifactRead`, unchanged in content and key 
 
 Verified means that the viewer's `user` row has `email_verified = 1` when the request runs. The comparison uses `lower(user.email)`. Better Auth already stores emails in lowercase and this deployment disables email changes, so the lowercase call only matters for rows written outside Better Auth. SQLite's `lower()` folds ASCII only. Share values pass zod's ASCII-only email check, so an account email with other letters never matches a share. Users cannot set `email_verified` themselves. Sign-up writes false, `/update-user` ignores the field, and no verification sender is configured, so S6 (email-code sign-in) is the first production path that sets it.
 
-The three publication methods call `canView` inside their own transaction on every call:
+The publication and preview methods call `canView` inside their own transaction on every call:
 
 - `issuePublicationGrant` returns `not_found` when `canView` fails or the artifact has no publication.
 - `consumePublicationGrant` returns `invalid_grant` when `canView` fails for the grant's user. A pending grant issued before a revocation therefore cannot become a viewer.
 - `readPublished` checks the live session first, then `canView`, then the publication and the pinned revision. A failure returns `forbidden` for a dead session and `not_found` otherwise.
+- `issuePreviewGrant` returns `not_found` when `canView` fails, and for a non-owner when the requested revision is not the published one. `consumePreviewGrant` returns `invalid_grant` like `consumePublicationGrant`. `readPreview` gives a non-owner the revision only while it is still published.
 
 No cookie, grant, viewer, or cache holds an email, a verification state, or an access decision. A revocation, an unverified email, or a deletion therefore denies the next request.
 
