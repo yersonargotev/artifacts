@@ -1,12 +1,13 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { ArtifactError, viewerSchema, readByIdSchema } from '@yargote/artifacts-contracts';
+import { ArtifactError, previewViewerSchema, viewerSchema, readByIdSchema } from '@yargote/artifacts-contracts';
 import type { Actor } from '@yargote/artifacts-contracts';
 import type { PanelIdentity } from './identity.ts';
 import { reportError } from '@artifacts/monitoring';
 
 export const publicationReadSchema = z.strictObject({ viewer: viewerSchema, ...readByIdSchema.shape });
-export const servicePaths = new Set(['/internal/publication/consume', '/internal/publication/read']);
+export const previewReadSchema = z.strictObject({ viewer: previewViewerSchema });
+export const servicePaths = new Set(['/internal/publication/consume', '/internal/publication/read', '/internal/publication/preview/consume', '/internal/publication/preview/read']);
 
 export function publicationServiceAuthorized(request: Request, secret: string | undefined) {
   if (!secret || secret.length < 32 || request.method !== 'POST') return false;

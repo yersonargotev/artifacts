@@ -5,7 +5,7 @@ import { createPanelIdentity } from './identity.ts';
 import { createArtifactStore, type ArtifactStore } from '@artifacts/artifacts';
 import { createPanel } from '@artifacts/artifacts/panel';
 
-type DashboardStore = Pick<ArtifactStore, 'read' | 'share' | 'listShares' | 'listSharedWithMe' | 'unshare' | 'publish' | 'delete' | 'export' | 'move' | 'projects' | 'issuePublicationGrant' | 'consumePublicationGrant' | 'readPublished'>;
+type DashboardStore = Pick<ArtifactStore, 'read' | 'share' | 'listShares' | 'listSharedWithMe' | 'unshare' | 'publish' | 'delete' | 'export' | 'move' | 'projects' | 'issuePublicationGrant' | 'consumePublicationGrant' | 'readPublished' | 'consumePreviewGrant' | 'readPreview'>;
 
 let runtime: ReturnType<typeof createRuntime> | undefined;
 function createRuntime(db: Database, config: ReturnType<typeof dashboardConfig>) {

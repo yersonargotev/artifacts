@@ -111,7 +111,7 @@ try {
   assert.equal(deniedService.status, 403);
   const deniedWithBrowserOrigin = await fetch(`${dashboard}/internal/publication/consume`, { method: 'POST', headers: { origin: dashboard, authorization: 'Bearer incorrect', 'content-type': 'application/json' }, body: '{}' });
   assert.equal(deniedWithBrowserOrigin.status, 403);
-  for (const endpoint of ['read', 'consume']) {
+  for (const endpoint of ['read', 'consume', 'preview/read', 'preview/consume']) {
     const deniedAlias = await fetch(`${dashboard}/internal/publication/${endpoint}/`, { method: 'POST', headers: { origin: dashboard, 'content-type': 'application/json' }, body: '{}' });
     assert.equal(deniedAlias.status, 403);
   }

@@ -16,7 +16,7 @@ Create an artifact from Claude Code, Codex, the standalone CLI, or direct HTTP, 
 
 These are the checked-in deployment targets. When upgrading a previous deployment, complete the [migration procedure](docs/deployment.md#migrate-to-sparkydevscom-hostnames) before changing existing connections.
 
-The publication Worker is separate from the panel. It receives no database or authoring credentials. For every document and attachment request, the authenticated internal service checks the live central session and authorizes the owner or a viewer whose verified email matches a current share. Anonymous document requests redirect to login; anonymous attachments return 401. Revoked access returns 403. Backend failures return 503 without content.
+The publication Worker is separate from the panel. It receives no database or authoring credentials. For every document and attachment request, the authenticated internal service checks the live central session and authorizes the owner or a viewer whose verified email matches a current share. Anonymous document requests redirect to login; anonymous attachments return 401. Revoked access returns 403. Backend failures return 503 without content. The mobile app opens a revision in its WebView through a single-use preview grant from REST, which the publication Worker redeems for a preview cookie; the framed content keeps the publication's sandbox, policy, and connection allowlist.
 
 ## Connect a client
 
