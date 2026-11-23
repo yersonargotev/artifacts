@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { artifactReadSchema, batchResultSchema, batchSchema, createSchema, exportSchema, historySchema, listSchema, listSharesSchema, moveResultSchema, moveSchema, publishResultSchema, publishSchema, readSchema, searchResultSchema, searchSchema, shareCommandResultSchema, shareResultSchema, shareSchema, unshareSchema, updateSchema, type ArtifactRead, type BatchResult, type SearchResult, type Share, type ShareResult, type UpdateInput } from '@yargote/artifacts-contracts';
+import { artifactReadSchema, batchResultSchema, batchSchema, createSchema, exportSchema, historySchema, libraryQuerySchema, libraryResultSchema, listSchema, listSharesSchema, moveResultSchema, moveSchema, publishResultSchema, publishSchema, readSchema, searchResultSchema, searchSchema, shareCommandResultSchema, shareResultSchema, shareSchema, unshareSchema, updateSchema, type ArtifactLibraryPage, type ArtifactLibraryQuery, type ArtifactRead, type BatchResult, type SearchResult, type Share, type ShareResult, type UpdateInput } from '@yargote/artifacts-contracts';
 import { compactArtifactReadSchema, historyResultSchema, httpErrorSchema, identitySchema, listResultSchema, projectsResultSchema, restBase, sharedWithMeResultSchema, summaryHistoryResultSchema, type Identity } from '@yargote/artifacts-contracts/http';
 import { sha256 } from '@yargote/artifacts-contracts/serialization';
 import type { CompactArtifactRead } from '@yargote/artifacts-contracts/workflow';
@@ -22,6 +22,8 @@ export type SharedWithMeResult = z.infer<typeof sharedWithMeResultSchema>;
 export type ListInput = z.input<typeof listSchema>;
 export type SearchInput = z.input<typeof searchSchema>;
 export type { SearchResult };
+export type LibraryInput = ArtifactLibraryQuery;
+export type LibraryResult = ArtifactLibraryPage;
 export type MoveInput = z.input<typeof moveSchema>;
 export type MoveResult = z.infer<typeof moveResultSchema>;
 export type ProjectsResult = z.infer<typeof projectsResultSchema>;
@@ -52,6 +54,7 @@ export interface ArtifactHttpClient {
   create(input: CreateInput): Promise<ArtifactRead | CompactArtifactRead>;
   list(input?: ListInput): Promise<z.infer<typeof listResultSchema>>;
   projects(): Promise<ProjectsResult>;
+  library(input?: LibraryInput): Promise<LibraryResult>;
   search(input: SearchInput): Promise<SearchResult>;
   read(input: ReadInput & { response: 'compact' }): Promise<CompactArtifactRead>;
   read(input: ReadInput & { response?: 'full' }): Promise<ArtifactRead>;
@@ -190,6 +193,9 @@ export function createArtifactHttpClient(options: {
       return json(`/artifacts${query(listSchema.parse(value))}`, 'GET', listResultSchema);
     },
     projects: () => json('/projects', 'GET', projectsResultSchema),
+    library(value: LibraryInput = {}) {
+      return json(`/library${query(libraryQuerySchema.parse(value))}`, 'GET', libraryResultSchema);
+    },
     search(value: SearchInput) {
       return json(`/search${query(searchSchema.parse(value))}`, 'GET', searchResultSchema);
     },
