@@ -6,6 +6,7 @@ import type { Detail } from './detail.ts';
 import { nextPublish, publishFailure, publishIntent, startPublish, type Publish, type PublishEvent } from './publish.ts';
 import { failure } from './screen.ts';
 import { endSession } from './session.ts';
+import { useTheme } from './theme.ts';
 
 const failureNotice = (state: Extract<Publish, { kind: 'failed' }>) => ({
   offline: 'Sin conexión. No se pudo publicar; reintenta cuando vuelvas a tener conexión.',
@@ -40,6 +41,7 @@ function usePublish(refresh: () => Promise<void>) {
 }
 
 export function PublishAction({ artifact, refresh }: { artifact: Detail['artifact']; refresh: () => Promise<void> }) {
+  const theme = useTheme();
   const { state, dispatch, send } = usePublish(refresh);
   const ask = () => {
     const intent = publishIntent(artifact, randomUUID());
@@ -50,7 +52,7 @@ export function PublishAction({ artifact, refresh }: { artifact: Detail['artifac
     case 'confirming':
       return (
         <View style={styles.box}>
-          <Text style={styles.text}>¿Publicar la revisión {state.intent.sequence}? Quien abra la publicación verá esta versión.</Text>
+          <Text style={[styles.text, { color: theme.text }]}>¿Publicar la revisión {state.intent.sequence}? Quien abra la publicación verá esta versión.</Text>
           <View style={styles.buttons}>
             <Button title="Cancelar" onPress={() => dispatch({ kind: 'cancelled' })} />
             <Button title="Publicar" onPress={() => void send({ kind: 'confirmed' })} />
@@ -58,11 +60,11 @@ export function PublishAction({ artifact, refresh }: { artifact: Detail['artifac
         </View>
       );
     case 'sending':
-      return <View style={styles.buttons}><ActivityIndicator /><Text style={styles.text}>Publicando la revisión {state.intent.sequence}…</Text></View>;
+      return <View style={styles.buttons}><ActivityIndicator /><Text style={[styles.text, { color: theme.text }]}>Publicando la revisión {state.intent.sequence}…</Text></View>;
     case 'failed':
       return (
         <View style={styles.box}>
-          <Text accessibilityRole="alert" style={styles.error}>{failureNotice(state)}</Text>
+          <Text accessibilityRole="alert" style={{ color: theme.danger }}>{failureNotice(state)}</Text>
           {state.reason === 'conflict'
             ? publishable && <Button title="Publicar la última revisión" onPress={ask} />
             : <View style={styles.buttons}><Button title="Cancelar" onPress={() => dispatch({ kind: 'cancelled' })} /><Button title="Reintentar" onPress={() => void send({ kind: 'retried' })} /></View>}
@@ -72,7 +74,7 @@ export function PublishAction({ artifact, refresh }: { artifact: Detail['artifac
     case 'idle':
       return (
         <View style={styles.box}>
-          {state.kind === 'done' && <Text accessibilityRole="alert" style={styles.done}>Se publicó la revisión {state.sequence}.</Text>}
+          {state.kind === 'done' && <Text accessibilityRole="alert" style={{ color: theme.ok }}>Se publicó la revisión {state.sequence}.</Text>}
           {publishable && <Button title="Publicar la última revisión" onPress={ask} />}
         </View>
       );
@@ -83,6 +85,4 @@ const styles = StyleSheet.create({
   box: { gap: 8 },
   buttons: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   text: { fontSize: 15 },
-  error: { color: '#b00020' },
-  done: { color: '#1f6b1a' },
 });

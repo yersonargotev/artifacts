@@ -9,6 +9,7 @@ import { PublishAction } from './publish-action.tsx';
 import { cachedOf, unreachable } from './screen.ts';
 import { ScreenView } from './screen-view.tsx';
 import { SharesSection } from './shares-section.tsx';
+import { useTheme } from './theme.ts';
 import { usePages } from './use-pages.ts';
 import { useRead, type Read } from './use-read.ts';
 
@@ -45,66 +46,70 @@ export function ArtifactDetail({ artifactId, onPublished }: { artifactId: string
 }
 
 function Header({ artifact, refresh, shares }: { artifact: Detail['artifact']; refresh: () => Promise<void>; shares: Read<ListSharesResult> }) {
+  const theme = useTheme();
   const state = publicationState(artifact);
   const { publication } = artifact;
   return (
     <View>
-      <View style={styles.section}>
-        <Text selectable style={styles.title}>{artifact.revision.metadata.title}</Text>
+      <View style={[styles.section, { borderBottomColor: theme.borderSubtle }]}>
+        <Text selectable style={[styles.title, { color: theme.text }]}>{artifact.revision.metadata.title}</Text>
         <Field label="Proyecto" value={artifact.project ?? 'Sin proyecto'} />
         <Field label="Slug" value={artifact.slug ?? 'Sin slug'} />
         <Field label="Revisión más reciente" value={`Revisión ${artifact.revision.sequence} · ${shownAt(artifact.revision.createdAt)}`} />
       </View>
-      <View style={styles.section}>
-        <Text style={styles.heading}>Publicación</Text>
+      <View style={[styles.section, { borderBottomColor: theme.borderSubtle }]}>
+        <Text style={[styles.heading, { color: theme.text }]}>Publicación</Text>
         <Text style={[styles.state, styles[state]]}>{publicationLabels[state]}</Text>
         {publication && <Button title="Abrir publicación" onPress={() => void WebBrowser.openBrowserAsync(publication.url)} />}
         <PublishAction artifact={artifact} refresh={refresh} />
       </View>
       <SharesSection artifactId={artifact.artifactId} published={publication !== null} read={shares} />
-      <Text style={[styles.heading, styles.historyHeading]}>Historial de revisiones</Text>
+      <Text style={[styles.heading, styles.historyHeading, { color: theme.text }]}>Historial de revisiones</Text>
     </View>
   );
 }
 
 function Field({ label, value }: { label: string; value: string }) {
+  const theme = useTheme();
   return (
     <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
-      <Text selectable style={styles.value}>{value}</Text>
+      <Text style={[styles.label, { color: theme.text2 }]}>{label}</Text>
+      <Text selectable style={[styles.value, { color: theme.text }]}>{value}</Text>
     </View>
   );
 }
 
 function RevisionRow({ revision, marks }: { revision: RevisionSummary; marks: string[] }) {
+  const theme = useTheme();
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, { borderBottomColor: theme.borderSubtle }]}>
       <View style={styles.rowLine}>
-        <Text style={styles.sequence}>Revisión {revision.sequence}</Text>
+        <Text style={[styles.sequence, { color: theme.text }]}>Revisión {revision.sequence}</Text>
         {marks.map((mark) => <Text key={mark} style={[styles.state, mark === 'Publicada' ? styles.published : styles.unpublished]}>{mark}</Text>)}
       </View>
-      <Text style={styles.date}>{shownAt(revision.createdAt)}</Text>
+      <Text style={[styles.date, { color: theme.text2 }]}>{shownAt(revision.createdAt)}</Text>
     </View>
   );
 }
 
 function Footer({ tail, loadMore, retry }: { tail: Tail; loadMore: () => void; retry: () => void }) {
+  const theme = useTheme();
   if (tail.kind === 'more') return <View style={styles.footer}><Button title="Ver revisiones anteriores" onPress={loadMore} /></View>;
   if (tail.kind === 'loading') return <ActivityIndicator style={styles.footer} />;
   if (tail.kind === 'end') return null;
   return (
     <View style={styles.footer}>
-      <Text style={styles.error}>{unreachable(tail.error) ? 'Sin conexión. No se pudieron cargar más revisiones.' : `No se pudieron cargar más revisiones: ${tail.error.message}`}</Text>
+      <Text style={[styles.error, { color: theme.danger }]}>{unreachable(tail.error) ? 'Sin conexión. No se pudieron cargar más revisiones.' : `No se pudieron cargar más revisiones: ${tail.error.message}`}</Text>
       <Button title="Reintentar" onPress={retry} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  section: { gap: 8, paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#e0e0e0' },
+  section: { gap: 8, paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
   title: { fontSize: 20, fontWeight: '600' },
   field: { gap: 2 },
-  label: { color: '#666', fontSize: 12 },
+  label: { fontSize: 12 },
   value: { fontSize: 15 },
   heading: { fontSize: 15, fontWeight: '600' },
   historyHeading: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 4 },
@@ -112,10 +117,10 @@ const styles = StyleSheet.create({
   unpublished: { backgroundColor: '#eeeeee', color: '#555' },
   published: { backgroundColor: '#e3f4e1', color: '#1f6b1a' },
   pending: { backgroundColor: '#fff4ce', color: '#5c4400' },
-  row: { gap: 2, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#e0e0e0' },
+  row: { gap: 2, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   rowLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   sequence: { fontSize: 15, fontWeight: '500' },
-  date: { color: '#666', fontSize: 13 },
+  date: { fontSize: 13 },
   footer: { alignItems: 'center', gap: 8, padding: 16 },
-  error: { color: '#b00020', textAlign: 'center' },
+  error: { textAlign: 'center' },
 });
