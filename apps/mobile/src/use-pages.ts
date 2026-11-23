@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { firstPage, nextPages, type Page, type Pages, type PagesEvent } from './pages.ts';
 import { failure } from './screen.ts';
 import { endSession } from './session.ts';
@@ -7,7 +7,8 @@ import { endSession } from './session.ts';
 // Scrolling loads only a page not yet tried, so a failed page waits for retry instead of failing again on every layout change.
 export function usePages<T>(first: Page<T> | undefined, fetchPage: (cursor: string) => Promise<Page<T>>): { pages: Pages<T> | undefined; loadMore: () => void; retry: () => void } {
   const [state, setState] = useState<{ source?: Page<T>; pages?: Pages<T> }>({});
-  const pages = first && (state.source === first && state.pages ? state.pages : firstPage(first));
+  const initial = useMemo(() => first && firstPage(first), [first]);
+  const pages = state.source === first && state.pages ? state.pages : initial;
   const latest = useRef({ first, pages, fetchPage, inFlight: undefined as string | undefined });
   Object.assign(latest.current, { first, pages, fetchPage });
 

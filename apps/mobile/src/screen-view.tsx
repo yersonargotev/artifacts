@@ -1,9 +1,7 @@
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Button, StyleSheet, Text, View } from 'react-native';
-import { cachedOf, unreachable } from './screen.ts';
+import { cachedOf, staleNotice, unreachable } from './screen.ts';
 import type { Read } from './use-read.ts';
-
-const seenAt = (fetchedAt: number) => new Date(fetchedAt).toLocaleString('es');
 
 export function ScreenView<T>({ read: { screen, refresh }, children }: { read: Read<T>; children: (data: T) => ReactNode }) {
   if (screen.kind === 'signed-out') return null;
@@ -17,8 +15,7 @@ export function ScreenView<T>({ read: { screen, refresh }, children }: { read: R
     );
   }
   if (!shown) return <View style={styles.center}><ActivityIndicator /></View>;
-  const stale = `Muestra lo que viste el ${seenAt(shown.fetchedAt)}; puede estar desactualizado.`;
-  const notice = screen.kind === 'offline' ? `Sin conexión. ${stale}` : screen.kind === 'failed' ? `No se pudo actualizar (${screen.error.message}). ${stale}` : undefined;
+  const notice = staleNotice(screen);
   return (
     <View style={styles.screen}>
       {notice && <Text accessibilityRole="alert" style={styles.stale}>{notice}</Text>}

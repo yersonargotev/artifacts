@@ -1,6 +1,7 @@
 ---
 import type { ArtifactDetail } from '@artifacts/artifacts/panel/model';
-import { absoluteTime, clientLabel, contentLabels, type ProjectTone } from '../../presentation.ts';
+import type { ProjectTone } from '@artifacts/palette';
+import { absoluteTime, clientLabel, contentLabels } from '../../presentation.ts';
 import { moveHref, scopeHref } from '../../urls.ts';
 import Icon from '../Icon.astro';
 interface Props { detail: ArtifactDetail; tone: ProjectTone | undefined }

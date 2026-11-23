@@ -3,7 +3,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { transform, type Selector } from 'lightningcss';
-import { projectPalette, projectTones } from '../apps/dashboard/src/presentation.ts';
+import { colors, projectPalette, projectTones } from '../packages/palette/src/index.ts';
 import { themeColors, themes } from '../apps/dashboard/src/theme.ts';
 
 const sourceRoot = resolve('apps/dashboard/src');
@@ -14,6 +14,16 @@ test('project tones have stylesheet rules', async () => {
   for (const tone of projectPalette) assert(tokens.includes(`[data-tone="${tone}"]`), `Missing project tone rule for ${tone}`);
   assert.equal(new Set(projectPalette).size, 8);
   assert(projectPalette.every((tone) => !['green', 'yellow', 'mauve'].includes(tone)));
+});
+
+test('the shared palette holds the color tokens that tokens.css declares for each theme', async () => {
+  const tokens = await readFile(resolve(styleRoot, 'tokens.css'), 'utf8');
+  for (const theme of themes) {
+    const block = tokens.match(new RegExp(`\\[data-theme="${theme}"\\] \\{([^}]*)\\}`))?.[1] ?? '';
+    const declared = Object.fromEntries([...block.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-f]+);/g)].map(([, name, value]) => [name, value]));
+    const shared = Object.fromEntries(Object.entries(colors[theme]).map(([name, value]) => [name.replace(/[A-Z]|\d+/g, (part) => `-${part.toLowerCase()}`), value]));
+    assert.deepEqual(shared, declared, theme);
+  }
 });
 
 test('project tones ignore letter case', () => {

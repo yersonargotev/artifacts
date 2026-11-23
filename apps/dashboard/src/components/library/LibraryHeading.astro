@@ -1,6 +1,7 @@
 ---
 import type { LibraryScope } from '@artifacts/artifacts/panel/model';
-import { createCommand, type ProjectTone } from '../../presentation.ts';
+import type { ProjectTone } from '@artifacts/palette';
+import { createCommand } from '../../presentation.ts';
 import Icon from '../Icon.astro';
 import TallyBar from '../projects/TallyBar.astro';
 interface Props { scope: LibraryScope; tone: (project: string) => ProjectTone }

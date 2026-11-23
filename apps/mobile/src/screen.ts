@@ -35,6 +35,14 @@ export function next<T>(previous: Screen<T>, event: ReadEvent<T>): Screen<T> {
   }
 }
 
+const seenAt = (fetchedAt: number) => new Date(fetchedAt).toLocaleString('es');
+
+export function staleNotice<T>(screen: Screen<T>): string | undefined {
+  if ((screen.kind !== 'offline' && screen.kind !== 'failed') || !screen.cached) return undefined;
+  const stale = `Muestra lo que viste el ${seenAt(screen.cached.fetchedAt)}; puede estar desactualizado.`;
+  return screen.kind === 'offline' ? `Sin conexión. ${stale}` : `No se pudo actualizar (${screen.error.message}). ${stale}`;
+}
+
 export const unreachable = (error: ClientError) => error.code === 'network_error' || error.code === 'timeout';
 
 export function failure(error: unknown): Exclude<ReadEvent<never>, { kind: 'started' | 'succeeded' }> {
