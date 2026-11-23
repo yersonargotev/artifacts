@@ -37,6 +37,7 @@ Paths below are relative to `${API_URL}/v1`.
 | GET | `/artifacts/:artifactId` | `revisionId`, `response` |
 | GET | `/lookup` | `slug`, optional `project`, `revisionId`, `response` |
 | GET | `/search` | `query`, optional `project`, `limit`, `cursor` |
+| GET | `/library` | `q`, `status`, `project` or `unfiled`, `cursor` |
 | POST | `/batch` | Complete batch command |
 | PUT | `/artifacts/:artifactId` | Complete update command |
 | GET | `/artifacts/:artifactId/history` | `limit`, `beforeSequence`, `response` |
@@ -80,6 +81,14 @@ A create command accepts an optional `slug` such as `concepts/rag`. Every artifa
 
 For an origin resource, the metadata URL is `${API_URL}/.well-known/oauth-protected-resource`. MCP metadata lives at `${API_URL}/.well-known/oauth-protected-resource/mcp`. Each document identifies its own exact OAuth resource. Check the REST document's `resource` field against the configured API origin. REST route challenges omit `resource_metadata` because those route URLs differ from the OAuth audience.
 
+## Library
+
+`GET /library` serves the panel's library query, the same list that Modo lectura at `/read` shows. The response is `{ items, nextCursor, counts, total, unfiled, projects }`. `items` holds up to 25 owned artifacts in the panel's update order: newest head revision first, then by artifact ID. Each item is `{ artifactId, title, description, kind, project, slug, head, publication }`. `head` is `{ revisionId, sequence, createdAt }`. `publication` is `{ state: "unpublished" }` or `{ state: "published" | "pending", url, version, revision }`, where `revision` is the published one.
+
+`q` matches part of the head title or the artifact ID, ignoring ASCII letter case. `status` is `all`, `published`, `unpublished`, or `pending` and defaults to `all`. `project` limits the list to one project, matched regardless of letter case. `unfiled=true` limits it to artifacts without a project. `counts` holds `all`, `published`, `unpublished`, and `pending` for the search and scope and ignores `status`, so it can label every status tab. `total`, `unfiled`, and each `projects` entry, `{ name, count, published, pending, updatedAt }` ordered by name, count the whole workspace. A project with no artifacts returns no items and zero counts.
+
+`nextCursor` is an opaque string or null on the last page. Pass it back unchanged as `cursor` with the same other parameters. An unknown `status`, a malformed `cursor`, a `q` longer than 256 characters, an `unfiled` other than `true` or `false`, `project` together with `unfiled=true`, and an unknown or repeated parameter return 400 `invalid_input`.
+
 ## Batch
 
 `POST /batch` applies 1 to 25 create, update, and move operations as one all-or-nothing command and answers 200 with the receipt. Each operation is `{ op: 'create', snapshot, project?, slug? }`, `{ op: 'update', snapshot, expectedRevisionId? }` addressed by exactly one of `artifactId` or `slug`, with `project` only alongside `slug`, or `{ op: 'move', project?, slug? }` addressed by exactly one of `artifactId` or `from: { project?, slug }`. A move takes the `move` fields: it needs `project`, `slug`, or both, an absent field keeps its value, and `null` clears it. A slug may name a page created earlier in the same batch, and later operations address a moved page by its new slug. `expectedRevisionId` must equal the head at that point in the batch, and it may be omitted only for a page that an earlier operation in the batch created or updated, whose revision ID the caller cannot know. Operations run in order, and the first failure commits nothing: its error, such as `conflict` with `currentRevisionId`, `slug_conflict`, or `not_found`, carries `index`, the 0-based position of the failing operation. Each snapshot keeps the 1 MiB and 32-file limits, and the whole batch has a 4 MiB ceiling of decoded content and metadata. The result is `{ results: [{ index, artifactId, revisionId }] }`, one entry per operation. A move creates no revision, so its `revisionId` is the head it left in place. The batch writes one receipt: the same `requestId` returns it, and a changed batch fails with `request_conflict`. Search reflects the batch when it commits. A batch never publishes. The error's `details` carry the `index` with the usual status for its code.
@@ -118,7 +127,7 @@ Each owner has 100 invitation reservations per UTC day, based on database time. 
 
 Errors have the shape `{ "error": { "code": "conflict", "message": "Artifact head changed", "details": { "currentRevisionId": "..." } } }`. Invalid input returns 400, missing authentication 401, forbidden access 403, missing owned objects 404, conflicts 409, oversized requests 413, unsupported content types 415, unsupported methods 405 with `Allow`, and unavailable dependencies 503.
 
-Every bearer request verifies signature, claims, and fresh introspection. Artifact reads, lookups, artifact lists, search, projects, the shared list, and preview grants require `artifacts:read`. Create, update, move, and batch require `artifacts:write`. Publication and every sharing route require `artifacts:publish`. A missing scope returns 403 with JSON code `forbidden`, `details.requiredScopes`, and a `WWW-Authenticate` challenge containing `insufficient_scope`. The store independently verifies scopes and live sessions before receipt lookup.
+Every bearer request verifies signature, claims, and fresh introspection. Artifact reads, lookups, artifact lists, the library, search, projects, the shared list, and preview grants require `artifacts:read`. Create, update, move, and batch require `artifacts:write`. Publication and every sharing route require `artifacts:publish`. A missing scope returns 403 with JSON code `forbidden`, `details.requiredScopes`, and a `WWW-Authenticate` challenge containing `insufficient_scope`. The store independently verifies scopes and live sessions before receipt lookup.
 
 Retry a mutation with its exact complete command. Preserve omitted response fields, request ID, snapshot, and expected versions. While the artifact exists, an exact retry returns the original receipt, which can describe an older head or publication. Read fresh state separately. A conflict requires a deliberate new command, not a changed retry.
 

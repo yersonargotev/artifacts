@@ -8,7 +8,8 @@ import { unzipSync } from 'fflate';
 import { fixture, grant } from './helpers.ts';
 import { canonicalResource, protectedResourceMetadataUrl, restBase } from '../packages/contracts/src/http.ts';
 import { createArtifactStore } from '../packages/artifacts/src/index.ts';
-import { type ArtifactRead, type Share, type Snapshot } from '../packages/contracts/src/index.ts';
+import { createPanel } from '../packages/artifacts/src/panel/index.ts';
+import { type Actor, type ArtifactRead, type Share, type Snapshot } from '../packages/contracts/src/index.ts';
 import { createArtifactRestApp } from '../packages/rest/src/index.ts';
 import { createArtifactHttpClient } from '../packages/client/src/index.ts';
 
@@ -295,6 +296,67 @@ test('REST issues a preview grant: the owner any revision, a shared user only th
     await owner(`/artifacts/${created.artifactId}/publication`, 'PUT', { requestId: 'preview-publish', artifactId: created.artifactId, revisionId: created.revision.id, expectedPublicationVersion: 0 });
     assert.equal((await (await guest(path, 'POST', {})).json() as { revisionId: string }).revisionId, created.revision.id, 'a shared user gets the published revision');
     await error(await guest(path, 'POST', { revisionId: head.revision.id }), 404, 'not_found');
+  } finally { await app.close(); }
+});
+
+test('REST serves the panel reading list with its counts and projects to a read token', async () => {
+  const app = await fixture({ transport: 'rest' });
+  try {
+    const token = (await grant(app, fullScope)).access_token;
+    const owner = api(app, token);
+    const page = (title: string): Snapshot => ({ metadata: { title, description: `About ${title}` }, content: { kind: 'markdown', text: title }, files: [] });
+    const alpha = await (await owner('/batch', 'POST', { requestId: 'library-alpha', operations: Array.from({ length: 25 }, (_, index) => ({ op: 'create', project: 'Alpha', snapshot: page(`Alpha report ${index}`) })) })).json() as { results: { artifactId: string; revisionId: string }[] };
+    const create = async (title: string, project?: string) => await (await owner('/artifacts', 'POST', { requestId: `library-${title}`, snapshot: page(title), ...(project ? { project } : {}) })).json() as ArtifactRead;
+    const publish = async (artifactId: string, revisionId: string) => assert.equal((await owner(`/artifacts/${artifactId}/publication`, 'PUT', { requestId: `library-publish-${artifactId}`, artifactId, revisionId, expectedPublicationVersion: 0 })).status, 200);
+    await create('Alpha report latest', 'Alpha');
+    const beta = await create('Beta note', 'Beta');
+    await create('Beta sketch', 'Beta');
+    const loose = await create('Loose page');
+    await create('Loose draft');
+    await publish(alpha.results[3]!.artifactId, alpha.results[3]!.revisionId);
+    await publish(beta.artifactId, beta.revision.id);
+    await publish(loose.artifactId, loose.revision.id);
+    await owner(`/artifacts/${loose.artifactId}`, 'PUT', { requestId: 'library-loose-edit', artifactId: loose.artifactId, expectedRevisionId: loose.revision.id, snapshot: page('Loose page edited') });
+
+    const actor = await (await owner('/identity')).json() as Actor;
+    const panel = createPanel(app.db, { access: app.config.access, publishOrigin: 'https://published.example.test' });
+    const client = createArtifactHttpClient({ resource: app.config.resource, accessToken: token });
+    const read = async (query: Record<string, string | boolean>, panelQuery: Parameters<typeof panel.library>[1]) => {
+      const path = `/library?${new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)]))}`;
+      const response = await owner(path);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      const body = await response.json();
+      const { workspace, page: shown } = await panel.library(actor, panelQuery);
+      const expected = JSON.parse(JSON.stringify({ items: shown.cards, nextCursor: shown.next, counts: shown.counts, total: workspace.total, unfiled: workspace.unfiled, projects: workspace.projects }));
+      assert.deepEqual(body, expected, `GET ${path} matches the panel`);
+      assert.deepEqual(await client.library(query), expected, 'the typed client parses the same page');
+      return body as { items: { artifactId: string; title: string }[]; nextCursor: string | null; counts: Record<string, number> };
+    };
+    const everything = await read({}, {});
+    assert.deepEqual(everything.counts, { all: 30, published: 2, unpublished: 27, pending: 1 });
+    assert.equal(everything.items[0]!.artifactId, loose.artifactId, 'the newest head comes first');
+    const first = await read({ project: 'alpha' }, { scope: { kind: 'project', name: 'alpha' } });
+    assert.equal(first.items.length, 25);
+    assert.deepEqual(first.counts, { all: 26, published: 1, unpublished: 25, pending: 0 });
+    const second = await read({ project: 'alpha', cursor: first.nextCursor! }, { scope: { kind: 'project', name: 'alpha' }, cursor: first.nextCursor! });
+    assert.equal(second.nextCursor, null);
+    assert.equal(new Set([...first.items, ...second.items].map(({ artifactId }) => artifactId)).size, 26);
+    assert.deepEqual((await read({ unfiled: true }, { scope: { kind: 'unfiled' } })).items.map(({ title }) => title), ['Loose page edited', 'Loose draft']);
+    for (const status of ['published', 'pending', 'unpublished'] as const) await read({ status }, { status });
+    assert.deepEqual((await read({ q: 'NOTE' }, { q: 'NOTE' })).items.map(({ title }) => title), ['Beta note']);
+    const filtered = await read({ q: 'loose', status: 'pending' }, { q: 'loose', status: 'pending' });
+    assert.deepEqual(filtered.items.map(({ title }) => title), ['Loose page edited']);
+    assert.deepEqual(filtered.counts, { all: 2, published: 0, unpublished: 1, pending: 1 }, 'counts ignore the status filter');
+
+    for (const invalid of ['status=bogus', 'cursor=nonsense', `q=${'a'.repeat(257)}`, 'unfiled=yes', 'project=Alpha&unfiled=true', 'limit=1', 'status=all&status=published']) await error(await owner(`/library?${invalid}`), 400, 'invalid_input');
+    assert.deepEqual((await error(await owner('/library?unfiled=yes'), 400, 'invalid_input')).details, { parameter: 'unfiled' });
+    await error(await fetch(`${restBase(app.config.resource)}/library`), 401, 'unauthenticated');
+    const limited = await api(app, (await grant(app, 'openid profile offline_access artifacts:write artifacts:publish')).access_token)('/library');
+    assert.deepEqual((await error(limited, 403, 'forbidden')).details, { requiredScopes: ['artifacts:read'] });
+    const wrongMethod = await owner('/library', 'POST', {});
+    await error(wrongMethod, 405, 'method_not_allowed');
+    assert.equal(wrongMethod.headers.get('allow'), 'GET');
   } finally { await app.close(); }
 });
 

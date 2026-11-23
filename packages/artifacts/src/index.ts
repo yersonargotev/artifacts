@@ -7,9 +7,10 @@ import type { AccessPolicy } from '@artifacts/config';
 import { createAdmission } from '@artifacts/db/admission';
 import type { Database } from '@artifacts/db';
 import { artifact, artifactCommand, artifactInvitationBudget, artifactPublication, artifactRevision, artifactShare, oauthAccessToken, oauthConsent, oauthRefreshToken, publicationGrant, session, user } from '@artifacts/db/schema';
-import { ArtifactError, artifactReadSchema, batchResultSchema, batchSchema, consumeGrantSchema, consumePreviewSchema, createSchema, decodeFile, deleteSchema, deleteResultSchema, exportSchema, historySchema, issueGrantSchema, listSchema, listSharesSchema, moveResultSchema, moveSchema, previewSchema, previewViewerSchema, publishResultSchema, publishSchema, readByIdSchema, readSchema, searchSchema, shareCommandResultSchema, shareSchema, unshareResultSchema, unshareSchema, updateSchema, viewerSchema, type Actor, type Archive, type ArtifactRead, type ArtifactSummary, type BatchResult, type MoveResult, type PreviewGrant, type PreviewViewer, type ProjectSummary, type Publication, type Revision, type SearchResult, type Share, type ShareResult, type SharedRead, type Snapshot, type UnshareResult, type UpdateInput, type Viewer, type SharedArtifactSummary } from '@yargote/artifacts-contracts';
+import { ArtifactError, artifactReadSchema, batchResultSchema, batchSchema, consumeGrantSchema, consumePreviewSchema, createSchema, decodeFile, deleteSchema, deleteResultSchema, exportSchema, historySchema, issueGrantSchema, libraryQuerySchema, listSchema, listSharesSchema, moveResultSchema, moveSchema, previewSchema, previewViewerSchema, publishResultSchema, publishSchema, readByIdSchema, readSchema, searchSchema, shareCommandResultSchema, shareSchema, unshareResultSchema, unshareSchema, updateSchema, viewerSchema, type Actor, type Archive, type ArtifactLibraryPage, type ArtifactLibraryQuery, type ArtifactRead, type ArtifactSummary, type BatchResult, type MoveResult, type PreviewGrant, type PreviewViewer, type ProjectSummary, type Publication, type Revision, type SearchResult, type Share, type ShareResult, type SharedRead, type Snapshot, type UnshareResult, type UpdateInput, type Viewer, type SharedArtifactSummary } from '@yargote/artifacts-contracts';
 import { canonicalJson, sha256 } from '@yargote/artifacts-contracts/serialization';
 import { createAccess, isBusy, isConstraint, writeTransaction, type Connection } from './access.ts';
+import { createPanel } from './panel/index.ts';
 import { planBatch } from './batch.ts';
 import { projectKey } from './panel/model.ts';
 import { revision, revisionMetadata } from './revision.ts';
@@ -102,6 +103,7 @@ function listAfter(cursor: string) {
 }
 export function createArtifactStore(db: Database, options: { publishOrigin: string; access: AccessPolicy; sendInvitation?: InvitationSender }) {
   const admission = createAdmission(db, options.access);
+  const panel = createPanel(db, options);
   const { transaction, read, authorize, liveSession, command, receipt, replay, projectSpelling, ownedProjects, bySlug, claimSlug, publicationUrl: urlFor, callback, previewCallback } = createAccess(db, options);
   const publication = (artifactId: string, row: typeof artifactPublication.$inferSelect | undefined): Publication | null => row ? { revisionId: row.revisionId, version: row.version, url: urlFor(artifactId) } : null;
   const summary = (row: { artifact: typeof artifact.$inferSelect; title: string; publication: typeof artifactPublication.$inferSelect | null }): ArtifactSummary => ({ artifactId: row.artifact.id, title: row.title, headRevisionId: row.artifact.headRevisionId, createdAt: row.artifact.createdAt.toISOString(), project: row.artifact.project, slug: row.artifact.slug, publication: publication(row.artifact.id, row.publication ?? undefined) });
@@ -454,6 +456,21 @@ export function createArtifactStore(db: Database, options: { publishOrigin: stri
         const last = rows.length > input.limit ? rows[input.limit - 1] : undefined;
         return { items: rows.slice(0, input.limit).map(summary), nextCursor: last ? listCursor(last.artifact) : null };
       });
+    },
+
+    async library(actor: Actor, value: ArtifactLibraryQuery = {}): Promise<ArtifactLibraryPage> {
+      const { q, status, project, unfiled, cursor } = libraryQuerySchema.parse(value);
+      const scope = unfiled ? { kind: 'unfiled' as const } : project ? { kind: 'project' as const, name: project } : { kind: 'all' as const };
+      const { workspace, page } = await panel.library(actor, { q, status, cursor, scope });
+      const ref = (revision: { revisionId: string; sequence: number; createdAt: Date }) => ({ ...revision, createdAt: revision.createdAt.toISOString() });
+      return {
+        items: page.cards.map(({ head, publication, ...card }) => ({ ...card, head: ref(head), publication: publication.state === 'unpublished' ? publication : { ...publication, revision: ref(publication.revision) } })),
+        nextCursor: page.next,
+        counts: page.counts,
+        total: workspace.total,
+        unfiled: workspace.unfiled,
+        projects: workspace.projects.map(({ updatedAt, ...project }) => ({ ...project, updatedAt: updatedAt.toISOString() })),
+      };
     },
 
     async search(actor: Actor, value: z.input<typeof searchSchema>): Promise<SearchResult> {
