@@ -1,15 +1,17 @@
-import { projectTones, type Colors, type ProjectTone } from '@artifacts/palette';
+import { projectTones, type ProjectTone } from '@artifacts/palette';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, FlatList, Modal, Pressable, RefreshControl, SectionList, StyleSheet, Text, TextInput, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { artifacts } from '../../src/api.ts';
+import { Reader, type ReaderList } from '../../src/artifact-reader.tsx';
 import { publicationLabels } from '../../src/library.ts';
 import type { Tail } from '../../src/pages.ts';
-import { filtersOf, joinSections, kindLabels, libraryQuery, paramsOf, relativeTime, sameScope, scopeChoices, scopeLabel, sectionPage, statusTabs, tabCounts, type FilterParams, type Filters, type LibraryItem, type Scope, type ScopeChoice, type Section, type Shown } from '../../src/reading-list.ts';
+import { readerRows, readingOrder, readingPage } from '../../src/reader.ts';
+import { filtersOf, joinSections, kindLabels, libraryQuery, moreArtifactsFailure, paramsOf, relativeTime, sameScope, scopeChoices, scopeLabel, sectionPage, statusTabs, tabCounts, type FilterParams, type Filters, type LibraryItem, type Scope, type ScopeChoice, type Section, type Shown } from '../../src/reading-list.ts';
 import { cachedOf, staleNotice, unreachable } from '../../src/screen.ts';
 import { debounceMs } from '../../src/search.ts';
-import { useTheme } from '../../src/theme.ts';
+import { stateColor, useTheme } from '../../src/theme.ts';
 import { usePages } from '../../src/use-pages.ts';
 import { useRead } from '../../src/use-read.ts';
 
@@ -24,7 +26,8 @@ export default function ReadingList() {
   const [shown, setShown] = useState<Shown>();
   if (data && data !== shown?.page) setShown({ filters, page: data });
   const first = useMemo(() => data && sectionPage(data, filters.scope), [data, filters.scope]);
-  const { pages, loadMore, retry } = usePages(first, async (cursor) => sectionPage(await artifacts.library({ ...query, cursor }), filters.scope));
+  const fetchSections = async (cursor: string) => sectionPage(await artifacts.library({ ...query, cursor }), filters.scope);
+  const { pages, loadMore, retry } = usePages(first, fetchSections);
   const sections = useMemo(() => pages && joinSections(pages.items), [pages]);
   const listKey = JSON.stringify(query);
   const [kept, setKept] = useState<{ key: string; sections: Section[] }>();
@@ -34,6 +37,14 @@ export default function ReadingList() {
   const notice = staleNotice(read.screen);
   const filtered = filters.q !== '' || filters.status !== 'all';
   const now = new Date();
+  const order = useMemo(() => (visible ? readingOrder(visible.sections) : []), [visible?.sections]);
+  const [reading, setReading] = useState<{ key: number; open: boolean; start: number; list: ReaderList }>();
+  const refresh = useCallback(() => void read.refresh(), [read.refresh]);
+  const openReader = (item: LibraryItem) => {
+    const list: ReaderList = { rows: readerRows(order, pages?.tail ?? { kind: 'end' }), total: data?.counts[filters.status] ?? 0, fetchPage: async (cursor) => readingPage(await fetchSections(cursor)) };
+    setReading((current) => ({ key: (current?.key ?? 0) + 1, open: true, start: order.indexOf(item), list }));
+  };
+  const closeReader = () => setReading((current) => current && { ...current, open: false });
 
   if (read.screen.kind === 'signed-out') return null;
   return (
@@ -66,9 +77,21 @@ export default function ReadingList() {
           }
           ListFooterComponent={pages && <Footer tail={pages.tail} retry={retry} />}
           renderSectionHeader={({ section }) => <GroupHeader section={section} tone={section.project ? tone(section.project) : undefined} />}
-          renderItem={({ item }) => <Row item={item} now={now} />}
+          renderItem={({ item }) => <Row item={item} now={now} onOpen={openReader} />}
         />
       )}
+      <Modal visible={reading?.open ?? false} animationType="slide" presentationStyle="fullScreen" onRequestClose={closeReader}>
+        {reading && (
+          <Reader
+            key={reading.key}
+            list={reading.list}
+            start={reading.start}
+            tone={tone}
+            onChanged={refresh}
+            onClose={closeReader}
+          />
+        )}
+      </Modal>
     </View>
   );
 }
@@ -188,14 +211,12 @@ function GroupHeader({ section, tone }: { section: Section; tone: ProjectTone | 
   );
 }
 
-const stateColor = (theme: Colors, state: LibraryItem['publication']['state']) => (state === 'published' ? theme.ok : state === 'pending' ? theme.warn : theme.text3);
-
-function Row({ item, now }: { item: LibraryItem; now: Date }) {
+function Row({ item, now, onOpen }: { item: LibraryItem; now: Date; onOpen: (item: LibraryItem) => void }) {
   const theme = useTheme();
   const state = item.publication.state;
   const color = stateColor(theme, state);
   return (
-    <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: '/artifact/[id]', params: { id: item.artifactId } })} style={({ pressed }) => [styles.row, { borderBottomColor: theme.borderSubtle }, pressed && { backgroundColor: theme.bgHover }]}>
+    <Pressable accessibilityRole="link" onPress={() => onOpen(item)} style={({ pressed }) => [styles.row, { borderBottomColor: theme.borderSubtle }, pressed && { backgroundColor: theme.bgHover }]}>
       <View style={styles.titleLine}>
         <Text numberOfLines={2} style={[styles.title, { color: theme.text }]}>{item.title}</Text>
         <Text style={[styles.small, { color: theme.text3 }]}>{relativeTime(new Date(item.head.createdAt), now)}</Text>
@@ -218,7 +239,7 @@ function Footer({ tail, retry }: { tail: Tail; retry: () => void }) {
   if (tail.kind !== 'failed') return null;
   return (
     <View style={styles.footer}>
-      <Text style={[styles.message, { color: theme.danger }]}>{unreachable(tail.error) ? 'Sin conexión. No se pudieron cargar más artefactos.' : `No se pudieron cargar más artefactos: ${tail.error.message}`}</Text>
+      <Text style={[styles.message, { color: theme.danger }]}>{moreArtifactsFailure(tail.error)}</Text>
       <TextButton label="Reintentar" onPress={retry} />
     </View>
   );

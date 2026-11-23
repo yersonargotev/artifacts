@@ -298,6 +298,24 @@ Invariants: at most one publish request runs. A retry sends the same intent, so 
 | `Failed(offline)`, `Failed(rejected)` | retry | — | `Sending(intent)`, same request ID |
 | `Failed(offline)`, `Failed(rejected)` | cancel | — | `Idle` |
 
+## Mobile reader
+
+Tapping a row in the reading list opens a full-screen reader over a copy of the list's loaded rows in their displayed order (`apps/mobile/src/artifact-reader.tsx`). The page on screen loads its document through one `DocumentLoad` value (`apps/mobile/src/reader.ts` `nextDocument`, `document-view.tsx`). States: `Granting(attempt)`, `Loading(attempt, url)`, `Shown(attempt, url)`, `Failed(attempt, reason, message)` with reason `offline` or `rejected`.
+
+Invariants: only the page on screen mounts a WebView, because Android's incognito mode clears the app-wide cookie jar on every mount. Each attempt, the first one and every retry, asks REST for a new preview grant, because a grant redeems once; a result that belongs to an earlier attempt changes nothing. The header, the document and Publicar name one revision: the row's head, until a read after a publish attempt replaces it and the document loads again. A revision made elsewhere after the list loaded reaches the reader when it next opens after the list reloads. The WebView loads only the publication origin and `about:blank` or `about:srcdoc` frames, and refuses everything else unless a rule below sends it to an in-app browser tab. On iOS a tapped http(s) link or a top-frame move to another site opens in that tab, and a frame that loads another site by itself is refused. Only Markdown links get that far: the Markdown frame may navigate the top frame on a tap, while an HTML artifact's frame may not, and the page's `frame-src 'self'` stops it from loading another site, so a link inside HTML does nothing. Android's event carries neither the frame nor the navigation type, so on Android the reader refuses every off-origin move, Markdown links included; no Android device has run this yet. The reader opens on a copy of the list's loaded rows and loads the next pages itself, so a list load that lands while it is open, such as the first fetch after launch or the reload after a publish, leaves the artifact on screen and the reader's pages in place. Each publish attempt from the reader reloads the list. When the reader nears its last two loaded rows it asks for the next page, which takes the place of its trailing loading page.
+
+| From | Event | Guard | To |
+| --- | --- | --- | --- |
+| — | page on screen | — | `Granting(1)` |
+| `Granting(n)` | grant issued | URL on the publication origin | `Loading(n, url)`, else `Failed(n, rejected)` |
+| `Granting(n)` | grant failed | network error or timeout | `Failed(n, offline)` |
+| `Granting(n)` | grant failed | other error | `Failed(n, rejected)`; a 401 ends the session instead |
+| `Loading(n)` | main frame loaded | — | `Shown(n, url)` |
+| `Loading(n)`, `Shown(n)` | WebView error | offline code (iOS `NSURLErrorDomain` -1009, -1004, -1001, -1005, -1020; Android -2, -6, -8) | `Failed(n, offline)` |
+| `Loading(n)`, `Shown(n)` | WebView error or main-frame HTTP status of 400 or more | other | `Failed(n, rejected)` |
+| any | retry | — | `Granting(n + 1)` |
+| any at `n` | result of attempt `m ≠ n` | — | unchanged |
+
 ## Findings
 
 Ranked by impact. Each confirmed finding has a runtime repro.
