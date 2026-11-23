@@ -2,7 +2,7 @@
 
 ## Problem and decision
 
-Owners and viewers need Artifacts on iOS and Android, from the App Store and Google Play, without maintaining two native apps. The app reads and manages artifacts: library, shared with me, search, detail with revision history, share, unshare and publish. Agents keep authoring artifacts; the app does not create or edit them. It needs a network connection, caches what was last seen and sends no push notifications.
+Owners and viewers need Artifacts on iOS and Android, from the App Store and Google Play, without maintaining two native apps. The app is the panel's read mode adapted to a phone: a reading list with the panel's status tabs, project picker and search, and a reader that renders the document inside the app and steps to the previous or next artifact. From the reader the owner shares, unshares, publishes and opens a details sheet with the revision history. Artifacts shared with the user get the same list and reader without publishing. Agents keep authoring artifacts; the app does not create or edit them. It needs a network connection, caches what was last seen and sends no push notifications.
 
 Build one React Native app with Expo in `apps/mobile`, inside the pnpm workspace. It imports `@yargote/artifacts-client` and `@yargote/artifacts-contracts` as `workspace:*`, so a contract change fails `pnpm check` in the app in the same change.
 
@@ -23,9 +23,17 @@ The app signs in like the CLI: dynamic registration as a public native client wi
 
 Admission stays unchanged. Only `OWNER_EMAIL`, an address with a current share, or an artifact owner can sign in. The 7-day refresh token lifetime also stays; it is revisited with real use. Google sign-in is a separate later change: it admits only already-admitted addresses, disables implicit sign-up and links to the existing user when Google reports the same verified email.
 
-## Publication view
+## Reading inside the app
 
-The app opens the publication page in an in-app browser tab (SFSafariViewController, Custom Tabs). The publication origin, sandbox and connection allowlist keep isolating untrusted HTML, and the server does not change. That tab keeps its own cookies, so the first publication opened asks for one more sign-in, whose panel session lasts 30 days. iOS gets the script-free rendering, as Safari does today. Rendering artifact HTML in the app's own WebView would need a bearer content endpoint and a second isolation design, so it is rejected for now.
+The first release opened the publication page in an in-app browser tab. The owner found that too basic: reading is the app's main job, so the document renders inside the app, as it does in the panel's read mode. This replaces the earlier rejection of a WebView.
+
+The app's WebView loads documents only from the publication origin, so the origin, sandbox, policy and connection allowlist that isolate untrusted HTML in a browser also isolate it in the app. The app holds a bearer token, not a panel cookie, so REST issues a preview grant: a single-use code that lives about a minute and names one revision the caller may read. The WebView opens the publication origin with that code, and the publication Worker redeems it like the publication grant it already redeems and keeps a session cookie inside the WebView. The owner reads the head revision, published or not. A user the artifact is shared with reads only the published revision, because a share grants access to the publication.
+
+iOS gets the script-free rendering and the "Sin interactividad" label, the same rule the panel applies to Safari, because the iOS WebView uses the same engine. Documents load only online; without a connection the reader says so and offers a retry, while the list keeps its cache.
+
+The reading list needs the panel's library query, with search, status filter, per-status counts and per-project counts. REST gains a library route that serves it; the artifact list route stays unchanged for the CLI and MCP.
+
+**Rejected.** Keeping the in-app browser tab leaves the app without a reader. Loading the publication URL in the WebView reads only published revisions and asks for one more sign-in. Rendering artifact HTML from a bearer content endpoint on the app's own origin would need a second isolation design.
 
 ## Consequences
 
