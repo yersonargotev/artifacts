@@ -9,14 +9,14 @@ import { attachmentResponse, documentPolicy, previewPage, publicationContent, pu
 export type PublicationEnvironment = { DASHBOARD_URL: string; PUBLISH_URL: string; PUBLICATION_SERVICE_SECRET: string; PUBLICATION_COOKIE_SECRET: string };
 const transactionSchema = z.strictObject({ purpose: z.literal('transaction'), artifactId: z.string().min(1).max(128), state: z.string().min(32).max(128), expiresAt: z.number().int().positive() });
 const viewerCookieSchema = z.strictObject({ purpose: z.literal('viewer'), viewer: viewerSchema });
-const previewCookieSchema = z.strictObject({ purpose: z.literal('preview'), viewer: previewViewerSchema });
+const previewCookieSchema = z.strictObject({ purpose: z.literal('preview'), issuedAt: z.number().int().positive(), viewer: previewViewerSchema });
 const publishedReadSchema = z.union([artifactReadSchema, sharedReadSchema]);
 /** One cookie per transaction keeps concurrent tabs apart; a state prefix keeps its name short. */
 const transactionCookie = (state: string | null) => state && /^[\w-]{16,}$/.test(state) ? `__Host-artifacts-transaction-${state.slice(0, 16)}` : undefined;
 const cookieName = (artifactId: string) => `__Host-artifacts-viewer-${base64url(new TextEncoder().encode(artifactId))}`;
 const previewPrefix = '__Host-artifacts-preview-';
 const previewCookie = (artifactId: string) => `${previewPrefix}${base64url(new TextEncoder().encode(artifactId))}`;
-/** A reader steps through many artifacts within a cookie's hour, so a redeem keeps only the newest previews to bound the Cookie header. */
+/** A reader steps through many artifacts within a cookie's lifetime, so a redeem keeps only the newest previews, by issue time because expiries cap at the session's end, to bound the Cookie header. */
 const previewLimit = 8;
 const publicationRoute = /^\/a\/([^/]+)(?:\/r\/([^/]+)\/(content|files\/(.+)))?$/;
 const previewRoute = /^\/p\/([^/]+)\/r\/([^/]+)(?:\/(content))?$/;
@@ -81,12 +81,14 @@ export function createPublicationApp(environment: PublicationEnvironment, fetchB
   }
   async function stalePreviews(request: Request, kept: string) {
     const held = await Promise.all(cookies(request).filter(([name]) => name.startsWith(previewPrefix) && name !== kept).map(async ([name, value]) => {
-      try { return { name, expiresAt: previewCookieSchema.parse(await decrypt(value)).viewer.expiresAt }; } catch { return { name, expiresAt: 0 }; }
+      try { return { name, issuedAt: previewCookieSchema.parse(await decrypt(value)).issuedAt }; } catch { return { name, issuedAt: 0 }; }
     }));
-    return held.sort((left, right) => right.expiresAt - left.expiresAt).slice(previewLimit - 1).map(({ name }) => name);
+    return held.sort((left, right) => right.issuedAt - left.issuedAt).slice(previewLimit - 1).map(({ name }) => name);
   }
   async function redeemPreview(request: Request, url: URL) {
     try {
+      // Unlike /callback, a redeem has no transaction cookie, so a link from another site could plant another account's preview. Engines that send no Fetch Metadata are let through.
+      if (!['none', 'same-origin', null].includes(request.headers.get('sec-fetch-site'))) throw new Error('Cross-site preview');
       const parameters = consumePreviewSchema.parse(Object.fromEntries(url.searchParams));
       if (url.searchParams.size !== 3) throw new Error('Invalid preview');
       const result = await backend('preview/consume', parameters);
@@ -96,7 +98,7 @@ export function createPublicationApp(environment: PublicationEnvironment, fetchB
       const name = previewCookie(viewer.artifactId);
       const headers = new Headers({ ...privateHeaders, location: `${publishOrigin}/p/${encodeURIComponent(viewer.artifactId)}/r/${encodeURIComponent(viewer.revisionId)}` });
       for (const stale of await stalePreviews(request, name)) headers.append('set-cookie', setCookie(stale, '', 0));
-      headers.append('set-cookie', setCookie(name, await encrypt({ purpose: 'preview', viewer }, viewer.expiresAt), viewer.expiresAt));
+      headers.append('set-cookie', setCookie(name, await encrypt({ purpose: 'preview', issuedAt: Date.now(), viewer }, viewer.expiresAt), viewer.expiresAt));
       return new Response(null, { status: 303, headers });
     } catch (error) {
       if (error instanceof Error && error.message === 'Publication backend unavailable') throw error;
@@ -149,9 +151,9 @@ export function createPublicationApp(environment: PublicationEnvironment, fetchB
       const contentRequest = route[3] === 'content';
       const viewer = preview ? await admitPreview(request, artifactId, revisionId!) : await admit(request, artifactId);
       if (!viewer) return preview || path || contentRequest ? new Response('Acceso denegado', { status: 401, headers: privateHeaders }) : await begin(artifactId);
-      // The backend reads the current publication or the previewed revision, so a denial always means lost access, never a republished revision.
+      // A publication read always targets the current publication, so its denial means lost access, never a republished revision. A preview denial can also mean that a shared user's revision is no longer published.
       const result = await backend(preview ? 'preview/read' : 'read', preview ? { viewer } : { viewer, artifactId });
-      if ('denied' in result) return new Response('Tu sesión o esta publicación ya no están disponibles.', { status: 403, headers: { ...privateHeaders, 'set-cookie': setCookie((preview ? previewCookie : cookieName)(artifactId), '', 0) } });
+      if ('denied' in result) return new Response(preview ? 'Tu sesión o esta revisión ya no están disponibles.' : 'Tu sesión o esta publicación ya no están disponibles.', { status: 403, headers: { ...privateHeaders, 'set-cookie': setCookie((preview ? previewCookie : cookieName)(artifactId), '', 0) } });
       const artifact = publishedReadSchema.parse(result.value);
       const served = preview ? artifact.revision.id === revisionId : !!artifact.publication && artifact.revision.id === artifact.publication.revisionId;
       if (artifact.artifactId !== artifactId || ('ownerId' in artifact && artifact.ownerId !== viewer.userId) || !served) throw new Error('Invalid published artifact');

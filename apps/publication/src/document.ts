@@ -19,8 +19,9 @@ export const contentViews = ['render', 'source'] as const;
 export type ContentView = typeof contentViews[number];
 const viewLabels: Record<ContentView, string> = { render: 'Vista', source: 'Código' };
 
+/** Only desktop and Android Chrome are known to enforce the connection allowlist; an Android WebView (`; wv)`) reports Chrome's version without that proof. */
 export function supportsInteractiveHtml(userAgent: string | null) {
-  if (!userAgent || /Edg|OPR|SamsungBrowser|CriOS|FxiOS/.test(userAgent)) return false;
+  if (!userAgent || /Edg|OPR|SamsungBrowser|CriOS|FxiOS|; wv\)/.test(userAgent)) return false;
   const version = /(?:Headless)?Chrome\/(\d+)\./.exec(userAgent);
   return version !== null && Number(version[1]) >= 152;
 }

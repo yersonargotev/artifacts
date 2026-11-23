@@ -522,7 +522,6 @@ export function createArtifactStore(db: Database, options: { publishOrigin: stri
       return transaction((connection) => viewerRead(connection, viewer, (_, published) => published && (!input.revisionId || input.revisionId === published.revisionId) ? published.revisionId : undefined));
     },
 
-    /** The owner may preview any revision, head by default; a shared user only the published one. */
     async issuePreviewGrant(actor: Actor, value: z.input<typeof previewSchema>): Promise<PreviewGrant> {
       const input = previewSchema.parse(value);
       const { code, revisionId, expiresAt } = await grant(actor, input.artifactId, async (connection, found) => {

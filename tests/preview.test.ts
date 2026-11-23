@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { publicationGrant, session, user } from '../packages/db/src/schema.ts';
@@ -15,6 +16,7 @@ const first: Snapshot = { metadata: { title: 'Draft plan', description: '' }, co
 const second: Snapshot = { ...first, content: { kind: 'html', text: '<h1>Second</h1>' } };
 const chrome = 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Mobile Safari/537.36';
 const iosWebView = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
+const androidWebView = 'Mozilla/5.0 (Linux; Android 15; Pixel 9; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/154.0.0.0 Mobile Safari/537.36';
 
 async function setup() {
   const app = await fixture({ allowGuests: true });
@@ -128,7 +130,10 @@ test('the publication Worker redeems a preview once, keeps a preview cookie, and
     const get = (path: string, cookie = '', headers: Record<string, string> = {}) => worker(new Request(new URL(path, publishOrigin), { headers: { cookie, ...headers } }));
     const { artifactId, firstId, headId } = await app.artifact();
     const grant = await app.store.issuePreviewGrant(app.owner, { artifactId });
-    const redeemed = await worker(new Request(grant.url));
+    const crossSite = await worker(new Request(grant.url, { headers: { 'sec-fetch-site': 'cross-site' } }));
+    assert.equal(crossSite.status, 403, 'a link from another site does not redeem');
+    assert.equal((await worker(new Request(`${grant.url}&code=${'b'.repeat(43)}`))).status, 403, 'a repeated parameter does not redeem');
+    const redeemed = await worker(new Request(grant.url, { headers: { 'sec-fetch-site': 'none' } }));
     assert.equal(redeemed.status, 303);
     assert.equal(redeemed.headers.get('location'), `${publishOrigin}/p/${artifactId}/r/${headId}`);
     const set = cookieOf(redeemed, '__Host-artifacts-preview-')!;
@@ -150,9 +155,12 @@ test('the publication Worker redeems a preview once, keeps a preview cookie, and
     assert.equal((await get(`/p/${artifactId}/r/${firstId}`, cookie)).status, 401, 'the cookie opens only its revision');
     assert.equal((await get(`/p/${artifactId}/r/${headId}/files/notes.txt`, cookie)).status, 404, 'a preview serves no files');
     assert.equal((await get(`/a/${artifactId}`, cookie)).status, 303, 'a preview cookie is not a publication viewer');
+    const otherId = (await app.artifact()).artifactId;
+    assert.equal((await get(`/p/${otherId}/r/${headId}`, cookie, { 'user-agent': chrome })).status, 401, 'the cookie opens only its artifact');
 
     const inert = await (await get(`/p/${artifactId}/r/${headId}`, cookie, { 'user-agent': iosWebView })).text();
     assert(inert.includes('sandbox=""'), 'the iOS WebView gets the script-free frame');
+    assert((await (await get(`/p/${artifactId}/r/${headId}`, cookie, { 'user-agent': androidWebView })).text()).includes('sandbox=""'), 'the Android WebView gets the script-free frame');
     await app.publish(artifactId, headId);
     const begin = await get(`/a/${artifactId}`);
     const transaction = begin.headers.getSetCookie()[0]!.split(';')[0]!;
@@ -193,22 +201,31 @@ test('the Worker refuses an expired preview code and clears a shared user\'s pre
     const cookie = cookieOf(await worker(new Request(grant.url)), '__Host-artifacts-preview-')!.split(';')[0]!;
     const page = (revisionId: string) => worker(new Request(`${publishOrigin}/p/${artifactId}/r/${revisionId}`, { headers: { cookie } }));
     assert.equal((await page(firstId)).status, 200, 'the shared user reads the published revision');
+    assert.equal((await page(headId)).status, 401, 'the shared user cannot open the unpublished head');
     await app.publish(artifactId, headId, 1);
     const gone = await page(firstId);
     assert.equal(gone.status, 403);
+    assert.equal(await gone.text(), 'Tu sesión o esta revisión ya no están disponibles.');
     assert(gone.headers.getSetCookie().some((value) => value.startsWith(`${cookie.split('=')[0]}=;`) && value.includes('Max-Age=0')), 'the preview cookie is cleared');
+    const current = cookieOf(await worker(new Request((await app.store.issuePreviewGrant(app.guest, { artifactId })).url)), '__Host-artifacts-preview-')!.split(';')[0]!;
+    const open = () => worker(new Request(`${publishOrigin}/p/${artifactId}/r/${headId}`, { headers: { cookie: current } }));
+    assert.equal((await open()).status, 200);
+    const [shared] = (await app.store.listShares(app.owner, { artifactId })).items;
+    await app.store.unshare(app.owner, { requestId: randomUUID(), artifactId, shareId: shared!.shareId });
+    assert.equal((await open()).status, 403, 'revoking the share denies the next read');
   } finally { await app.close(); }
 });
 
-test('a redeem keeps only the eight newest preview cookies', async () => {
-  let issued = 0;
+test('a redeem keeps only the eight newest preview cookies, even when they expire together at the end of the session', async () => {
+  const expiresAt = Date.now() + 3_600_000;
   const worker = createPublicationApp({ DASHBOARD_URL: 'https://panel.example.test', PUBLISH_URL: publishOrigin, PUBLICATION_SERVICE_SECRET: 's'.repeat(40), PUBLICATION_COOKIE_SECRET: 'c'.repeat(40) }, async (_, init) => {
     const { artifactId, revisionId } = JSON.parse(String(init?.body)) as { artifactId: string; revisionId: string };
-    return Response.json({ artifactId, revisionId, userId: 'owner-a', sessionId: 'session-a', expiresAt: Date.now() + 3_600_000 + ++issued });
+    return Response.json({ artifactId, revisionId, userId: 'owner-a', sessionId: 'session-a', expiresAt });
   });
   const jar = new Map<string, string>();
   const names: string[] = [];
   for (let index = 0; index < 10; index++) {
+    await delay(2);
     const response = await worker(new Request(`${publishOrigin}/preview?${new URLSearchParams({ artifactId: `artifact-${index}`, revisionId: 'revision-1', code: 'a'.repeat(43) })}`, { headers: { cookie: [...jar].map(([name, value]) => `${name}=${value}`).join('; ') } }));
     assert.equal(response.status, 303);
     for (const line of response.headers.getSetCookie()) {
