@@ -20,6 +20,7 @@ export default function RootLayout() {
           <Stack.Screen name="sign-in" options={{ headerShown: false }} />
         </Stack.Protected>
         <Stack.Screen name="oauth/callback" options={{ headerShown: false }} />
+        <Stack.Screen name="prototype-read" options={{ headerShown: false }} />
       </Stack>
     </>
   );
