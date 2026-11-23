@@ -26,9 +26,10 @@ export default function ReadingList() {
   const first = useMemo(() => data && sectionPage(data, filters.scope), [data, filters.scope]);
   const { pages, loadMore, retry } = usePages(first, async (cursor) => sectionPage(await artifacts.library({ ...query, cursor }), filters.scope));
   const sections = useMemo(() => pages && joinSections(pages.items), [pages]);
-  const [kept, setKept] = useState<Section[]>();
-  if (sections && sections !== kept) setKept(sections);
-  const visible = sections ?? (read.screen.kind === 'loading' ? kept : undefined);
+  const listKey = JSON.stringify(query);
+  const [kept, setKept] = useState<{ key: string; sections: Section[] }>();
+  if (sections && sections !== kept?.sections) setKept({ key: listKey, sections });
+  const visible = sections ? { key: listKey, sections } : read.screen.kind === 'loading' ? kept : undefined;
   const tone = useMemo(() => projectTones(data?.projects ?? []), [data]);
   const notice = staleNotice(read.screen);
   const filtered = filters.q !== '' || filters.status !== 'all';
@@ -48,7 +49,8 @@ export default function ReadingList() {
         <Centered><ActivityIndicator color={theme.text3} /></Centered>
       ) : (
         <SectionList
-          sections={visible}
+          key={visible.key}
+          sections={visible.sections}
           keyExtractor={(item) => item.artifactId}
           stickySectionHeadersEnabled={false}
           keyboardShouldPersistTaps="handled"

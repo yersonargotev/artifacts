@@ -251,7 +251,7 @@ Each app screen renders one `Screen<T>` value from one read (`apps/mobile/src/sc
 
 ## Mobile paged list
 
-A paged screen reads its first page as a screen read, so the first page is cached and refreshed there. The pages after it live in memory as `Pages<T>`, the loaded items and a `Tail` (`apps/mobile/src/pages.ts` `nextPages`, `use-pages.ts`). States of the tail: `More(cursor)`, `Loading(cursor)`, `Failed(cursor, error)`, `End`. The reading list (`apps/mobile/app/(tabs)/index.tsx`) pages project sections instead of rows: each page is grouped the way the panel groups one page, and a section that ends one page joins the next page's first section when both name the same project.
+A paged screen reads its first page as a screen read, so the first page is cached and refreshed there. The pages after it live in memory as `Pages<T>`, the loaded items and a `Tail` (`apps/mobile/src/pages.ts` `nextPages`, `use-pages.ts`). States of the tail: `More(cursor)`, `Loading(cursor)`, `Failed(cursor, error)`, `End`. The reading list (`apps/mobile/app/(tabs)/index.tsx`) pages project sections instead of rows: each page is grouped the way the panel groups one page, and a section that ends one page joins the next page's first section when both name the same project. While a new filter loads, the previous list stays on screen; the list remounts when the new filter's first page arrives, so a new filter opens at the top as the panel's does.
 
 Invariants: at most one page request runs, and only a response for the cursor in flight changes the list. A new first page, from the cache, the network, or a pull to refresh, restarts the tail from its `nextCursor`. Scrolling requests only from `More`; `Failed` waits for the retry button.
 
