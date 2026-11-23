@@ -82,7 +82,8 @@ export async function signIn(): Promise<void> {
     const current = await provider();
     const client = await clientId(current);
     const request = new AuthSession.AuthRequest({ clientId: client, redirectUri, scopes, usePKCE: true, extraParams: { resource } });
-    const result = await request.promptAsync(current.discovery);
+    // A shared authentication session keeps the sign-in server's cookie after the app signs out, so the next sign-in would continue as the same account. Android ignores this option.
+    const result = await request.promptAsync(current.discovery, { preferEphemeralSession: true });
     if (result.type === 'error') {
       const code = result.params.error ?? result.error?.code ?? 'authorization_failed';
       const description = result.params.error_description ?? result.error?.description;

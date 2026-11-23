@@ -7,7 +7,7 @@ import { publicationGrant, session, user } from '../packages/db/src/schema.ts';
 import { createArtifactStore } from '../packages/artifacts/src/index.ts';
 import { consumeGrantSchema, consumePreviewSchema, type Actor, type Snapshot } from '../packages/contracts/src/index.ts';
 import { createPublicationApp } from '../apps/publication/src/http.ts';
-import { documentPolicy } from '../apps/publication/src/document.ts';
+import { documentPolicy, staticHtmlNotice } from '../apps/publication/src/document.ts';
 import { artifactErrorResponse, panelActor, previewReadSchema, publicationReadSchema, publicationServiceAuthorized } from '../apps/dashboard/src/publication.ts';
 import { fixture, historicalSignIn } from './helpers.ts';
 
@@ -148,6 +148,7 @@ test('the publication Worker redeems a preview once, keeps a preview cookie, and
     const html = await page.text();
     assert(html.includes(`src="/p/${artifactId}/r/${headId}/content"`) && html.includes('sandbox="allow-scripts"'));
     assert(!html.includes('First') && !html.includes('Second') && !html.includes('Volver a la biblioteca'), 'the page frames the content and adds no publication header');
+    assert(!html.includes(staticHtmlNotice), 'interactive HTML carries no script-free notice');
     const content = await get(`/p/${artifactId}/r/${headId}/content`, cookie, { 'user-agent': chrome, 'sec-fetch-dest': 'iframe' });
     assert.equal(content.status, 200);
     assert((await content.text()).includes('<h1>Second</h1>'), 'the owner reads the unpublished head');
@@ -162,7 +163,9 @@ test('the publication Worker redeems a preview once, keeps a preview cookie, and
 
     const inert = await (await get(`/p/${artifactId}/r/${headId}`, cookie, { 'user-agent': iosWebView })).text();
     assert(inert.includes('sandbox=""'), 'the iOS WebView gets the script-free frame');
-    assert((await (await get(`/p/${artifactId}/r/${headId}`, cookie, { 'user-agent': androidWebView })).text()).includes('sandbox=""'), 'the Android WebView gets the script-free frame');
+    assert.equal(inert.split(staticHtmlNotice).length, 2, 'the iOS WebView page says once that the HTML runs without scripts');
+    const android = await (await get(`/p/${artifactId}/r/${headId}`, cookie, { 'user-agent': androidWebView })).text();
+    assert(android.includes('sandbox=""') && android.includes(staticHtmlNotice), 'the Android WebView gets the script-free frame and its notice');
     await app.publish(artifactId, headId);
     const begin = await get(`/a/${artifactId}`);
     const transaction = begin.headers.getSetCookie()[0]!.split(';')[0]!;
@@ -221,6 +224,37 @@ test('the Worker refuses an expired preview code and clears a shared user\'s pre
     const [shared] = (await app.store.listShares(app.owner, { artifactId })).items;
     await app.store.unshare(app.owner, { requestId: randomUUID(), artifactId, shareId: shared!.shareId });
     assert.equal((await open()).status, 403, 'revoking the share denies the next read');
+  } finally { await app.close(); }
+});
+
+test('a shared user\'s preview page in the iOS WebView says once that HTML runs without scripts and says nothing for Markdown', async () => {
+  const app = await setup();
+  try {
+    const worker = createPublicationApp({ DASHBOARD_URL: 'https://panel.example.test', PUBLISH_URL: publishOrigin, PUBLICATION_SERVICE_SECRET: 's'.repeat(40), PUBLICATION_COOKIE_SECRET: 'c'.repeat(40) }, async (input, init) => {
+      const request = new Request(input, init);
+      try {
+        const body = await request.json();
+        if (new URL(request.url).pathname.endsWith('/consume')) return Response.json(await app.store.consumePreviewGrant(consumePreviewSchema.parse(body)));
+        return Response.json(await app.store.readPreview(previewReadSchema.parse(body).viewer));
+      } catch (error) { return artifactErrorResponse(error); }
+    });
+    const markdown = await app.store.create(app.owner, { requestId: randomUUID(), snapshot: { ...first, content: { kind: 'markdown', text: '# Notes' } } });
+    const html = await app.artifact();
+    const read = async (artifactId: string, revisionId: string) => {
+      await app.share(artifactId);
+      await app.publish(artifactId, revisionId);
+      const grant = await app.store.issuePreviewGrant(app.guest, { artifactId });
+      const cookie = cookieOf(await worker(new Request(grant.url)), '__Host-artifacts-preview-')!.split(';')[0]!;
+      const page = await worker(new Request(`${publishOrigin}/p/${artifactId}/r/${revisionId}`, { headers: { cookie, 'user-agent': iosWebView } }));
+      assert.equal(page.status, 200);
+      assert.equal(page.headers.get('content-security-policy'), documentPolicy);
+      return page.text();
+    };
+    const htmlPage = await read(html.artifactId, html.firstId);
+    assert(htmlPage.includes('sandbox=""'));
+    assert.equal(htmlPage.split(staticHtmlNotice).length, 2, 'the HTML page carries the notice once');
+    const markdownPage = await read(markdown.artifactId, markdown.revision.id);
+    assert(!markdownPage.includes(staticHtmlNotice), 'Markdown carries no notice');
   } finally { await app.close(); }
 });
 

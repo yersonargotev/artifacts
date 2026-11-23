@@ -3,7 +3,6 @@ import type { LibraryInput, LibraryResult } from '@yargote/artifacts-client';
 import { projectParam } from './library.ts';
 import type { Page } from './pages.ts';
 import { unreachable, type ClientError } from './screen.ts';
-import { queryParam } from './search.ts';
 
 export type LibraryItem = LibraryResult['items'][number];
 export type LibraryStatus = keyof LibraryResult['counts'];
@@ -14,6 +13,15 @@ type Param = string | string[] | undefined;
 export type FilterParams = { status?: Param; project?: Param; unfiled?: Param; q?: Param };
 
 const first = (value: Param) => (Array.isArray(value) ? value[0] : value);
+
+export const debounceMs = 300;
+
+const maxQuery = 256;
+
+// A deep link can carry any text, so the query is trimmed and cut to what the API accepts instead of failing.
+export function queryParam(value: Param): string {
+  return (first(value) ?? '').trim().slice(0, maxQuery).trim();
+}
 
 /** The route holds the filters as the panel's /read URL does, so a deep link and a tap land on the same list. */
 export function filtersOf(params: FilterParams): Filters {

@@ -5,13 +5,12 @@ import { ActivityIndicator, FlatList, Modal, Pressable, RefreshControl, SectionL
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { artifacts } from '../../src/api.ts';
 import { Reader, type ReaderList } from '../../src/artifact-reader.tsx';
-import { publicationLabels } from '../../src/library.ts';
+import { ListRow } from '../../src/list-row.tsx';
 import type { Tail } from '../../src/pages.ts';
 import { readerRows, readingOrder, readingPage } from '../../src/reader.ts';
-import { filtersOf, joinSections, kindLabels, libraryQuery, moreArtifactsFailure, paramsOf, relativeTime, sameScope, scopeChoices, scopeLabel, sectionPage, statusTabs, tabCounts, type FilterParams, type Filters, type LibraryItem, type Scope, type ScopeChoice, type Section, type Shown } from '../../src/reading-list.ts';
+import { debounceMs, filtersOf, joinSections, libraryQuery, moreArtifactsFailure, paramsOf, sameScope, scopeChoices, scopeLabel, sectionPage, statusTabs, tabCounts, type FilterParams, type Filters, type LibraryItem, type Scope, type ScopeChoice, type Section, type Shown } from '../../src/reading-list.ts';
 import { cachedOf, staleNotice, unreachable } from '../../src/screen.ts';
-import { debounceMs } from '../../src/search.ts';
-import { stateColor, useTheme } from '../../src/theme.ts';
+import { useTheme } from '../../src/theme.ts';
 import { usePages } from '../../src/use-pages.ts';
 import { useRead } from '../../src/use-read.ts';
 
@@ -77,7 +76,7 @@ export default function ReadingList() {
           }
           ListFooterComponent={pages && <Footer tail={pages.tail} retry={retry} />}
           renderSectionHeader={({ section }) => <GroupHeader section={section} tone={section.project ? tone(section.project) : undefined} />}
-          renderItem={({ item }) => <Row item={item} now={now} onOpen={openReader} />}
+          renderItem={({ item }) => <ListRow row={{ access: 'owner', item }} now={now} onOpen={() => openReader(item)} />}
         />
       )}
       <Modal visible={reading?.open ?? false} animationType="slide" presentationStyle="fullScreen" onRequestClose={closeReader}>
@@ -211,28 +210,6 @@ function GroupHeader({ section, tone }: { section: Section; tone: ProjectTone | 
   );
 }
 
-function Row({ item, now, onOpen }: { item: LibraryItem; now: Date; onOpen: (item: LibraryItem) => void }) {
-  const theme = useTheme();
-  const state = item.publication.state;
-  const color = stateColor(theme, state);
-  return (
-    <Pressable accessibilityRole="link" onPress={() => onOpen(item)} style={({ pressed }) => [styles.row, { borderBottomColor: theme.borderSubtle }, pressed && { backgroundColor: theme.bgHover }]}>
-      <View style={styles.titleLine}>
-        <Text numberOfLines={2} style={[styles.title, { color: theme.text }]}>{item.title}</Text>
-        <Text style={[styles.small, { color: theme.text3 }]}>{relativeTime(new Date(item.head.createdAt), now)}</Text>
-      </View>
-      <View style={styles.meta}>
-        <View style={styles.state}>
-          <View style={[styles.stateDot, { backgroundColor: color }]} />
-          <Text style={[styles.small, { color }]}>{publicationLabels[state]}</Text>
-        </View>
-        <Text style={[styles.small, { color: theme.text2 }]}>Rev. {item.head.sequence}</Text>
-        <Text style={[styles.kind, { color: theme.text3, borderColor: theme.border }]}>{kindLabels[item.kind]}</Text>
-      </View>
-    </Pressable>
-  );
-}
-
 function Footer({ tail, retry }: { tail: Tail; retry: () => void }) {
   const theme = useTheme();
   if (tail.kind === 'loading') return <ActivityIndicator color={theme.text3} style={styles.footer} />;
@@ -277,13 +254,6 @@ const styles = StyleSheet.create({
   dot: { width: 8, height: 8, borderRadius: 3 },
   outlined: { borderWidth: 1.5, backgroundColor: 'transparent' },
   square: { borderRadius: 0 },
-  row: { gap: 6, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
-  titleLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  title: { flex: 1, fontSize: 16, fontWeight: '500' },
-  meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
-  state: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  stateDot: { width: 7, height: 7, borderRadius: 4 },
-  kind: { fontSize: 11, borderWidth: StyleSheet.hairlineWidth, borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1 },
   footer: { alignItems: 'center', gap: 8, padding: 16 },
   scrim: { flex: 1 },
   sheet: { maxHeight: '75%', borderTopLeftRadius: 14, borderTopRightRadius: 14, paddingTop: 8 },

@@ -220,7 +220,7 @@ The share dialog moves `Loading → Ready → Submitting → Ready | Uncertain |
 
 ## Mobile session
 
-The app keeps its tokens and client registration in the platform secure store, and its status in memory (`apps/mobile/src/session.ts`, `session-store.ts`, `session-state.ts`). States: `Checking`, `SignedIn`, `SignedOut(notice?)`. The root layout routes `SignedIn` to the tabs and `SignedOut` to the sign-in screen.
+The app keeps its tokens and client registration in the platform secure store, and its status in memory (`apps/mobile/src/session.ts`, `session-store.ts`, `session-state.ts`). States: `Checking`, `SignedIn`, `SignedOut(notice?)`. The root layout routes `SignedIn` to the two tabs, Leer and Compartidos conmigo, and `SignedOut` to the sign-in screen. The account menu in the tab header signs out.
 
 Invariants: only one refresh runs at a time, and it reads the stored tokens itself, because the provider rotates refresh tokens. Leaving `SignedIn` switches the screens to `SignedOut` first, then deletes the tokens and the last-seen cache. Each session is a generation: a refresh or a read that started in an ended session saves no tokens and caches nothing. A refresh that cannot reach the server leaves the session alone. A new install starts signed out, because iOS keeps Keychain items after the app is deleted.
 
@@ -228,7 +228,7 @@ Invariants: only one refresh runs at a time, and it reads the stored tokens itse
 | --- | --- | --- | --- | --- |
 | `Checking` | launch | first launch since install (no marker in AsyncStorage) | `SignedOut`; deletes the tokens and the registration, then writes the marker | `session-store.ts` `restore` |
 | `Checking` | launch | tokens stored | `SignedIn`, else `SignedOut` | `session-store.ts` `restore` |
-| `SignedOut` | sign-in | code exchanged | `SignedIn` | `session.ts` `signIn` |
+| `SignedOut` | sign-in | code exchanged; on iOS the authentication session is ephemeral, so the sign-in server asks for an account again after a sign-out; Android continues its browser session | `SignedIn` | `session.ts` `signIn` |
 | `SignedOut` | sign-in | refused, dismissed, or unreachable | `SignedOut(notice)` | `session.ts` `signIn`, `session-state.ts` `signInNotice` |
 | `SignedIn` | token needed | access token expires within 30 s | refresh, or join the one in flight, then `SignedIn` | `session-store.ts` `accessToken` |
 | `SignedOut` | refresh returns | started in an ended session | unchanged; the tokens are not saved and the caller gets `SessionEnded` | `session-store.ts` `renew` |
@@ -282,27 +282,27 @@ Invariants: a request starts only on the move into `Sending`, so an invalid addr
 
 ## Mobile publish
 
-The detail's publication section publishes the head revision through one `Publish` value (`apps/mobile/src/publish.ts` `nextPublish`, `publish-action.tsx`). States: `Idle`, `Confirming(intent)`, `Sending(intent)`, `Done(publication)`, `Failed(reason, error, intent)` with reason `offline`, `conflict`, or `rejected`. The intent is the `PublishInput`: a request ID generated when the owner taps publish, the head revision, and the publication version the detail last read (0 when unpublished).
+The reader's Publicar publishes the revision its header names through one `Publish` value (`apps/mobile/src/publish.ts` `nextPublish`, `use-publish.ts`). States: `Idle`, `Confirming(intent)`, `Sending(intent)`, `Done(publication)`, `Failed(reason, error, intent)` with reason `offline`, `conflict`, or `rejected`. The intent is the `PublishInput`: a request ID generated when the owner taps publish, that revision, and the publication version the reader last read (0 when unpublished).
 
-Invariants: at most one publish request runs. A retry sends the same intent, so the store replays its receipt instead of publishing twice. Nothing retries on its own, and nothing is queued offline. A conflict cannot be retried, because its expected version is stale; the detail reloads and the owner asks again. The action is hidden when the head revision is the published one.
+Invariants: at most one publish request runs. A retry sends the same intent, so the store replays its receipt instead of publishing twice. Nothing retries on its own, and nothing is queued offline. A conflict cannot be retried, because its expected version is stale; the reader reads the artifact again and the owner asks again. The action is hidden when the head revision is the published one.
 
 | From | Event | Guard | To |
 | --- | --- | --- | --- |
 | `Idle`, `Done`, `Failed(conflict)` | publish tapped | head is not published | `Confirming(intent)` with a new request ID |
 | `Confirming` | cancel | — | `Idle` |
 | `Confirming` | confirm | — | `Sending(intent)` |
-| `Sending` | published | — | `Done(publication)`; the detail reloads |
+| `Sending` | published | — | `Done(publication)`; the reader reads the artifact again |
 | `Sending` | failed | network error or timeout | `Failed(offline)` |
-| `Sending` | failed | 409 `conflict` | `Failed(conflict)`; the detail reloads |
+| `Sending` | failed | 409 `conflict` | `Failed(conflict)`; the reader reads the artifact again |
 | `Sending` | failed | other error | `Failed(rejected)`; a 401 ends the session instead |
 | `Failed(offline)`, `Failed(rejected)` | retry | — | `Sending(intent)`, same request ID |
 | `Failed(offline)`, `Failed(rejected)` | cancel | — | `Idle` |
 
 ## Mobile reader
 
-Tapping a row in the reading list opens a full-screen reader over a copy of the list's loaded rows in their displayed order (`apps/mobile/src/artifact-reader.tsx`). The page on screen loads its document through one `DocumentLoad` value (`apps/mobile/src/reader.ts` `nextDocument`, `document-view.tsx`). States: `Granting(attempt)`, `Loading(attempt, url)`, `Shown(attempt, url)`, `Failed(attempt, reason, message)` with reason `offline` or `rejected`.
+Tapping a row in the reading list or in Compartidos conmigo opens a full-screen reader over a copy of that list's loaded rows in their displayed order (`apps/mobile/src/artifact-reader.tsx`). Each row is a `ReaderRow` (`apps/mobile/src/reader.ts`): an owner row from the library, or a shared row from the shared-with-me list. A shared row asks for a preview grant without a revision, so the store grants the published one, and its page offers only Abrir publicación and Pantalla completa. The page on screen loads its document through one `DocumentLoad` value (`apps/mobile/src/reader.ts` `nextDocument`, `document-view.tsx`). States: `Granting(attempt)`, `Loading(attempt, url)`, `Shown(attempt, url)`, `Failed(attempt, reason, message)` with reason `offline` or `rejected`.
 
-Invariants: only the page on screen mounts a WebView, because Android's incognito mode clears the app-wide cookie jar on every mount. Each attempt, the first one and every retry, asks REST for a new preview grant, because a grant redeems once; a result that belongs to an earlier attempt changes nothing. The header, the document and Publicar name one revision: the row's head, until a read after a publish attempt replaces it and the document loads again. A revision made elsewhere after the list loaded reaches the reader when it next opens after the list reloads. The WebView loads only the publication origin and `about:blank` or `about:srcdoc` frames, and refuses everything else unless a rule below sends it to an in-app browser tab. On iOS a tapped http(s) link or a top-frame move to another site opens in that tab, and a frame that loads another site by itself is refused. Only Markdown links get that far: the Markdown frame may navigate the top frame on a tap, while an HTML artifact's frame may not, and the page's `frame-src 'self'` stops it from loading another site, so a link inside HTML does nothing. Android's event carries neither the frame nor the navigation type, so on Android the reader refuses every off-origin move, Markdown links included; no Android device has run this yet. The reader opens on a copy of the list's loaded rows and loads the next pages itself, so a list load that lands while it is open, such as the first fetch after launch or the reload after a publish, leaves the artifact on screen and the reader's pages in place. Each publish attempt from the reader reloads the list. When the reader nears its last two loaded rows it asks for the next page, which takes the place of its trailing loading page.
+Invariants: only the page on screen mounts a WebView, because Android's incognito mode clears the app-wide cookie jar on every mount. Each attempt, the first one and every retry, asks REST for a new preview grant, because a grant redeems once; a result that belongs to an earlier attempt changes nothing. On an owner row the header, its revision time, the document and Publicar name one revision: the row's head, until a read after a publish attempt replaces it and the document loads again. A shared row's header says Publicado and who shared it, because the shared-with-me list carries no revision. A revision made elsewhere after the list loaded reaches the reader when it next opens after the list reloads. The WebView loads only the publication origin and `about:blank` or `about:srcdoc` frames, and refuses everything else unless a rule below sends it to an in-app browser tab. On iOS a tapped http(s) link or a top-frame move to another site opens in that tab, and a frame that loads another site by itself is refused. Only Markdown links get that far: the Markdown frame may navigate the top frame on a tap, while an HTML artifact's frame may not, and the page's `frame-src 'self'` stops it from loading another site, so a link inside HTML does nothing. Android's event carries neither the frame nor the navigation type, so on Android the reader refuses every off-origin move, Markdown links included; no Android device has run this yet. The reader opens on a copy of the list's loaded rows and loads the next pages itself, so a list load that lands while it is open, such as the first fetch after launch or the reload after a publish, leaves the artifact on screen and the reader's pages in place. Each publish attempt from the reader reloads the list. When the reader nears its last two loaded rows it asks for the next page, which takes the place of its trailing loading page.
 
 | From | Event | Guard | To |
 | --- | --- | --- | --- |

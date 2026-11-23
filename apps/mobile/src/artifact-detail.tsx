@@ -3,9 +3,9 @@ import * as WebBrowser from 'expo-web-browser';
 import { ActivityIndicator, Button, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { artifacts } from './api.ts';
 import { historyPage, historyQuery, revisionMarks, type Detail } from './detail.ts';
-import { publicationLabels, publicationState } from './library.ts';
+import { publicationState } from './library.ts';
+import { StateLabel } from './list-row.tsx';
 import type { Tail } from './pages.ts';
-import { PublishAction } from './publish-action.tsx';
 import { cachedOf, unreachable } from './screen.ts';
 import { ScreenView } from './screen-view.tsx';
 import { SharesSection } from './shares-section.tsx';
@@ -20,23 +20,20 @@ async function readDetail(artifactId: string): Promise<Detail> {
   return { artifact, history: historyPage(history) };
 }
 
-export function ArtifactDetail({ artifactId, onPublished }: { artifactId: string; onPublished?: () => void }) {
+export function ArtifactDetail({ artifactId }: { artifactId: string }) {
+  const theme = useTheme();
   const read = useRead(['artifact.detail', artifactId], () => readDetail(artifactId));
   const shares = useRead(['artifact.shares', artifactId], () => artifacts.listShares({ artifactId }));
-  const refreshPublished = async () => {
-    await read.refresh();
-    onPublished?.();
-  };
   const { pages, loadMore, retry } = usePages(cachedOf(read.screen)?.data.history, async (cursor) => historyPage(await artifacts.history(historyQuery(artifactId, cursor))));
   return (
     <ScreenView read={read}>
       {({ artifact }) => (
         <FlatList
-          contentInsetAdjustmentBehavior="automatic"
           data={pages?.items}
           keyExtractor={(item) => item.id}
-          refreshControl={<RefreshControl refreshing={read.screen.kind === 'loading'} onRefresh={() => void Promise.all([read.refresh(), shares.refresh()])} />}
-          ListHeaderComponent={<Header artifact={artifact} refresh={refreshPublished} shares={shares} />}
+          keyboardShouldPersistTaps="handled"
+          refreshControl={<RefreshControl refreshing={read.screen.kind === 'loading'} onRefresh={() => void Promise.all([read.refresh(), shares.refresh()])} tintColor={theme.text3} />}
+          ListHeaderComponent={<Header artifact={artifact} shares={shares} />}
           ListFooterComponent={pages && <Footer tail={pages.tail} loadMore={loadMore} retry={retry} />}
           renderItem={({ item }) => <RevisionRow revision={item} marks={revisionMarks(item.id, artifact)} />}
         />
@@ -45,9 +42,8 @@ export function ArtifactDetail({ artifactId, onPublished }: { artifactId: string
   );
 }
 
-function Header({ artifact, refresh, shares }: { artifact: Detail['artifact']; refresh: () => Promise<void>; shares: Read<ListSharesResult> }) {
+function Header({ artifact, shares }: { artifact: Detail['artifact']; shares: Read<ListSharesResult> }) {
   const theme = useTheme();
-  const state = publicationState(artifact);
   const { publication } = artifact;
   return (
     <View>
@@ -59,9 +55,8 @@ function Header({ artifact, refresh, shares }: { artifact: Detail['artifact']; r
       </View>
       <View style={[styles.section, { borderBottomColor: theme.borderSubtle }]}>
         <Text style={[styles.heading, { color: theme.text }]}>Publicación</Text>
-        <Text style={[styles.state, styles[state]]}>{publicationLabels[state]}</Text>
-        {publication && <Button title="Abrir publicación" onPress={() => void WebBrowser.openBrowserAsync(publication.url)} />}
-        <PublishAction artifact={artifact} refresh={refresh} />
+        <StateLabel state={publicationState(artifact)} />
+        {publication && <Button title="Abrir publicación" color={theme.accent} onPress={() => void WebBrowser.openBrowserAsync(publication.url)} />}
       </View>
       <SharesSection artifactId={artifact.artifactId} published={publication !== null} read={shares} />
       <Text style={[styles.heading, styles.historyHeading, { color: theme.text }]}>Historial de revisiones</Text>
@@ -85,7 +80,7 @@ function RevisionRow({ revision, marks }: { revision: RevisionSummary; marks: st
     <View style={[styles.row, { borderBottomColor: theme.borderSubtle }]}>
       <View style={styles.rowLine}>
         <Text style={[styles.sequence, { color: theme.text }]}>Revisión {revision.sequence}</Text>
-        {marks.map((mark) => <Text key={mark} style={[styles.state, mark === 'Publicada' ? styles.published : styles.unpublished]}>{mark}</Text>)}
+        {marks.map((mark) => <Text key={mark} style={[styles.mark, { color: mark === 'Publicada' ? theme.ok : theme.text2, borderColor: theme.border }]}>{mark}</Text>)}
       </View>
       <Text style={[styles.date, { color: theme.text2 }]}>{shownAt(revision.createdAt)}</Text>
     </View>
@@ -94,13 +89,13 @@ function RevisionRow({ revision, marks }: { revision: RevisionSummary; marks: st
 
 function Footer({ tail, loadMore, retry }: { tail: Tail; loadMore: () => void; retry: () => void }) {
   const theme = useTheme();
-  if (tail.kind === 'more') return <View style={styles.footer}><Button title="Ver revisiones anteriores" onPress={loadMore} /></View>;
-  if (tail.kind === 'loading') return <ActivityIndicator style={styles.footer} />;
+  if (tail.kind === 'more') return <View style={styles.footer}><Button title="Ver revisiones anteriores" color={theme.accent} onPress={loadMore} /></View>;
+  if (tail.kind === 'loading') return <ActivityIndicator color={theme.text3} style={styles.footer} />;
   if (tail.kind === 'end') return null;
   return (
     <View style={styles.footer}>
       <Text style={[styles.error, { color: theme.danger }]}>{unreachable(tail.error) ? 'Sin conexión. No se pudieron cargar más revisiones.' : `No se pudieron cargar más revisiones: ${tail.error.message}`}</Text>
-      <Button title="Reintentar" onPress={retry} />
+      <Button title="Reintentar" color={theme.accent} onPress={retry} />
     </View>
   );
 }
@@ -113,10 +108,7 @@ const styles = StyleSheet.create({
   value: { fontSize: 15 },
   heading: { fontSize: 15, fontWeight: '600' },
   historyHeading: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 4 },
-  state: { alignSelf: 'flex-start', borderRadius: 8, overflow: 'hidden', paddingHorizontal: 6, paddingVertical: 2, fontSize: 12 },
-  unpublished: { backgroundColor: '#eeeeee', color: '#555' },
-  published: { backgroundColor: '#e3f4e1', color: '#1f6b1a' },
-  pending: { backgroundColor: '#fff4ce', color: '#5c4400' },
+  mark: { fontSize: 11, borderWidth: StyleSheet.hairlineWidth, borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1 },
   row: { gap: 2, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   rowLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   sequence: { fontSize: 15, fontWeight: '500' },
