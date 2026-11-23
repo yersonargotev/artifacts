@@ -8,25 +8,26 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { artifacts } from './api.ts';
 import { ArtifactDetail } from './artifact-detail.tsx';
 import { DocumentView, type ChromeControl } from './document-view.tsx';
-import { publicationLabels, publicationState } from './library.ts';
+import { publicationState } from './library.ts';
+import { StateLabel } from './list-row.tsx';
 import type { Page, Tail } from './pages.ts';
 import { publishIntent, type Publish, type PublishEvent } from './publish.ts';
-import { usePublish } from './publish-action.tsx';
-import { positionText, previewOf, publishableOf, readerPages, wantsMore, type Publishable } from './reader.ts';
+import { usePublish } from './use-publish.ts';
+import { positionText, previewOf, publishableOf, readerPages, sharedPreviewOf, wantsMore, type Publishable, type ReaderRow, type SharedItem } from './reader.ts';
 import { moreArtifactsFailure, relativeTime, type LibraryItem } from './reading-list.ts';
 import { failure, staleNotice } from './screen.ts';
 import { endSession } from './session.ts';
 import { SharesSection } from './shares-section.tsx';
-import { stateColor, useTheme } from './theme.ts';
+import { useTheme } from './theme.ts';
 import { usePages } from './use-pages.ts';
 import { useRead } from './use-read.ts';
 
 /** Taken from the list when the reader opens and never replaced while it stays open. */
-export type ReaderList = { rows: Page<LibraryItem>; total: number; fetchPage: (cursor: string) => Promise<Page<LibraryItem>> };
+export type ReaderList = { rows: Page<ReaderRow>; total: number; fetchPage: (cursor: string) => Promise<Page<ReaderRow>> };
 
 const animate = () => LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
 
-export function Reader({ list, start, tone, onChanged, onClose }: { list: ReaderList; start: number; tone: (project: string) => ProjectTone; onChanged: () => void; onClose: () => void }) {
+export function Reader({ list, start, tone, onChanged, onClose }: { list: ReaderList; start: number; tone?: (project: string) => ProjectTone; onChanged: () => void; onClose: () => void }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -74,29 +75,23 @@ export function Reader({ list, start, tone, onChanged, onClose }: { list: Reader
         initialScrollIndex={start}
         getItemLayout={(_, at) => ({ length: width, offset: width * at, index: at })}
         windowSize={3}
-        keyExtractor={(page) => (page.kind === 'artifact' ? page.item.artifactId : 'tail')}
+        keyExtractor={(page) => (page.kind === 'artifact' ? page.row.item.artifactId : 'tail')}
         extraData={{ index, chromeShown, fullscreen, reread, total }}
         onMomentumScrollEnd={(event) => settle(Math.round(event.nativeEvent.contentOffset.x / width))}
-        renderItem={({ item: page, index: at }) => (
-          <View style={[styles.page, { width }]} accessibilityElementsHidden={at !== current} importantForAccessibility={at === current ? 'auto' : 'no-hide-descendants'}>
-            {page.kind === 'artifact' ? (
-              <ArtifactPage
-                item={page.item}
-                publishable={reread[page.item.artifactId] ?? publishableOf(page.item)}
-                position={positionText(at, total, items.length)}
-                current={at === current}
-                chrome={chrome}
-                tone={tone}
-                onClose={onClose}
-                onFullscreen={toggleFullscreen}
-                onChanged={onChanged}
-                refresh={refresh}
-              />
-            ) : (
-              <TailPage tail={page.tail} position={positionText(at, total, items.length)} onClose={onClose} retry={retry} />
-            )}
-          </View>
-        )}
+        renderItem={({ item: page, index: at }) => {
+          const frame = { position: positionText(at, total, items.length), current: at === current, chrome, onClose, onFullscreen: toggleFullscreen };
+          return (
+            <View style={[styles.page, { width }]} accessibilityElementsHidden={at !== current} importantForAccessibility={at === current ? 'auto' : 'no-hide-descendants'}>
+              {page.kind === 'tail' ? (
+                <TailPage tail={page.tail} position={frame.position} onClose={onClose} retry={retry} />
+              ) : page.row.access === 'owner' ? (
+                <OwnedPage {...frame} item={page.row.item} publishable={reread[page.row.item.artifactId] ?? publishableOf(page.row.item)} tone={tone} onChanged={onChanged} refresh={refresh} />
+              ) : (
+                <SharedPage {...frame} item={page.row.item} />
+              )}
+            </View>
+          );
+        }}
       />
       {fullscreen && (
         <Pressable accessibilityRole="button" onPress={toggleFullscreen} style={[styles.exit, { bottom: insets.bottom + 12, backgroundColor: theme.bgRaised, borderColor: theme.border }]}>
@@ -108,13 +103,15 @@ export function Reader({ list, start, tone, onChanged, onClose }: { list: Reader
 }
 
 type Tool = { label: string; short?: string; icon: string; run: () => void; disabled?: boolean };
+type FrameProps = { position: string; current: boolean; chrome: ChromeControl; onClose: () => void; onFullscreen: () => void };
 
-function ArtifactPage({ item, publishable, position, current, chrome, tone, onClose, onFullscreen, onChanged, refresh }: {
-  item: LibraryItem; publishable: Publishable; position: string; current: boolean; chrome: ChromeControl; tone: (project: string) => ProjectTone;
-  onClose: () => void; onFullscreen: () => void; onChanged: () => void; refresh: (artifactId: string) => Promise<void>;
+const fullscreenTool = (run: () => void): Tool => ({ label: 'Pantalla completa', short: 'Pantalla', icon: '⤢', run });
+const publicationTool = (url: string): Tool => ({ label: 'Abrir publicación', short: 'Publicación', icon: '◎', run: () => void WebBrowser.openBrowserAsync(url) });
+
+function OwnedPage({ item, publishable, tone, onChanged, refresh, onFullscreen, ...frame }: FrameProps & {
+  item: LibraryItem; publishable: Publishable; tone: ((project: string) => ProjectTone) | undefined; onChanged: () => void; refresh: (artifactId: string) => Promise<void>;
 }) {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
   const [sheet, setSheet] = useState<'share' | 'details'>();
   const { artifactId } = item;
   const { state: publish, dispatch, send: sendPublish } = usePublish(() => refresh(artifactId));
@@ -135,38 +132,82 @@ function ArtifactPage({ item, publishable, position, current, chrome, tone, onCl
 
   const tools: Tool[] = [
     { label: 'Compartir', icon: '↗', run: () => setSheet('share') },
-    ...(publication ? [{ label: 'Abrir publicación', short: 'Publicación', icon: '◎', run: () => void WebBrowser.openBrowserAsync(publication.url) }] : []),
+    ...(publication ? [publicationTool(publication.url)] : []),
     ...(state !== 'published' ? [{ label: 'Publicar', icon: '⇪', run: ask, disabled: publish.kind === 'sending' || publish.kind === 'confirming' }] : []),
     { label: 'Detalles', icon: 'ⓘ', run: () => setSheet('details') },
-    { label: 'Pantalla completa', short: 'Pantalla', icon: '⤢', run: onFullscreen },
+    fullscreenTool(onFullscreen),
   ];
 
+  return (
+    <>
+      <Frame
+        {...frame}
+        title={item.title}
+        dot={item.project && tone ? theme[tone(item.project)] : theme.text3}
+        meta={(
+          <>
+            <StateLabel state={state} />
+            <Text style={[styles.small, { color: theme.text2 }]}>Rev. {publishable.revision.sequence}</Text>
+            <Text style={[styles.small, { color: theme.text3 }]}>{relativeTime(new Date(publishable.revision.createdAt), new Date())}</Text>
+            {item.slug !== null && <Text numberOfLines={1} style={[styles.small, styles.slug, { color: theme.text3 }]}>{item.slug}</Text>}
+            {item.kind === 'html' && <Text style={[styles.badge, { color: theme.text2, borderColor: theme.border }]}>Sin interactividad</Text>}
+          </>
+        )}
+        banner={<PublishBanner state={publish} send={send} dispatch={dispatch} />}
+        document={<DocumentView key={publishable.headRevisionId} preview={previewOf(publishable)} chrome={frame.chrome} />}
+        tools={tools}
+      />
+      <Sheet visible={sheet === 'share'} title="Compartir" onClose={() => setSheet(undefined)}>
+        <ShareSheet artifactId={artifactId} published={publication !== null} />
+      </Sheet>
+      <Sheet visible={sheet === 'details'} title="Detalles" tall onClose={() => setSheet(undefined)}>
+        <ArtifactDetail artifactId={artifactId} />
+      </Sheet>
+    </>
+  );
+}
+
+function SharedPage({ item, onFullscreen, ...frame }: FrameProps & { item: SharedItem }) {
+  const theme = useTheme();
+  return (
+    <Frame
+      {...frame}
+      title={item.title}
+      dot={theme.text3}
+      meta={(
+        <>
+          <StateLabel state="published" />
+          <Text numberOfLines={1} style={[styles.small, styles.owner, { color: theme.text2 }]}>Compartido por {item.ownerName}</Text>
+        </>
+      )}
+      document={<DocumentView key={item.artifactId} preview={sharedPreviewOf(item)} chrome={frame.chrome} />}
+      tools={[publicationTool(item.url), fullscreenTool(onFullscreen)]}
+    />
+  );
+}
+
+function Frame({ position, current, chrome, onClose, title, dot, meta, banner, document, tools }: Omit<FrameProps, 'onFullscreen'> & {
+  title: string; dot: string; meta: ReactNode; banner?: ReactNode; document: ReactNode; tools: Tool[];
+}) {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
   return (
     <>
       {chrome.shown ? (
         <View style={[styles.header, { paddingTop: insets.top + 6, backgroundColor: theme.bgChrome, borderBottomColor: theme.border }]}>
           <HeaderLine position={position} onClose={onClose} />
           <View style={styles.titleLine}>
-            <View style={[styles.dot, { backgroundColor: item.project ? theme[tone(item.project)] : theme.text3 }]} />
-            <Text accessibilityRole="header" numberOfLines={2} style={[styles.title, { color: theme.text }]}>{item.title}</Text>
+            <View style={[styles.dot, { backgroundColor: dot }]} />
+            <Text accessibilityRole="header" numberOfLines={2} style={[styles.title, { color: theme.text }]}>{title}</Text>
           </View>
-          <View style={styles.meta}>
-            <View style={styles.state}>
-              <View style={[styles.stateDot, { backgroundColor: stateColor(theme, state) }]} />
-              <Text style={[styles.small, { color: stateColor(theme, state) }]}>{publicationLabels[state]}</Text>
-            </View>
-            <Text style={[styles.small, { color: theme.text2 }]}>Rev. {publishable.revision.sequence}</Text>
-            <Text style={[styles.small, { color: theme.text3 }]}>{relativeTime(new Date(item.head.createdAt), new Date())}</Text>
-            {item.slug !== null && <Text numberOfLines={1} style={[styles.small, styles.slug, { color: theme.text3 }]}>{item.slug}</Text>}
-            {item.kind === 'html' && <Text style={[styles.badge, { color: theme.text2, borderColor: theme.border }]}>Sin interactividad</Text>}
-          </View>
+          <View style={styles.meta}>{meta}</View>
         </View>
       ) : (
         <View style={{ height: insets.top }} />
       )}
-      <PublishBanner state={publish} send={send} dispatch={dispatch} />
+      {banner}
       <View style={styles.fill}>
-        {current ? <DocumentView key={publishable.headRevisionId} {...previewOf(publishable)} chrome={chrome} /> : <View style={[styles.fill, { backgroundColor: theme.bg }]} />}
+        {current ? document : <View style={[styles.fill, { backgroundColor: theme.bg }]} />}
       </View>
       {chrome.shown ? (
         <View style={[styles.toolbar, { paddingBottom: insets.bottom, backgroundColor: theme.bgChrome, borderTopColor: theme.border }]}>
@@ -180,12 +221,6 @@ function ArtifactPage({ item, publishable, position, current, chrome, tone, onCl
       ) : (
         <View style={{ height: insets.bottom }} />
       )}
-      <Sheet visible={sheet === 'share'} title="Compartir" onClose={() => setSheet(undefined)}>
-        <ShareSheet artifactId={artifactId} published={publication !== null} />
-      </Sheet>
-      <Sheet visible={sheet === 'details'} title="Detalles" tall onClose={() => setSheet(undefined)}>
-        <ArtifactDetail artifactId={artifactId} onPublished={() => { onChanged(); void refresh(artifactId); }} />
-      </Sheet>
     </>
   );
 }
@@ -309,9 +344,8 @@ const styles = StyleSheet.create({
   dot: { width: 9, height: 9, borderRadius: 3 },
   title: { flex: 1, fontSize: 18, fontWeight: '600' },
   meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 4 },
-  state: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  stateDot: { width: 7, height: 7, borderRadius: 4 },
   slug: { maxWidth: 160 },
+  owner: { flexShrink: 1 },
   badge: { fontSize: 11, borderWidth: StyleSheet.hairlineWidth, borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1 },
   banner: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   bannerText: { flex: 1, fontSize: 13 },

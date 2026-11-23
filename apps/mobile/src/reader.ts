@@ -1,17 +1,22 @@
-import type { CompactArtifactRead } from '@yargote/artifacts-client';
+import type { CompactArtifactRead, SharedWithMeResult } from '@yargote/artifacts-client';
 import type { Page, Tail } from './pages.ts';
 import type { LibraryItem, Section } from './reading-list.ts';
 import { failure } from './screen.ts';
 
+export type SharedItem = SharedWithMeResult['items'][number];
+
+/** The owner reads a library row and may act on it. A shared user reads what the owner published and may only read it. */
+export type ReaderRow = { access: 'owner'; item: LibraryItem } | { access: 'shared'; item: SharedItem };
+
 /** A read after a publish attempt replaces the facts a library row carries. */
-export type Publishable = Pick<CompactArtifactRead, 'artifactId' | 'headRevisionId' | 'publication'> & { revision: { sequence: number } };
+export type Publishable = Pick<CompactArtifactRead, 'artifactId' | 'headRevisionId' | 'publication'> & { revision: { sequence: number; createdAt: string } };
 
 export function publishableOf(item: LibraryItem): Publishable {
   const { artifactId, head, publication } = item;
   return {
     artifactId,
     headRevisionId: head.revisionId,
-    revision: { sequence: head.sequence },
+    revision: { sequence: head.sequence, createdAt: head.createdAt },
     publication: publication.state === 'unpublished' ? null : { revisionId: publication.revision.revisionId, version: publication.version, url: publication.url },
   };
 }
@@ -19,18 +24,26 @@ export function publishableOf(item: LibraryItem): Publishable {
 /** The document, the header and Publicar name this one revision: the row's head, until a read after a publish attempt replaces it. The server's head may be newer. */
 export const previewOf = ({ artifactId, headRevisionId }: Publishable) => ({ artifactId, revisionId: headRevisionId });
 
+/** The store grants a shared user only the published revision, so the request names none and the store picks it. */
+export const sharedPreviewOf = ({ artifactId }: SharedItem) => ({ artifactId });
+
 export const readingOrder = (sections: readonly Section[]): LibraryItem[] => sections.flatMap((section) => section.data);
 
 /** The reader opens on a copy of the loaded rows and loads the next pages itself, so a list load that lands while it is open cannot move the artifact on screen. */
-export const readerRows = (items: readonly LibraryItem[], tail: Tail): Page<LibraryItem> => ({ items, nextCursor: tail.kind === 'end' ? null : tail.cursor });
+const owned = (items: readonly LibraryItem[]) => items.map((item): ReaderRow => ({ access: 'owner', item }));
 
-export const readingPage = (page: Page<Section>): Page<LibraryItem> => ({ items: readingOrder(page.items), nextCursor: page.nextCursor });
+export const readerRows = (items: readonly LibraryItem[], tail: Tail): Page<ReaderRow> => ({ items: owned(items), nextCursor: tail.kind === 'end' ? null : tail.cursor });
 
-export type ReaderPage = { kind: 'artifact'; item: LibraryItem } | { kind: 'tail'; tail: Exclude<Tail, { kind: 'end' }> };
+export const readingPage = (page: Page<Section>): Page<ReaderRow> => ({ items: owned(readingOrder(page.items)), nextCursor: page.nextCursor });
+
+/** The shared-with-me list arrives whole, so the reader never asks for another page. */
+export const sharedRows = (items: readonly SharedItem[]): Page<ReaderRow> => ({ items: items.map((item): ReaderRow => ({ access: 'shared', item })), nextCursor: null });
+
+export type ReaderPage = { kind: 'artifact'; row: ReaderRow } | { kind: 'tail'; tail: Exclude<Tail, { kind: 'end' }> };
 
 /** While more rows may follow, the pager ends with a page that loads them, so a swipe crosses page boundaries. */
-export function readerPages(items: readonly LibraryItem[], tail: Tail): ReaderPage[] {
-  const pages = items.map((item): ReaderPage => ({ kind: 'artifact', item }));
+export function readerPages(rows: readonly ReaderRow[], tail: Tail): ReaderPage[] {
+  const pages = rows.map((row): ReaderPage => ({ kind: 'artifact', row }));
   return tail.kind === 'end' ? pages : [...pages, { kind: 'tail', tail }];
 }
 

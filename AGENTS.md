@@ -14,7 +14,7 @@ A command passes through these layers. The test beside each layer covers it.
 | MCP | `apps/mcp/src/http.ts` | `tests/artifacts.test.ts` |
 | Client and CLI | `packages/client/src`, `apps/cli/src` | `tests/cli-client*.test.ts` |
 | Panel | `apps/dashboard/src` | `tests/panel*.test.ts`, `tests/panel-*.browser.proof.ts` |
-| Mobile app | `apps/mobile` | `tests/mobile-shell.test.ts`, `pnpm check`; screens verified by hand on a development build. See [docs/decisions/mobile-app.md](docs/decisions/mobile-app.md). |
+| Mobile app | `apps/mobile` | `tests/mobile-*.test.ts` (shell, library, reading list, reader, detail, shares, publish), `pnpm check`; screens verified by hand on a development build. See [docs/decisions/mobile-app.md](docs/decisions/mobile-app.md). |
 | Publication page | `apps/publication/src` | `tests/publication.test.ts` |
 | Error monitoring | `packages/monitoring/src` | `tests/monitoring.test.ts`, `tests/error-reporting.test.ts` |
 | Database | `packages/db/src`, `packages/db/migrations` | `tests/database.test.ts` |

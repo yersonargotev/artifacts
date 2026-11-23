@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { eq } from 'drizzle-orm';
 import { createArtifactHttpClient, HttpError, type LibraryResult } from '../packages/client/src/index.ts';
 import type { Snapshot } from '../packages/contracts/src/index.ts';
+import { user } from '../packages/db/src/schema.ts';
 import { publicationState } from '../apps/mobile/src/library.ts';
 import { firstPage, nextPages, type Tail } from '../apps/mobile/src/pages.ts';
 import { publishIntent } from '../apps/mobile/src/publish.ts';
-import { documentNotice, grantEvent, grantFailure, httpFailure, navigationOf, nextChrome, nextDocument, opening, positionText, previewOf, publishableOf, readerPages, readerRows, readingOrder, readingPage, wantsMore, webViewFailure, type Chrome, type DocumentEvent, type DocumentLoad } from '../apps/mobile/src/reader.ts';
+import { documentNotice, grantEvent, grantFailure, httpFailure, navigationOf, nextChrome, nextDocument, opening, positionText, previewOf, publishableOf, readerPages, readerRows, readingOrder, readingPage, sharedPreviewOf, sharedRows, wantsMore, webViewFailure, type Chrome, type DocumentEvent, type DocumentLoad, type ReaderRow } from '../apps/mobile/src/reader.ts';
 import { joinSections, sectionPage, type LibraryItem } from '../apps/mobile/src/reading-list.ts';
 import { notices, SessionEnded } from '../apps/mobile/src/session-state.ts';
 import { fixture, grant } from './helpers.ts';
@@ -21,7 +23,7 @@ const page = (items: LibraryItem[], nextCursor: string | null = null): LibraryRe
   unfiled: { count: 1, published: 0, pending: 0 },
   projects: ['Alpha', 'Beta'].map((name) => ({ name, count: 3, published: 0, pending: 0, updatedAt: '2026-11-01T00:00:00.000Z' })),
 });
-const ids = (items: readonly LibraryItem[]) => items.map(({ artifactId }) => artifactId);
+const ids = (items: readonly { artifactId: string }[]) => items.map(({ artifactId }) => artifactId);
 const navigate = (url: string, isTopFrame: boolean, navigationType = 'other') => navigationOf({ url, isTopFrame, navigationType }, origin);
 
 test('the reader loads only the publication origin, sends tapped links and top-frame moves to a browser tab, and refuses the rest', () => {
@@ -119,7 +121,7 @@ test('the chrome hides after the finger moves up the threshold, returns after it
 });
 
 test('the pager shows its position, ends with a loading page while rows remain, and asks for more near the last loaded row', () => {
-  const rows = [item('a1', null), item('a2', null), item('a3', null)];
+  const rows = readerRows([item('a1', null), item('a2', null), item('a3', null)], { kind: 'end' }).items;
   const more: Tail = { kind: 'more', cursor: 'c1' };
   assert.equal(positionText(0, 40, 3), '1 de 40');
   assert.equal(positionText(2, 0, 3), '3 de 3', 'without a count the loaded rows are the total');
@@ -143,6 +145,7 @@ test('a row loaded before the artifact was revised: the document, the header and
     const revised = await client.update({ requestId: 'reader-revise', artifactId: created.artifactId, expectedRevisionId: created.revision.id, snapshot: snapshot('<h1>Two</h1>') });
 
     const shown = publishableOf(row);
+    assert.deepEqual(shown.revision, { sequence: 1, createdAt: created.revision.createdAt }, 'the header dates the row\'s revision');
     const document = await client.preview(previewOf(shown));
     const intent = publishIntent(shown, 'reader-publish');
     assert.equal(document.revisionId, created.revision.id, 'the document is the revision the header names, not the newer head');
@@ -150,6 +153,7 @@ test('a row loaded before the artifact was revised: the document, the header and
 
     await client.publish(intent!.input);
     const reread = await client.read({ artifactId: created.artifactId, response: 'compact' });
+    assert.equal(reread.revision.createdAt, revised.revision.createdAt, 'after the read the header dates the head it shows');
     assert.deepEqual({ sequence: reread.revision.sequence, document: (await client.preview(previewOf(reread))).revisionId, publishes: publishIntent(reread, 'reader-publish-2')?.input.revisionId }, { sequence: 2, document: revised.revision.id, publishes: revised.revision.id });
   } finally { await app.close(); }
 });
@@ -159,18 +163,43 @@ test('the reader keeps the rows it opened on when the list loads again, and load
   const order = (data: LibraryResult) => readingOrder(joinSections(firstPage(sectionPage(data, scope)).items));
   const cached = page([item('a1', 'Alpha'), item('b1', 'Beta')], 'c1');
   const rows = readerRows(order(cached), firstPage(sectionPage(cached, scope)).tail);
-  const start = rows.items.findIndex(({ artifactId }) => artifactId === 'b1');
+  const start = rows.items.findIndex(({ item }) => item.artifactId === 'b1');
   assert.deepEqual(ids(order(page([item('n1', 'Alpha'), item('a1', 'Alpha'), item('b1', 'Beta')], 'c2'))), ['n1', 'a1', 'b1'], 'the fresh list moved every row down');
 
-  const reader = (events: Parameters<typeof nextPages<LibraryItem>>[1][]) => events.reduce(nextPages<LibraryItem>, firstPage(rows));
-  const onScreen = ({ items, tail }: ReturnType<typeof reader>, at: number) => { const shown = readerPages(items, tail)[at]; return shown?.kind === 'artifact' ? shown.item.artifactId : shown?.kind; };
+  const reader = (events: Parameters<typeof nextPages<ReaderRow>>[1][]) => events.reduce(nextPages<ReaderRow>, firstPage(rows));
+  const onScreen = ({ items, tail }: ReturnType<typeof reader>, at: number) => { const shown = readerPages(items, tail)[at]; return shown?.kind === 'artifact' ? shown.row.item.artifactId : shown?.kind; };
   assert.equal(onScreen(reader([]), start), 'b1', 'the artifact on screen stays the one the owner opened');
   const next = readingPage(sectionPage(page([item('u2', null), item('a2', 'Alpha')]), scope));
   const stepped = reader([{ kind: 'requested' }, { kind: 'loaded', cursor: 'c1', page: next }]);
-  assert.deepEqual(ids(stepped.items), ['a1', 'b1', 'a2', 'u2'], 'the next page follows in reading order');
+  assert.deepEqual(ids(stepped.items.map(({ item }) => item)), ['a1', 'b1', 'a2', 'u2'], 'the next page follows in reading order');
   assert.deepEqual([onScreen(stepped, start), onScreen(stepped, start + 1)], ['b1', 'a2'], 'a swipe past the last loaded row reaches the next page');
 
   assert.deepEqual(readerRows([], { kind: 'loading', cursor: 'c1' }), { items: [], nextCursor: 'c1' }, 'a page the list is still loading is one the reader asks for itself');
   assert.deepEqual(readerRows([], { kind: 'failed', cursor: 'c1', error: new HttpError(0, 'network_error', 'x') }).nextCursor, 'c1');
   assert.equal(readerRows([], { kind: 'end' }).nextCursor, null);
+});
+
+test('a shared user reads the published revision through the same reader, even when the owner has a newer head', async () => {
+  const app = await fixture({ transport: 'rest', allowGuests: true });
+  try {
+    const scope = 'openid profile offline_access artifacts:read artifacts:write artifacts:publish';
+    const owner = createArtifactHttpClient({ resource: app.config.resource, accessToken: (await grant(app, scope)).access_token });
+    const snapshot = (text: string): Snapshot => ({ metadata: { title: 'Plan', description: '' }, content: { kind: 'html', text }, files: [] });
+    const created = await owner.create({ requestId: 'shared-create', snapshot: snapshot('<h1>One</h1>') });
+    await owner.publish({ requestId: 'shared-publish', artifactId: created.artifactId, revisionId: created.revision.id, expectedPublicationVersion: 0 });
+    const head = await owner.update({ requestId: 'shared-revise', artifactId: created.artifactId, expectedRevisionId: created.revision.id, snapshot: snapshot('<h1>Two</h1>') });
+    await owner.share({ requestId: 'shared-share', artifactId: created.artifactId, email: 'lectora@example.test' });
+    const signedUp = await app.auth.api.signUpEmail({ body: { name: 'Lectora', email: 'lectora@example.test', password: app.password } });
+    await app.db.update(user).set({ emailVerified: true }).where(eq(user.id, signedUp.user.id));
+    const signIn = await app.auth.api.signInEmail({ body: { email: 'lectora@example.test', password: app.password }, returnHeaders: true });
+    const cookie = signIn.headers.getSetCookie().map((value) => value.split(';')[0]).join('; ');
+    const guest = createArtifactHttpClient({ resource: app.config.resource, accessToken: (await grant({ ...app, cookie }, scope)).access_token });
+
+    const rows = sharedRows((await guest.listSharedWithMe()).items);
+    assert.deepEqual(rows.nextCursor, null, 'the reader never asks for another page of shared rows');
+    const [page] = readerPages(rows.items, { kind: 'end' });
+    assert(page?.kind === 'artifact' && page.row.access === 'shared');
+    assert.equal((await guest.preview(sharedPreviewOf(page.row.item))).revisionId, created.revision.id, 'the document is the published revision');
+    await assert.rejects(guest.preview({ artifactId: created.artifactId, revisionId: head.revision.id }), (error: unknown) => error instanceof HttpError && error.code === 'not_found', 'naming the head the owner reads fails for a shared user');
+  } finally { await app.close(); }
 });

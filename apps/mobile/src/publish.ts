@@ -42,7 +42,7 @@ export function startPublish(state: Publish, event: PublishEvent): { state: Publ
   return updated.kind === 'sending' && state.kind !== 'sending' ? { state: updated, request: updated.intent } : { state: updated };
 }
 
-// A conflict means the intent was built from a publication that no longer exists, so it cannot be retried; the owner asks again from the reloaded detail.
+// A conflict means the intent was built from a publication that no longer exists, so it cannot be retried; the owner asks again once the reader has read the artifact again.
 export function nextPublish(state: Publish, event: PublishEvent): Publish {
   switch (event.kind) {
     case 'asked': return state.kind === 'idle' || state.kind === 'done' || (state.kind === 'failed' && state.reason === 'conflict') ? { kind: 'confirming', intent: event.intent } : state;

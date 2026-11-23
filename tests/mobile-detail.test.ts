@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { historySchema } from '../packages/contracts/src/index.ts';
-import { artifactParam, historyPage, historyQuery, revisionMarks } from '../apps/mobile/src/detail.ts';
+import { historyPage, historyQuery, revisionMarks } from '../apps/mobile/src/detail.ts';
 
 test('the first history page asks for revision summaries, and each later page starts below the oldest one loaded', () => {
   const first = historyQuery('a1');
@@ -21,10 +21,4 @@ test('a revision is marked when it is published, the most recent, both, or neith
   const current = { headRevisionId: 'r3', publication: { revisionId: 'r3', version: 3, url: 'https://example.com/p' } };
   assert.deepEqual(revisionMarks('r3', current), ['Publicada', 'Más reciente']);
   assert.deepEqual(revisionMarks('r3', { headRevisionId: 'r3', publication: null }), ['Más reciente']);
-});
-
-test('the artifact route parameter takes the first value', () => {
-  assert.equal(artifactParam('a1'), 'a1');
-  assert.equal(artifactParam(['a1', 'a2']), 'a1');
-  assert.equal(artifactParam(undefined), '');
 });

@@ -23,5 +23,3 @@ export function revisionMarks(revisionId: string, artifact: Pick<CompactArtifact
     ...(artifact.headRevisionId === revisionId ? ['Más reciente'] : []),
   ];
 }
-
-export const artifactParam = (value: string | string[] | undefined): string => (Array.isArray(value) ? value[0] : value) ?? '';

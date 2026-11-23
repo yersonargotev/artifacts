@@ -9,7 +9,7 @@ import { contentLabels, publicationStates, relativeTime as panelRelativeTime, st
 import { createLastSeenCache, type KeyValueStorage } from '../apps/mobile/src/cache.ts';
 import { publicationLabels } from '../apps/mobile/src/library.ts';
 import { firstPage, nextPages } from '../apps/mobile/src/pages.ts';
-import { filtersOf, joinSections, kindLabels, libraryQuery, paramsOf, relativeTime, scopeChoices, sectionPage, statusTabs, tabCounts, type Filters, type LibraryItem, type Section } from '../apps/mobile/src/reading-list.ts';
+import { filtersOf, joinSections, kindLabels, libraryQuery, paramsOf, queryParam, relativeTime, scopeChoices, sectionPage, statusTabs, tabCounts, type Filters, type LibraryItem, type Section } from '../apps/mobile/src/reading-list.ts';
 import { next, staleNotice, type Screen } from '../apps/mobile/src/screen.ts';
 
 type Page = LibraryResult;
@@ -126,4 +126,12 @@ test('a library page saved in the last-seen cache comes back offline with a poss
   assert.match(staleNotice(rejected) ?? '', /^No se pudo actualizar \(Internal error\)\. Muestra lo que viste el .+; puede estar desactualizado\.$/);
   for (const current of [{ kind: 'ready', data: library, fetchedAt: 1 }, { kind: 'loading', cached }, { kind: 'failed', error: new HttpError(0, 'network_error', 'x') }] satisfies Screen<Page>[]) assert.equal(staleNotice(current), undefined, current.kind);
   assert.equal(await cache.get(['artifacts.library', libraryQuery({ ...initialFilters, status: 'pending' })]), undefined, 'another filter has its own entry');
+});
+
+test('the q route parameter is trimmed and cut to what the API accepts', () => {
+  assert.equal(queryParam('  wiki pages '), 'wiki pages');
+  assert.equal(queryParam(['first', 'second']), 'first');
+  assert.equal(queryParam(undefined), '');
+  assert.equal(queryParam('   '), '');
+  assert.equal(queryParam('x'.repeat(300)).length, 256);
 });

@@ -1,6 +1,7 @@
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useReducer, useRef } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type GestureResponderEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import type { PreviewInput } from '@yargote/artifacts-client';
 import { WebView, type WebViewProps } from 'react-native-webview';
 import { artifacts } from './api.ts';
 import { documentNotice, grantEvent, grantFailure, httpFailure, navigationOf, nextChrome, nextDocument, opening, webUrl, webViewFailure } from './reader.ts';
@@ -22,15 +23,16 @@ const openWindow: Handler<'onOpenWindow'> = ({ nativeEvent: { targetUrl } }) => 
 };
 
 // The reader mounts this only for the page on screen: Android's incognito mode clears the app-wide cookie jar on every mount, so a preloaded neighbour would race the current page's preview cookie.
-export function DocumentView({ artifactId, revisionId, chrome }: { artifactId: string; revisionId: string; chrome: ChromeControl }) {
+export function DocumentView({ preview, chrome }: { preview: PreviewInput; chrome: ChromeControl }) {
   const theme = useTheme();
   const [load, dispatch] = useReducer(nextDocument, opening);
   const gestures = useChromeGestures(chrome);
   const granting = load.kind === 'granting' ? load.attempt : undefined;
+  const { artifactId, revisionId } = preview;
 
   useEffect(() => {
     if (granting === undefined) return;
-    void artifacts.preview({ artifactId, revisionId }).then((grant) => dispatch(grantEvent(granting, grant.url, publicationOrigin)), async (error: unknown) => {
+    void artifacts.preview(preview).then((grant) => dispatch(grantEvent(granting, grant.url, publicationOrigin)), async (error: unknown) => {
       const outcome = grantFailure(error);
       if (outcome.kind === 'unauthorized') return endSession(outcome.notice);
       dispatch({ ...outcome, attempt: granting });
