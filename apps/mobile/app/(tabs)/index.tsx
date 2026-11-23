@@ -1,25 +1,22 @@
-import { projectTones, type ProjectTone } from '@artifacts/palette';
-import { Link, router, useLocalSearchParams } from 'expo-router';
+import { projectTones, type Colors, type ProjectTone } from '@artifacts/palette';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, FlatList, Modal, Pressable, RefreshControl, SectionList, StyleSheet, Text, TextInput, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { artifacts } from '../../src/api.ts';
 import { publicationLabels } from '../../src/library.ts';
 import type { Tail } from '../../src/pages.ts';
-import { filtersOf, joinSections, kindLabels, libraryQuery, paramsOf, relativeTime, sameScope, scopeChoices, scopeLabel, sectionPage, statusTabs, tabCounts, type FilterParams, type Filters, type LibraryItem, type Scope, type Section, type Shown } from '../../src/reading-list.ts';
+import { filtersOf, joinSections, kindLabels, libraryQuery, paramsOf, relativeTime, sameScope, scopeChoices, scopeLabel, sectionPage, statusTabs, tabCounts, type FilterParams, type Filters, type LibraryItem, type Scope, type ScopeChoice, type Section, type Shown } from '../../src/reading-list.ts';
 import { cachedOf, staleNotice, unreachable } from '../../src/screen.ts';
 import { debounceMs } from '../../src/search.ts';
 import { useTheme } from '../../src/theme.ts';
 import { usePages } from '../../src/use-pages.ts';
 import { useRead } from '../../src/use-read.ts';
 
-type Theme = ReturnType<typeof useTheme>;
-
 export default function ReadingList() {
   const theme = useTheme();
-  const params = useLocalSearchParams<FilterParams>();
-  const key = JSON.stringify(filtersOf(params));
-  const filters = useMemo((): Filters => JSON.parse(key), [key]);
+  const { status, project, unfiled, q } = useLocalSearchParams<FilterParams>();
+  const filters = useMemo(() => filtersOf({ status, project, unfiled, q }), [status, project, unfiled, q]);
   const setFilters = (next: Filters) => router.setParams(paramsOf(next));
   const query = useMemo(() => libraryQuery(filters), [filters]);
   const read = useRead(['artifacts.library', query], () => artifacts.library(query));
@@ -120,7 +117,7 @@ function FilterBar({ filters, setFilters, shown }: { filters: Filters; setFilter
         <TextInput
           value={text}
           onChangeText={setText}
-          placeholder={`Buscar en ${scopeLabel(filters.scope).toLocaleLowerCase('es')}`}
+          placeholder={`Buscar en ${filters.scope.kind === 'project' ? filters.scope.name : scopeLabel(filters.scope).toLocaleLowerCase('es')}`}
           placeholderTextColor={theme.text3}
           accessibilityLabel="Buscar en la lista"
           returnKeyType="search"
@@ -136,7 +133,7 @@ function FilterBar({ filters, setFilters, shown }: { filters: Filters; setFilter
   );
 }
 
-function ProjectSheet({ visible, choices, selected, onClose, onPick }: { visible: boolean; choices: ReturnType<typeof scopeChoices>; selected: Scope; onClose: () => void; onPick: (scope: Scope) => void }) {
+function ProjectSheet({ visible, choices, selected, onClose, onPick }: { visible: boolean; choices: readonly ScopeChoice[]; selected: Scope; onClose: () => void; onPick: (scope: Scope) => void }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   return (
@@ -181,34 +178,31 @@ function GroupHeader({ section, tone }: { section: Section; tone: ProjectTone | 
     <View accessibilityRole="header" style={styles.group}>
       <View style={[styles.dot, { backgroundColor: tone ? theme[tone] : theme.text3 }]} />
       <Text numberOfLines={1} style={[styles.groupTitle, { color: theme.text2 }]}>{section.project ?? 'Sin proyecto'}</Text>
-      <Text style={[styles.small, { color: theme.text3 }]}>{section.data.length}</Text>
     </View>
   );
 }
 
-const stateColor = (theme: Theme, state: LibraryItem['publication']['state']) => (state === 'published' ? theme.ok : state === 'pending' ? theme.warn : theme.text3);
+const stateColor = (theme: Colors, state: LibraryItem['publication']['state']) => (state === 'published' ? theme.ok : state === 'pending' ? theme.warn : theme.text3);
 
 function Row({ item, now }: { item: LibraryItem; now: Date }) {
   const theme = useTheme();
   const state = item.publication.state;
   const color = stateColor(theme, state);
   return (
-    <Link href={{ pathname: '/artifact/[id]', params: { id: item.artifactId } }} asChild>
-      <Pressable style={({ pressed }) => [styles.row, { borderBottomColor: theme.borderSubtle }, pressed && { backgroundColor: theme.bgHover }]}>
-        <View style={styles.titleLine}>
-          <Text numberOfLines={2} style={[styles.title, { color: theme.text }]}>{item.title}</Text>
-          <Text style={[styles.small, { color: theme.text3 }]}>{relativeTime(new Date(item.head.createdAt), now)}</Text>
+    <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: '/artifact/[id]', params: { id: item.artifactId } })} style={({ pressed }) => [styles.row, { borderBottomColor: theme.borderSubtle }, pressed && { backgroundColor: theme.bgHover }]}>
+      <View style={styles.titleLine}>
+        <Text numberOfLines={2} style={[styles.title, { color: theme.text }]}>{item.title}</Text>
+        <Text style={[styles.small, { color: theme.text3 }]}>{relativeTime(new Date(item.head.createdAt), now)}</Text>
+      </View>
+      <View style={styles.meta}>
+        <View style={styles.state}>
+          <View style={[styles.stateDot, { backgroundColor: color }]} />
+          <Text style={[styles.small, { color }]}>{publicationLabels[state]}</Text>
         </View>
-        <View style={styles.meta}>
-          <View style={styles.state}>
-            <View style={[styles.stateDot, { backgroundColor: color }]} />
-            <Text style={[styles.small, { color }]}>{publicationLabels[state]}</Text>
-          </View>
-          <Text style={[styles.small, { color: theme.text2 }]}>Rev. {item.head.sequence}</Text>
-          <Text style={[styles.kind, { color: theme.text3, borderColor: theme.border }]}>{kindLabels[item.kind]}</Text>
-        </View>
-      </Pressable>
-    </Link>
+        <Text style={[styles.small, { color: theme.text2 }]}>Rev. {item.head.sequence}</Text>
+        <Text style={[styles.kind, { color: theme.text3, borderColor: theme.border }]}>{kindLabels[item.kind]}</Text>
+      </View>
+    </Pressable>
   );
 }
 
