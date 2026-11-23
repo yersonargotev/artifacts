@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { scopes } from '@artifacts/config';
-import { ArtifactError, batchSchema, createSchema, exportSchema, historySchema, listSchema, listSharesSchema, moveSchema, publishSchema, readByIdSchema, readSchema, searchSchema, shareSchema, unshareSchema, updateSchema } from '@yargote/artifacts-contracts';
+import { ArtifactError, batchSchema, createSchema, exportSchema, historySchema, listSchema, listSharesSchema, moveSchema, previewSchema, publishSchema, readByIdSchema, readSchema, searchSchema, shareSchema, unshareSchema, updateSchema } from '@yargote/artifacts-contracts';
 import { canonicalResource, protectedResourceMetadataUrl, restBase } from '@yargote/artifacts-contracts/http';
 import { compactArtifactRead, summarizeRevision } from '@yargote/artifacts-contracts/workflow';
 import type { ArtifactStore } from '@artifacts/artifacts';
@@ -11,6 +11,7 @@ export { createBearerAuthorizer, type AccessDecision, type BearerConfig, type Pr
 const bodyLimit = 8_388_608;
 const shareBodySchema = shareSchema.omit({ artifactId: true });
 const unshareBodySchema = unshareSchema.pick({ requestId: true });
+const previewBodySchema = previewSchema.omit({ artifactId: true });
 type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
 type Scope = 'artifacts:read' | 'artifacts:write' | 'artifacts:publish';
 const routePolicies = {
@@ -24,6 +25,7 @@ const routePolicies = {
   artifact: { GET: 'artifacts:read', PUT: 'artifacts:write' },
   history: { GET: 'artifacts:read' },
   publication: { PUT: 'artifacts:publish' },
+  preview: { POST: 'artifacts:read' },
   project: { PUT: 'artifacts:write' },
   export: { GET: 'artifacts:read' },
   shares: { GET: 'artifacts:publish', POST: 'artifacts:publish' },
@@ -110,6 +112,7 @@ export function createArtifactRestApp(config: BearerConfig, artifacts: ArtifactS
         : segments.length === 2 && artifactId ? 'artifact'
         : segments.length === 3 && artifactId && section === 'history' ? 'history'
         : segments.length === 3 && artifactId && section === 'publication' ? 'publication'
+        : segments.length === 3 && artifactId && section === 'preview' ? 'preview'
         : segments.length === 3 && artifactId && section === 'project' ? 'project'
         : segments.length === 3 && artifactId && section === 'shares' ? 'shares'
         : segments.length === 4 && artifactId && section === 'shares' && itemId ? 'share'
@@ -180,6 +183,7 @@ export function createArtifactRestApp(config: BearerConfig, artifacts: ArtifactS
         await artifacts.unshare(actor, input);
         return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
       }
+      if (route === 'preview') return json(await artifacts.issuePreviewGrant(actor, { artifactId, ...previewBodySchema.parse(await body(request)) }));
       if (route === 'publication') {
         const input = publishSchema.parse(await body(request));
         if (input.artifactId !== artifactId) throw new HttpFailure(400, 'invalid_input', 'Route and command artifact IDs must match');

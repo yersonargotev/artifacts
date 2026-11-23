@@ -41,6 +41,7 @@ Paths below are relative to `${API_URL}/v1`.
 | PUT | `/artifacts/:artifactId` | Complete update command |
 | GET | `/artifacts/:artifactId/history` | `limit`, `beforeSequence`, `response` |
 | PUT | `/artifacts/:artifactId/publication` | Complete publish command |
+| POST | `/artifacts/:artifactId/preview` | `{}` or `{ "revisionId": "..." }` |
 | PUT | `/artifacts/:artifactId/project` | Complete move command |
 | GET | `/artifacts/:artifactId/shares` | None |
 | POST | `/artifacts/:artifactId/shares` | `{ "requestId": "...", "email": "ana@example.com" }` |
@@ -93,6 +94,10 @@ A verified guest whose email matches a share can open the published revision. A 
 
 The typed client's `share` and `unshare` methods accept complete commands with route identifiers. `listShares` accepts `{ artifactId }`. The client projects the short HTTP bodies, validates returned shares, and resolves `unshare` with `undefined` only after an empty 204 response.
 
+## Preview grants
+
+`POST /artifacts/:artifactId/preview` returns 200 with `{ "url": "...", "revisionId": "...", "expiresAt": "..." }`. The body is `{}` for the default revision or `{ "revisionId": "..." }`. The owner gets the head revision by default and may name any retained revision. A user the artifact is shared with gets only the published revision; another revision, or an artifact without a publication, returns 404 `not_found`. `url` points at `/preview` on the publication origin and carries a single-use code that expires at `expiresAt`, at most 60 seconds later. Opening it in a WebView or browser sets an encrypted preview cookie for that artifact and redirects to `/p/:artifactId/r/:revisionId`. That page frames the revision with the same content route, sandbox, policy, and connection allowlist as a publication, and draws no publication header, so the app supplies its own. An engine without the connection allowlist, such as the iOS WebView, gets the script-free rendering, as Safari does. A redeemed or expired code answers 403.
+
 ## Invitations and admission limits
 
 A share POST accepts optional `notify` and literal `requireNew: true`. Omitted fields remain omitted in receipt hashes. An explicitly supplied `notify: false` is a different command argument from absence. `requireNew` rejects an existing grant atomically with HTTP 409, `conflict`, and `details.reason: "share_exists"`. Exact receipt replay returns the original result even if that grant was later revoked.
@@ -113,7 +118,7 @@ Each owner has 100 invitation reservations per UTC day, based on database time. 
 
 Errors have the shape `{ "error": { "code": "conflict", "message": "Artifact head changed", "details": { "currentRevisionId": "..." } } }`. Invalid input returns 400, missing authentication 401, forbidden access 403, missing owned objects 404, conflicts 409, oversized requests 413, unsupported content types 415, unsupported methods 405 with `Allow`, and unavailable dependencies 503.
 
-Every bearer request verifies signature, claims, and fresh introspection. Artifact reads, lookups, artifact lists, search, projects, and the shared list require `artifacts:read`. Create, update, move, and batch require `artifacts:write`. Publication and every sharing route require `artifacts:publish`. A missing scope returns 403 with JSON code `forbidden`, `details.requiredScopes`, and a `WWW-Authenticate` challenge containing `insufficient_scope`. The store independently verifies scopes and live sessions before receipt lookup.
+Every bearer request verifies signature, claims, and fresh introspection. Artifact reads, lookups, artifact lists, search, projects, the shared list, and preview grants require `artifacts:read`. Create, update, move, and batch require `artifacts:write`. Publication and every sharing route require `artifacts:publish`. A missing scope returns 403 with JSON code `forbidden`, `details.requiredScopes`, and a `WWW-Authenticate` challenge containing `insufficient_scope`. The store independently verifies scopes and live sessions before receipt lookup.
 
 Retry a mutation with its exact complete command. Preserve omitted response fields, request ID, snapshot, and expected versions. While the artifact exists, an exact retry returns the original receipt, which can describe an older head or publication. Read fresh state separately. A conflict requires a deliberate new command, not a changed retry.
 

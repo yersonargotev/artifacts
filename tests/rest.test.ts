@@ -257,6 +257,47 @@ test('REST lists published artifacts shared with the caller without the owner pr
   } finally { await app.close(); }
 });
 
+test('REST issues a preview grant: the owner any revision, a shared user only the published one', async () => {
+  const app = await fixture({ allowGuests: true, transport: 'rest' });
+  try {
+    const ownerToken = (await grant(app, fullScope)).access_token;
+    const owner = api(app, ownerToken);
+    const created = await (await owner('/artifacts', 'POST', { requestId: 'preview-create', snapshot })).json() as ArtifactRead;
+    const head = await (await owner(`/artifacts/${created.artifactId}`, 'PUT', { requestId: 'preview-update', artifactId: created.artifactId, expectedRevisionId: created.revision.id, snapshot: { ...snapshot, content: { kind: 'html', text: '<h1>Unpublished head</h1>' } } })).json() as ArtifactRead;
+    const path = `/artifacts/${created.artifactId}/preview`;
+    const response = await owner(path, 'POST', {});
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const issued = await response.json() as { url: string; revisionId: string; expiresAt: string };
+    assert.deepEqual(Object.keys(issued), ['url', 'revisionId', 'expiresAt']);
+    assert.equal(issued.revisionId, head.revision.id, 'the owner gets the unpublished head by default');
+    const url = new URL(issued.url);
+    assert.equal(url.pathname, '/preview');
+    assert.deepEqual({ artifactId: url.searchParams.get('artifactId'), revisionId: url.searchParams.get('revisionId') }, { artifactId: created.artifactId, revisionId: head.revision.id });
+    assert.equal((await (await owner(path, 'POST', { revisionId: created.revision.id })).json() as { revisionId: string }).revisionId, created.revision.id, 'the owner may name an older revision');
+    const typed = await createArtifactHttpClient({ resource: app.config.resource, accessToken: ownerToken }).preview({ artifactId: created.artifactId, revisionId: created.revision.id });
+    assert.equal(typed.revisionId, created.revision.id, 'the typed client parses the grant');
+    await error(await owner(path, 'POST', { revisionId: 'missing' }), 404, 'not_found');
+    await error(await owner(path, 'POST', { artifactId: created.artifactId }), 400, 'invalid_input');
+    await error(await owner(path, 'POST'), 415, 'unsupported_media_type');
+    const get = await owner(path);
+    await error(get, 405, 'method_not_allowed');
+    assert.equal(get.headers.get('allow'), 'POST');
+    const limited = await api(app, (await grant(app, 'openid profile offline_access artifacts:write artifacts:publish')).access_token)(path, 'POST', {});
+    assert.deepEqual((await error(limited, 403, 'forbidden')).details, { requiredScopes: ['artifacts:read'] });
+
+    assert.equal((await owner(`/artifacts/${created.artifactId}/shares`, 'POST', { requestId: 'preview-share', email: 'preview-guest@example.test' })).status, 201);
+    const signedUp = await app.auth.api.signUpEmail({ body: { name: 'Guest', email: 'preview-guest@example.test', password: app.password } });
+    await app.db.update(user).set({ emailVerified: true }).where(eq(user.id, signedUp.user.id));
+    const signIn = await app.auth.api.signInEmail({ body: { email: 'preview-guest@example.test', password: app.password }, returnHeaders: true });
+    const guest = api(app, (await grant({ ...app, cookie: signIn.headers.getSetCookie().map((value) => value.split(';')[0]).join('; ') }, fullScope)).access_token);
+    await error(await guest(path, 'POST', {}), 404, 'not_found');
+    await owner(`/artifacts/${created.artifactId}/publication`, 'PUT', { requestId: 'preview-publish', artifactId: created.artifactId, revisionId: created.revision.id, expectedPublicationVersion: 0 });
+    assert.equal((await (await guest(path, 'POST', {})).json() as { revisionId: string }).revisionId, created.revision.id, 'a shared user gets the published revision');
+    await error(await guest(path, 'POST', { revisionId: head.revision.id }), 404, 'not_found');
+  } finally { await app.close(); }
+});
+
 test('REST-only HTTP creates, reads, edits, publishes, paginates and exports exact retained bytes', async () => {
   const app = await fixture({ allowGuests: true, transport: 'rest' });
   try {
