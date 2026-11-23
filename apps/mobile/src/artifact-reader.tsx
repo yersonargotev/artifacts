@@ -71,6 +71,7 @@ export function Reader({ list, start, tone, onChanged, onClose }: { list: Reader
         data={pages}
         horizontal
         pagingEnabled
+        keyboardShouldPersistTaps="handled"
         showsHorizontalScrollIndicator={false}
         initialScrollIndex={start}
         getItemLayout={(_, at) => ({ length: width, offset: width * at, index: at })}
@@ -150,7 +151,6 @@ function OwnedPage({ item, publishable, tone, onChanged, refresh, onFullscreen, 
             <Text style={[styles.small, { color: theme.text2 }]}>Rev. {publishable.revision.sequence}</Text>
             <Text style={[styles.small, { color: theme.text3 }]}>{relativeTime(new Date(publishable.revision.createdAt), new Date())}</Text>
             {item.slug !== null && <Text numberOfLines={1} style={[styles.small, styles.slug, { color: theme.text3 }]}>{item.slug}</Text>}
-            {item.kind === 'html' && <Text style={[styles.badge, { color: theme.text2, borderColor: theme.border }]}>Sin interactividad</Text>}
           </>
         )}
         banner={<PublishBanner state={publish} send={send} dispatch={dispatch} />}
@@ -346,7 +346,6 @@ const styles = StyleSheet.create({
   meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 4 },
   slug: { maxWidth: 160 },
   owner: { flexShrink: 1 },
-  badge: { fontSize: 11, borderWidth: StyleSheet.hairlineWidth, borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1 },
   banner: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   bannerText: { flex: 1, fontSize: 13 },
   notice: { paddingHorizontal: 16, paddingVertical: 10, fontSize: 13 },

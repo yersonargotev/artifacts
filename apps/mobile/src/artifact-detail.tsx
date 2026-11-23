@@ -31,6 +31,7 @@ export function ArtifactDetail({ artifactId }: { artifactId: string }) {
         <FlatList
           data={pages?.items}
           keyExtractor={(item) => item.id}
+          keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={read.screen.kind === 'loading'} onRefresh={() => void Promise.all([read.refresh(), shares.refresh()])} tintColor={theme.text3} />}
           ListHeaderComponent={<Header artifact={artifact} shares={shares} />}
           ListFooterComponent={pages && <Footer tail={pages.tail} loadMore={loadMore} retry={retry} />}
