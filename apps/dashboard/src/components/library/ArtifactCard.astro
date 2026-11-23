@@ -1,6 +1,7 @@
 ---
 import type { ArtifactCard as Card } from '@artifacts/artifacts/panel/model';
-import { absoluteTime, contentLabels, publicationStates, relativeTime, type ProjectTone } from '../../presentation.ts';
+import type { ProjectTone } from '@artifacts/palette';
+import { absoluteTime, contentLabels, publicationStates, relativeTime } from '../../presentation.ts';
 import { scopeHref } from '../../urls.ts';
 import ArtifactActions from './ArtifactActions.astro';
 interface Props { card: Card; tone: ProjectTone | undefined; reader: string; now: Date; selectable: boolean }

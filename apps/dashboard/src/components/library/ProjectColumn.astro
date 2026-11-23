@@ -1,6 +1,6 @@
 ---
 import type { ScopeRequest, Workspace } from '@artifacts/artifacts/panel/model';
-import { projectTones } from '../../presentation.ts';
+import { projectTones } from '@artifacts/palette';
 import { libraryHref, projectColumnCookie, projectSortCookie, type LibraryLink, type ProjectSort } from '../../urls.ts';
 import Icon from '../Icon.astro';
 interface Props { workspace: Workspace; query: LibraryLink; sort: ProjectSort; collapsed: boolean }
