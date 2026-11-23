@@ -298,6 +298,24 @@ Invariants: at most one publish request runs. A retry sends the same intent, so 
 | `Failed(offline)`, `Failed(rejected)` | retry | — | `Sending(intent)`, same request ID |
 | `Failed(offline)`, `Failed(rejected)` | cancel | — | `Idle` |
 
+## Mobile reader
+
+Tapping a row in the reading list opens a full-screen reader over the list's rows in their displayed order (`apps/mobile/src/artifact-reader.tsx`). The page on screen loads its document through one `DocumentLoad` value (`apps/mobile/src/reader.ts` `nextDocument`, `document-view.tsx`). States: `Granting(attempt)`, `Loading(attempt, url)`, `Shown(attempt, url)`, `Failed(attempt, reason, message)` with reason `offline` or `rejected`.
+
+Invariants: only the page on screen mounts a WebView, because Android's incognito mode clears the app-wide cookie jar on every mount. Each attempt, the first one and every retry, asks REST for a new preview grant, because a grant redeems once; a result that belongs to an earlier attempt changes nothing. The WebView loads only the publication origin and `about:blank` or `about:srcdoc` frames; an http(s) link that the reader taps, or a top-frame move to another site, opens in an in-app browser tab, and everything else is refused. On iOS a frame that loads another site by itself is refused; Android reports only top-frame moves, so it opens every off-origin http(s) move it reports in a browser tab. The list is never refreshed while the reader is open, because a refresh replaces the loaded pages with the first one; it is refreshed when the reader closes after a publish attempt, and at once when a publish lands after the reader closed. When the reader nears the last two loaded rows it asks the list for the next page, which takes the place of the reader's trailing loading page.
+
+| From | Event | Guard | To |
+| --- | --- | --- | --- |
+| — | page on screen | — | `Granting(1)` |
+| `Granting(n)` | grant issued | URL on the publication origin | `Loading(n, url)`, else `Failed(n, rejected)` |
+| `Granting(n)` | grant failed | network error or timeout | `Failed(n, offline)` |
+| `Granting(n)` | grant failed | other error | `Failed(n, rejected)`; a 401 ends the session instead |
+| `Loading(n)` | main frame loaded | — | `Shown(n, url)` |
+| `Loading(n)`, `Shown(n)` | WebView error | offline code (iOS `NSURLErrorDomain` -1009, -1004, -1001, -1005, -1020; Android -2, -6, -8) | `Failed(n, offline)` |
+| `Loading(n)`, `Shown(n)` | WebView error or main-frame HTTP status of 400 or more | other | `Failed(n, rejected)` |
+| any | retry | — | `Granting(n + 1)` |
+| any at `n` | result of attempt `m ≠ n` | — | unchanged |
+
 ## Findings
 
 Ranked by impact. Each confirmed finding has a runtime repro.
