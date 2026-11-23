@@ -9,14 +9,12 @@ export type LibraryStatus = keyof LibraryResult['counts'];
 export type Scope = { kind: 'all' } | { kind: 'unfiled' } | { kind: 'project'; name: string };
 export type Filters = { status: LibraryStatus; scope: Scope; q: string };
 
-export const initialFilters: Filters = { status: 'all', scope: { kind: 'all' }, q: '' };
-
 type Param = string | string[] | undefined;
 export type FilterParams = { status?: Param; project?: Param; unfiled?: Param; q?: Param };
 
 const first = (value: Param) => (Array.isArray(value) ? value[0] : value);
 
-/** The route holds the filters as the panel's /read URL does, so a deep link and a tap land on the same list. Anything the API would reject falls back to the whole library. */
+/** The route holds the filters as the panel's /read URL does, so a deep link and a tap land on the same list. */
 export function filtersOf(params: FilterParams): Filters {
   const status = statusTabs.find((tab) => tab.value === first(params.status))?.value ?? 'all';
   const project = projectParam(params.project);
@@ -54,16 +52,16 @@ export type ScopeChoice = { scope: Scope; label: string; count: number; tone?: P
 export function scopeChoices(page: Pick<LibraryResult, 'total' | 'unfiled' | 'projects'>): ScopeChoice[] {
   const tone = projectTones(page.projects);
   return [
-    { scope: { kind: 'all' }, label: 'Todos los proyectos', count: page.total.count },
-    { scope: { kind: 'unfiled' }, label: 'Sin proyecto', count: page.unfiled.count },
+    { scope: { kind: 'all' }, label: scopeLabel({ kind: 'all' }), count: page.total.count },
+    { scope: { kind: 'unfiled' }, label: scopeLabel({ kind: 'unfiled' }), count: page.unfiled.count },
     ...page.projects.map(({ name, count }): ScopeChoice => ({ scope: { kind: 'project', name }, label: name, count, tone: tone(name) })),
   ];
 }
 
-/** A section without a project lists one scope's rows under no header; null is Sin proyecto. */
+/** undefined: the scope names one project or Sin proyecto, so the rows need no header. null: Sin proyecto inside the whole library. */
 export type Section = { project: string | null | undefined; data: readonly LibraryItem[] };
 
-/** Groups one page the way the panel's groupCards does: the workspace's project order, then any project it does not list, then Sin proyecto. */
+/** Mirrors the panel's groupCards for one page; a test holds the two equal. */
 export function sectionPage(page: Pick<LibraryResult, 'items' | 'projects' | 'nextCursor'>, scope: Scope): Page<Section> {
   if (scope.kind !== 'all') return { items: page.items.length ? [{ project: undefined, data: page.items }] : [], nextCursor: page.nextCursor };
   const named = new Map(page.projects.map(({ name }) => [projectKey(name), { project: name, data: [] as LibraryItem[] }]));

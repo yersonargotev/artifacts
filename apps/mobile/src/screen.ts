@@ -37,7 +37,6 @@ export function next<T>(previous: Screen<T>, event: ReadEvent<T>): Screen<T> {
 
 const seenAt = (fetchedAt: number) => new Date(fetchedAt).toLocaleString('es');
 
-/** What a screen showing its last data says about that data, or nothing when the data is current. */
 export function staleNotice<T>(screen: Screen<T>): string | undefined {
   if ((screen.kind !== 'offline' && screen.kind !== 'failed') || !screen.cached) return undefined;
   const stale = `Muestra lo que viste el ${seenAt(screen.cached.fetchedAt)}; puede estar desactualizado.`;

@@ -14,9 +14,10 @@ export default function TabsLayout() {
         tabBarStyle: { backgroundColor: theme.bgChrome, borderTopColor: theme.border },
         tabBarActiveTintColor: theme.accent,
         tabBarInactiveTintColor: theme.text3,
+        sceneStyle: { backgroundColor: theme.bg },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Leer', sceneStyle: { backgroundColor: theme.bg } }} />
+      <Tabs.Screen name="index" options={{ title: 'Leer' }} />
       <Tabs.Screen name="shared" options={{ title: 'Compartidos conmigo' }} />
       <Tabs.Screen name="search" options={{ title: 'Buscar' }} />
     </Tabs>

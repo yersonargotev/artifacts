@@ -19,13 +19,16 @@ export default function ReadingList() {
   const filters = useMemo(() => filtersOf({ status, project, unfiled, q }), [status, project, unfiled, q]);
   const setFilters = (next: Filters) => router.setParams(paramsOf(next));
   const query = useMemo(() => libraryQuery(filters), [filters]);
-  const read = useRead(['artifacts.library', query], () => artifacts.library(query));
+  const read = useRead(['artifacts.library', query], () => artifacts.library(query), filters.q === '');
   const data = cachedOf(read.screen)?.data;
   const [shown, setShown] = useState<Shown>();
   if (data && data !== shown?.page) setShown({ filters, page: data });
   const first = useMemo(() => data && sectionPage(data, filters.scope), [data, filters.scope]);
   const { pages, loadMore, retry } = usePages(first, async (cursor) => sectionPage(await artifacts.library({ ...query, cursor }), filters.scope));
-  const sections = useMemo(() => joinSections(pages?.items ?? []), [pages]);
+  const sections = useMemo(() => pages && joinSections(pages.items), [pages]);
+  const [kept, setKept] = useState<Section[]>();
+  if (sections && sections !== kept) setKept(sections);
+  const visible = sections ?? (read.screen.kind === 'loading' ? kept : undefined);
   const tone = useMemo(() => projectTones(data?.projects ?? []), [data]);
   const notice = staleNotice(read.screen);
   const filtered = filters.q !== '' || filters.status !== 'all';
@@ -36,16 +39,16 @@ export default function ReadingList() {
     <View style={[styles.screen, { backgroundColor: theme.bg }]}>
       <FilterBar filters={filters} setFilters={setFilters} shown={shown} />
       {notice && <Text accessibilityRole="alert" style={[styles.notice, { backgroundColor: `${theme.warn}1f`, color: theme.warn }]}>{notice}</Text>}
-      {!pages && read.screen.kind === 'failed' ? (
+      {!visible && read.screen.kind === 'failed' ? (
         <Centered>
           <Text selectable style={[styles.message, { color: theme.danger }]}>{unreachable(read.screen.error) ? 'Sin conexión. Conéctate para cargar esta lista.' : `No se pudo cargar: ${read.screen.error.message}`}</Text>
           <TextButton label="Reintentar" onPress={() => void read.refresh()} />
         </Centered>
-      ) : !pages ? (
+      ) : !visible ? (
         <Centered><ActivityIndicator color={theme.text3} /></Centered>
       ) : (
         <SectionList
-          sections={sections}
+          sections={visible}
           keyExtractor={(item) => item.artifactId}
           stickySectionHeadersEnabled={false}
           keyboardShouldPersistTaps="handled"
@@ -59,7 +62,7 @@ export default function ReadingList() {
               {filtered && <TextButton label="Limpiar filtros" onPress={() => setFilters({ ...filters, status: 'all', q: '' })} />}
             </View>
           }
-          ListFooterComponent={<Footer tail={pages.tail} retry={retry} />}
+          ListFooterComponent={pages && <Footer tail={pages.tail} retry={retry} />}
           renderSectionHeader={({ section }) => <GroupHeader section={section} tone={section.project ? tone(section.project) : undefined} />}
           renderItem={({ item }) => <Row item={item} now={now} />}
         />
@@ -117,7 +120,8 @@ function FilterBar({ filters, setFilters, shown }: { filters: Filters; setFilter
         <TextInput
           value={text}
           onChangeText={setText}
-          placeholder={`Buscar en ${filters.scope.kind === 'project' ? filters.scope.name : scopeLabel(filters.scope).toLocaleLowerCase('es')}`}
+          placeholder={filters.scope.kind === 'all' ? 'Buscar artefactos…' : `Buscar en ${scopeLabel(filters.scope)}…`}
+          maxLength={256}
           placeholderTextColor={theme.text3}
           accessibilityLabel="Buscar en la lista"
           returnKeyType="search"
@@ -147,7 +151,7 @@ function ProjectSheet({ visible, choices, selected, onClose, onPick }: { visible
         </View>
         <FlatList
           data={choices}
-          keyExtractor={(choice) => scopeLabel(choice.scope) + choice.scope.kind}
+          keyExtractor={({ scope }) => (scope.kind === 'project' ? `project:${scope.name}` : scope.kind)}
           renderItem={({ item: choice }) => {
             const active = sameScope(choice.scope, selected);
             return (

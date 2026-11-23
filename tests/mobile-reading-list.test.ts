@@ -9,7 +9,7 @@ import { contentLabels, publicationStates, relativeTime as panelRelativeTime, st
 import { createLastSeenCache, type KeyValueStorage } from '../apps/mobile/src/cache.ts';
 import { publicationLabels } from '../apps/mobile/src/library.ts';
 import { firstPage, nextPages } from '../apps/mobile/src/pages.ts';
-import { filtersOf, initialFilters, joinSections, kindLabels, libraryQuery, paramsOf, relativeTime, scopeChoices, sectionPage, statusTabs, tabCounts, type Filters, type LibraryItem, type Section } from '../apps/mobile/src/reading-list.ts';
+import { filtersOf, joinSections, kindLabels, libraryQuery, paramsOf, relativeTime, scopeChoices, sectionPage, statusTabs, tabCounts, type Filters, type LibraryItem, type Section } from '../apps/mobile/src/reading-list.ts';
 import { next, staleNotice, type Screen } from '../apps/mobile/src/screen.ts';
 
 type Page = LibraryResult;
@@ -23,6 +23,7 @@ const page = (items: LibraryItem[], nextCursor: string | null = null, projects =
   unfiled: { count: 1, published: 0, pending: 0 },
   projects: projects.map((name, index) => ({ name, ...tally, count: index + 3, updatedAt: '2026-11-01T00:00:00.000Z' })),
 });
+const initialFilters = filtersOf({});
 const shape = (sections: readonly Section[]) => sections.map(({ project, data }) => [project, data.map(({ artifactId }) => artifactId)]);
 
 test('each scope asks the library the way the panel read mode does, and Sin proyecto asks for unfiled', () => {
@@ -37,7 +38,7 @@ test('the route holds the filters the way the panel /read URL does, and rejects 
   assert.deepEqual(filtersOf(paramsOf(filters)), filters);
   assert.deepEqual(filtersOf({ unfiled: '1', status: 'published' }), { status: 'published', scope: { kind: 'unfiled' }, q: '' });
   assert.deepEqual(paramsOf(initialFilters), { status: undefined, project: undefined, unfiled: undefined, q: undefined });
-  assert.deepEqual(filtersOf({}), initialFilters);
+  assert.deepEqual(initialFilters, { status: 'all', scope: { kind: 'all' }, q: '' });
   assert.deepEqual(filtersOf({ status: 'archived', project: `bad${String.fromCharCode(7)}`, unfiled: 'yes', q: ['  plan  ', 'other'] }), { ...initialFilters, q: 'plan' });
 });
 
@@ -111,7 +112,7 @@ function memoryStorage(): KeyValueStorage {
   };
 }
 
-test('a reading list loaded before shows from the cache without a network, marked as possibly out of date', async () => {
+test('a library page saved in the last-seen cache comes back offline with a possibly out of date notice', async () => {
   const cache = createLastSeenCache(memoryStorage());
   const key = ['artifacts.library', libraryQuery(initialFilters)];
   const library = page([item('a1', 'Alpha')]);
