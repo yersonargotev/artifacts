@@ -5,6 +5,9 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { commandOptions } from '../apps/cli/src/index.ts';
+import { createArtifactHttpClient } from '../packages/client/src/index.ts';
+import { restBase } from '../packages/contracts/src/http.ts';
+import { routePolicies } from '../packages/rest/src/index.ts';
 import { fixture, grant } from './helpers.ts';
 
 const root = new URL('../', import.meta.url);
@@ -68,4 +71,26 @@ test('every CLI command and option is documented in the help and the CLI README'
     ...cliGaps('artifacts --help', synopses(helpCommands, '  ')),
     ...cliGaps('apps/cli/README.md "Command syntax"', synopses(readmeBlock, 'artifacts ')),
   ], []);
+});
+
+test('every typed client method and REST route is documented in its README', async () => {
+  const methods = Object.keys(createArtifactHttpClient({ resource: 'https://artifacts.example', accessToken: 't' }));
+  const clientTable = section(await text('packages/client/README.md'), '## Methods');
+  const rows = [...section(await text('packages/rest/README.md'), '## Routes').matchAll(/^\| (GET|POST|PUT|DELETE) \| `([^`]+)` \|/gm)].map(([, method, path]) => ({ method: method!, path: path! }));
+  const documented = new Set(rows.map(({ method, path }) => `${method} ${path}`)).size;
+  const policyCount = Object.values(routePolicies).reduce((total, policy) => total + Object.keys(policy).length, 0);
+  const app = await fixture({ transport: 'rest' });
+  try {
+    const unrouted = [];
+    for (const { method, path } of rows) {
+      const response = await fetch(`${restBase(app.config.resource)}${path.replaceAll(/:\w+/g, 'placeholder')}`, { method });
+      await response.body?.cancel();
+      if (response.status !== 401) unrouted.push(`packages/rest/README.md "Routes" lists ${method} ${path}, which answers ${response.status} instead of 401`);
+    }
+    assert.deepEqual([
+      ...missing('packages/client/README.md "Methods"', methods, (name) => clientTable.includes(`| \`${name}(`)),
+      ...unrouted,
+      ...(documented === policyCount ? [] : [`packages/rest/README.md "Routes" lists ${documented} distinct routes, but routePolicies has ${policyCount} methods`]),
+    ], []);
+  } finally { await app.close(); }
 });

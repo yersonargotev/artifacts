@@ -182,7 +182,31 @@ export const libraryQuerySchema = z.strictObject({
   q: z.string().trim().max(256).default(''),
   status: z.enum(['all', 'published', 'unpublished', 'pending']).default('all'),
   project: projectNameSchema.optional(),
-  cursor: identifier.optional(),
+  unfiled: z.boolean().optional(),
+  cursor: z.string().regex(/^(0|[1-9]\d{0,15}):[A-Za-z0-9_-]{1,128}$/, 'Use the nextCursor from a previous library page').optional(),
+}).refine((input) => input.project === undefined || input.unfiled !== true, { path: ['unfiled'], message: 'Project and unfiled cannot be combined' });
+const libraryTallySchema = z.strictObject({ count: z.number().int().nonnegative(), published: z.number().int().nonnegative(), pending: z.number().int().nonnegative() });
+const libraryRevisionSchema = z.strictObject({ revisionId: identifier, sequence: z.number().int().positive(), createdAt: z.iso.datetime() });
+export const libraryItemSchema = z.strictObject({
+  artifactId: identifier,
+  title: z.string(),
+  description: z.string(),
+  kind: z.enum(contentKinds),
+  project: z.string().nullable(),
+  slug: z.string().nullable(),
+  head: libraryRevisionSchema,
+  publication: z.union([
+    z.strictObject({ state: z.literal('unpublished') }),
+    z.strictObject({ state: z.enum(['published', 'pending']), url: z.url(), version: z.number().int().positive(), revision: libraryRevisionSchema }),
+  ]),
+});
+export const libraryResultSchema = z.strictObject({
+  items: z.array(libraryItemSchema).max(25),
+  nextCursor: z.string().nullable(),
+  counts: z.strictObject({ all: z.number().int().nonnegative(), published: z.number().int().nonnegative(), unpublished: z.number().int().nonnegative(), pending: z.number().int().nonnegative() }),
+  total: libraryTallySchema,
+  unfiled: libraryTallySchema,
+  projects: z.array(libraryTallySchema.extend({ name: z.string(), updatedAt: z.iso.datetime() })),
 });
 export const historySchema = z.strictObject({ artifactId: identifier, limit: z.number().int().min(1).max(10).default(5), beforeSequence: z.number().int().positive().optional(), response: z.enum(['full', 'summary']).optional() });
 export const issueGrantSchema = z.strictObject({ artifactId: identifier, state: z.string().min(16).max(256) });
@@ -211,12 +235,8 @@ export type SharedRead = z.infer<typeof sharedReadSchema>;
 export type SharedArtifactSummary = Readonly<z.infer<typeof sharedArtifactSummarySchema>>;
 export type ArtifactSummary = { artifactId: string; title: string; headRevisionId: string; createdAt: string; project: string | null; slug: string | null; publication: Publication | null };
 export type ProjectSummary = { name: string; artifactCount: number };
-export type ArtifactLibraryQuery = z.infer<typeof libraryQuerySchema>;
-export type ArtifactLibraryPage = {
-  items: ArtifactSummary[];
-  nextCursor: string | null;
-  counts: { all: number; published: number; unpublished: number; pending: number };
-};
+export type ArtifactLibraryQuery = z.input<typeof libraryQuerySchema>;
+export type ArtifactLibraryPage = z.infer<typeof libraryResultSchema>;
 export type Archive = { filename: string; mediaType: 'application/zip'; base64: string; sha256: string };
 export type ArtifactErrorCode = 'forbidden' | 'not_found' | 'conflict' | 'request_conflict' | 'slug_conflict' | 'invalid_grant';
 export class ArtifactError extends Error {

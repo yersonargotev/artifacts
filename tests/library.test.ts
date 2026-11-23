@@ -125,6 +125,10 @@ test('published library query exports and public MCP list validation stay unchan
   assert.deepEqual(listSchema.parse({ project: 'Alpha' }), { limit: 25, project: 'Alpha' });
   assert.equal(libraryQuerySchema.safeParse({ status: 'unknown' }).success, false);
   assert.equal(libraryQuerySchema.safeParse({ q: 'a'.repeat(257) }).success, false);
+  assert.deepEqual(libraryQuerySchema.parse({ unfiled: true, cursor: '1700000000000:artifact-id' }), { q: '', status: 'all', unfiled: true, cursor: '1700000000000:artifact-id' });
+  assert.equal(libraryQuerySchema.safeParse({ project: 'Alpha', unfiled: true }).success, false);
+  assert.equal(libraryQuerySchema.safeParse({ project: 'Alpha', unfiled: false }).success, true);
+  assert.equal(libraryQuerySchema.safeParse({ cursor: 'artifact-id' }).success, false);
   assert.deepEqual(listSchema.parse({}), { limit: 25 });
   assert.equal(listSchema.safeParse({ q: 'title' }).success, false);
   assert.equal(listSchema.safeParse({ status: 'published' }).success, false);

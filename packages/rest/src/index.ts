@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { scopes } from '@artifacts/config';
-import { ArtifactError, batchSchema, createSchema, exportSchema, historySchema, listSchema, listSharesSchema, moveSchema, publishSchema, readByIdSchema, readSchema, searchSchema, shareSchema, unshareSchema, updateSchema } from '@yargote/artifacts-contracts';
+import { ArtifactError, batchSchema, createSchema, exportSchema, historySchema, libraryQuerySchema, listSchema, listSharesSchema, moveSchema, publishSchema, readByIdSchema, readSchema, searchSchema, shareSchema, unshareSchema, updateSchema } from '@yargote/artifacts-contracts';
 import { canonicalResource, protectedResourceMetadataUrl, restBase } from '@yargote/artifacts-contracts/http';
 import { compactArtifactRead, summarizeRevision } from '@yargote/artifacts-contracts/workflow';
 import type { ArtifactStore } from '@artifacts/artifacts';
@@ -13,8 +13,9 @@ const shareBodySchema = shareSchema.omit({ artifactId: true });
 const unshareBodySchema = unshareSchema.pick({ requestId: true });
 type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
 type Scope = 'artifacts:read' | 'artifacts:write' | 'artifacts:publish';
-const routePolicies = {
+export const routePolicies = {
   identity: { GET: 'artifacts:read' },
+  library: { GET: 'artifacts:read' },
   projects: { GET: 'artifacts:read' },
   lookup: { GET: 'artifacts:read' },
   search: { GET: 'artifacts:read' },
@@ -62,13 +63,16 @@ async function body(request: Request): Promise<unknown> {
   } finally { reader.releaseLock(); }
 }
 
-function query(url: URL, allowed: readonly string[], integers: readonly string[] = []): Record<string, unknown> {
+function query(url: URL, allowed: readonly string[], integers: readonly string[] = [], booleans: readonly string[] = []): Record<string, unknown> {
   const result: Record<string, unknown> = {};
   for (const [key, value] of url.searchParams) {
     if (!allowed.includes(key) || Object.hasOwn(result, key)) throw new HttpFailure(400, 'invalid_input', 'Unknown or repeated query parameter', { parameter: key });
     if (integers.includes(key)) {
       if (!/^(0|[1-9]\d*)$/.test(value) || !Number.isSafeInteger(Number(value))) throw new HttpFailure(400, 'invalid_input', 'Use an integer query parameter', { parameter: key });
       result[key] = Number(value);
+    } else if (booleans.includes(key)) {
+      if (value !== 'true' && value !== 'false') throw new HttpFailure(400, 'invalid_input', 'Use true or false', { parameter: key });
+      result[key] = value === 'true';
     } else result[key] = value;
   }
   return result;
@@ -100,6 +104,7 @@ export function createArtifactRestApp(config: BearerConfig, artifacts: ArtifactS
       catch { return failure(400, 'invalid_input', 'Malformed route identifier'); }
       const [collection, artifactId, section, itemId, action] = segments;
       const route: RouteName | null = collection === 'identity' && segments.length === 1 ? 'identity'
+        : collection === 'library' && segments.length === 1 ? 'library'
         : collection === 'projects' && segments.length === 1 ? 'projects'
         : collection === 'lookup' && segments.length === 1 ? 'lookup'
         : collection === 'search' && segments.length === 1 ? 'search'
@@ -140,6 +145,7 @@ export function createArtifactRestApp(config: BearerConfig, artifacts: ArtifactS
         const result = await artifacts.read(actor, input);
         return json(input.response === 'compact' ? await compactArtifactRead(result) : result);
       }
+      if (route === 'library') return json(await artifacts.library(actor, libraryQuerySchema.parse(query(url, ['q', 'status', 'project', 'unfiled', 'cursor'], [], ['unfiled']))));
       if (route === 'search') return json(await artifacts.search(actor, searchSchema.parse(query(url, ['query', 'project', 'limit', 'cursor'], ['limit']))));
       if (route === 'history') {
         const input = historySchema.parse({ artifactId, ...query(url, ['limit', 'beforeSequence', 'response'], ['limit', 'beforeSequence']) });
