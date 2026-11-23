@@ -19,7 +19,7 @@ const previewCookie = (artifactId: string) => `${previewPrefix}${base64url(new T
 /** A reader steps through many artifacts within a cookie's lifetime, so a redeem keeps only the newest previews, by issue time because expiries cap at the session's end, to bound the Cookie header. */
 const previewLimit = 8;
 const publicationRoute = /^\/a\/([^/]+)(?:\/r\/([^/]+)\/(content|files\/(.+)))?$/;
-const previewRoute = /^\/p\/([^/]+)\/r\/([^/]+)(?:\/(content))?$/;
+const previewRoute = /^\/p\/([^/]+)\/r\/([^/]+)(?:\/(content|files\/(.+)))?$/;
 const base64url = (value: Uint8Array) => btoa(String.fromCharCode(...value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const random = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
 const privateHeaders = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cross-origin-opener-policy': 'same-origin' };

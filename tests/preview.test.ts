@@ -153,7 +153,9 @@ test('the publication Worker redeems a preview once, keeps a preview cookie, and
     assert((await content.text()).includes('<h1>Second</h1>'), 'the owner reads the unpublished head');
     assert.equal((await get(`/p/${artifactId}/r/${headId}/content`, cookie)).status, 403, 'content opens only inside its frame');
     assert.equal((await get(`/p/${artifactId}/r/${firstId}`, cookie)).status, 401, 'the cookie opens only its revision');
-    assert.equal((await get(`/p/${artifactId}/r/${headId}/files/notes.txt`, cookie)).status, 404, 'a preview serves no files');
+    assert.equal((await get(`/p/${artifactId}/r/${headId}/files/missing.txt`, cookie)).status, 404);
+    assert.equal((await get(`/p/${artifactId}/r/${firstId}/files/notes.txt`, cookie)).status, 401, 'the cookie opens only its revision\'s files');
+    assert.equal((await get(`/p/${artifactId}/r/${headId}/files/notes.txt`)).status, 401, 'a file needs the preview cookie');
     assert.equal((await get(`/a/${artifactId}`, cookie)).status, 303, 'a preview cookie is not a publication viewer');
     const otherId = (await app.artifact()).artifactId;
     assert.equal((await get(`/p/${otherId}/r/${headId}`, cookie, { 'user-agent': chrome })).status, 401, 'the cookie opens only its artifact');
@@ -173,6 +175,12 @@ test('the publication Worker redeems a preview once, keeps a preview cookie, and
       assert.deepEqual([...previewed.headers], [...published.headers], `the preview content carries the publication content headers for ${agent}`);
       assert.equal(await previewed.text(), await published.text());
     }
+    const previewedFile = await get(`/p/${artifactId}/r/${headId}/files/notes.txt`, cookie);
+    const publishedFile = await get(`/a/${artifactId}/r/${headId}/files/notes.txt`, viewer);
+    assert.equal(previewedFile.status, 200);
+    assert.deepEqual([...previewedFile.headers], [...publishedFile.headers], 'the preview file carries the publication file headers');
+    assert.equal(await previewedFile.text(), 'notes');
+    assert.equal(await publishedFile.text(), 'notes');
   } finally { await app.close(); }
 });
 
