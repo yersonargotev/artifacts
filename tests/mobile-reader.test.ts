@@ -1,0 +1,129 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { HttpError, type LibraryResult } from '../packages/client/src/index.ts';
+import { publicationState } from '../apps/mobile/src/library.ts';
+import { firstPage, nextPages, type Tail } from '../apps/mobile/src/pages.ts';
+import { publishIntent } from '../apps/mobile/src/publish.ts';
+import { documentNotice, grantEvent, grantFailure, httpFailure, navigationOf, nextChrome, nextDocument, opening, positionText, publishableOf, readerPages, readingOrder, wantsMore, webViewFailure, type Chrome, type DocumentEvent, type DocumentLoad } from '../apps/mobile/src/reader.ts';
+import { joinSections, sectionPage, type LibraryItem } from '../apps/mobile/src/reading-list.ts';
+import { notices, SessionEnded } from '../apps/mobile/src/session-state.ts';
+
+const origin = 'https://artifacts-view.yersonargotev.workers.dev';
+const head = { revisionId: 'r2', sequence: 2, createdAt: '2026-11-01T00:00:00.000Z' };
+const item = (artifactId: string, project: string | null, publication: LibraryItem['publication'] = { state: 'unpublished' }): LibraryItem =>
+  ({ artifactId, title: artifactId, description: '', kind: 'html', project, slug: null, head, publication });
+const page = (items: LibraryItem[], nextCursor: string | null = null): LibraryResult => ({
+  items, nextCursor,
+  counts: { all: 9, published: 2, unpublished: 5, pending: 2 },
+  total: { count: 9, published: 2, pending: 2 },
+  unfiled: { count: 1, published: 0, pending: 0 },
+  projects: ['Alpha', 'Beta'].map((name) => ({ name, count: 3, published: 0, pending: 0, updatedAt: '2026-11-01T00:00:00.000Z' })),
+});
+const ids = (items: readonly LibraryItem[]) => items.map(({ artifactId }) => artifactId);
+const navigate = (url: string, isTopFrame: boolean, navigationType = 'other') => navigationOf({ url, isTopFrame, navigationType }, origin);
+
+test('the reader loads only the publication origin, sends tapped links and top-frame moves to a browser tab, and refuses the rest', () => {
+  assert.equal(navigate(`${origin}/preview?code=abc`, true), 'load');
+  assert.equal(navigate(`${origin}/p/a1/r/r2/content?view=static`, false), 'load', 'the iframe content');
+  assert.equal(navigate(origin, true), 'load');
+  assert.equal(navigate('about:blank', false), 'load');
+  assert.equal(navigate('about:srcdoc', false), 'load');
+  assert.equal(navigate('https://example.com/docs', true), 'browser');
+  assert.equal(navigate('http://example.com/', false, 'click'), 'browser', 'a link tapped inside the iframe');
+  assert.equal(navigate('https://tracker.example.com/frame', false), 'refuse', 'an iframe that loads another site by itself');
+  for (const url of ['mailto:someone@example.com', 'tel:+34600000000', 'artifacts://open', 'javascript:alert(1)', 'data:text/html,hi', 'file:///etc/hosts']) {
+    assert.equal(navigate(url, true, 'click'), 'refuse', url);
+  }
+  for (const url of [`${origin}.evil.test/p`, `${origin}@evil.test/`, `${origin}:8443/p`, origin.replace('https:', 'http:')]) {
+    assert.notEqual(navigate(url, true), 'load', url);
+  }
+});
+
+test('the reader steps over the rows in the order the grouped list shows them', () => {
+  const scope = { kind: 'all' } as const;
+  const first = sectionPage(page([item('b1', 'Beta'), item('u1', null), item('a1', 'Alpha')], 'c1'), scope);
+  const loaded = nextPages(nextPages(firstPage(first), { kind: 'requested' }), { kind: 'loaded', cursor: 'c1', page: sectionPage(page([item('u2', null), item('a2', 'Alpha')]), scope) });
+  assert.deepEqual(ids(readingOrder(joinSections(loaded.items))), ['a1', 'b1', 'u1', 'a2', 'u2'], 'each page groups by project, so the order is not the raw row order');
+  assert.deepEqual(readingOrder([]), []);
+});
+
+test('a library row carries what publishing needs, so the reader offers Publicar only when the head is not the published revision', () => {
+  const unpublished = publishableOf(item('a1', null));
+  assert.equal(publicationState(unpublished), 'unpublished');
+  assert.deepEqual(publishIntent(unpublished, 'request-1'), { input: { requestId: 'request-1', artifactId: 'a1', revisionId: 'r2', expectedPublicationVersion: 0 }, sequence: 2 });
+
+  const url = 'https://artifacts-view.yersonargotev.workers.dev/a/a1';
+  const published = publishableOf(item('a1', null, { state: 'published', url, version: 3, revision: head }));
+  assert.deepEqual(published.publication, { revisionId: 'r2', version: 3, url });
+  assert.equal(publicationState(published), 'published');
+  assert.equal(publishIntent(published, 'request-2'), undefined);
+
+  const pending = publishableOf(item('a1', null, { state: 'pending', url, version: 3, revision: { revisionId: 'r1', sequence: 1, createdAt: head.createdAt } }));
+  assert.equal(publicationState(pending), 'pending');
+  assert.deepEqual(publishIntent(pending, 'request-3')?.input, { requestId: 'request-3', artifactId: 'a1', revisionId: 'r2', expectedPublicationVersion: 3 });
+});
+
+test('a document asks for a grant, loads it, and shows it; a retry asks for a new grant and the old attempt is ignored', () => {
+  const run = (events: DocumentEvent[], from: DocumentLoad = opening) => events.reduce(nextDocument, from);
+  const url = `${origin}/preview?code=one`;
+  assert.deepEqual(run([{ kind: 'granted', attempt: 1, url }]), { kind: 'loading', attempt: 1, url });
+  assert.deepEqual(run([{ kind: 'granted', attempt: 1, url }, { kind: 'loaded', attempt: 1 }]), { kind: 'shown', attempt: 1, url });
+
+  const offline = run([{ kind: 'failed', attempt: 1, reason: 'offline', message: 'x' }]);
+  assert.deepEqual(offline, { kind: 'failed', attempt: 1, reason: 'offline', message: 'x' });
+  const retried = run([{ kind: 'retried' }], offline);
+  assert.deepEqual(retried, { kind: 'granting', attempt: 2 });
+  assert.deepEqual(run([{ kind: 'granted', attempt: 1, url }, { kind: 'failed', attempt: 1, reason: 'rejected', message: 'late' }], retried), retried, 'results of a superseded attempt change nothing');
+  const second = `${origin}/preview?code=two`;
+  assert.deepEqual(run([{ kind: 'granted', attempt: 2, url: second }, { kind: 'loaded', attempt: 2 }], retried), { kind: 'shown', attempt: 2, url: second });
+
+  const shown = run([{ kind: 'granted', attempt: 1, url }, { kind: 'loaded', attempt: 1 }]);
+  assert.deepEqual(run([{ ...httpFailure(401), attempt: 1 }], shown), { kind: 'failed', attempt: 1, reason: 'rejected', message: 'HTTP 401' }, 'an HTTP error after the load still fails the page');
+  assert.deepEqual(run([{ ...httpFailure(403), attempt: 1 }, { kind: 'loaded', attempt: 1 }], run([{ kind: 'granted', attempt: 1, url }])).kind, 'failed', 'a load that follows an HTTP error does not hide it');
+});
+
+test('a grant off the publication origin is refused before the WebView loads it', () => {
+  assert.deepEqual(grantEvent(3, `${origin}/preview?code=a`, origin), { kind: 'granted', attempt: 3, url: `${origin}/preview?code=a` });
+  const refused = grantEvent(3, 'https://evil.test/preview?code=a', origin);
+  assert.equal(refused.kind === 'failed' && refused.reason, 'rejected');
+});
+
+test('grant and WebView failures read as offline or rejected, and an expired session ends it', () => {
+  assert.deepEqual(grantFailure(new HttpError(0, 'network_error', 'The server request failed')), { kind: 'failed', reason: 'offline', message: 'The server request failed' });
+  assert.deepEqual(grantFailure(new HttpError(0, 'timeout', 'timed out')), { kind: 'failed', reason: 'offline', message: 'timed out' });
+  assert.deepEqual(grantFailure(new HttpError(404, 'not_found', 'Artifact not found')), { kind: 'failed', reason: 'rejected', message: 'Artifact not found' });
+  assert.deepEqual(grantFailure(new HttpError(401, 'unauthenticated', 'A valid bearer token is required')), { kind: 'unauthorized', notice: notices.expired });
+  assert.deepEqual(grantFailure(new SessionEnded()), { kind: 'unauthorized' });
+
+  assert.equal(webViewFailure({ domain: 'NSURLErrorDomain', code: -1009, description: 'd' }).reason, 'offline', 'iOS not connected');
+  assert.equal(webViewFailure({ code: -2, description: 'd' }).reason, 'offline', 'Android host lookup');
+  assert.deepEqual(webViewFailure({ domain: 'NSURLErrorDomain', code: -1202, description: 'The certificate is invalid' }), { kind: 'failed', reason: 'rejected', message: 'The certificate is invalid' });
+  assert.equal(webViewFailure({ domain: 'WebKitErrorDomain', code: -1009, description: 'd' }).reason, 'rejected');
+  assert.equal(webViewFailure({ code: -11, description: 'SSL' }).reason, 'rejected');
+
+  assert.equal(documentNotice({ reason: 'offline', message: 'x' }), 'Sin conexión. Conéctate para leer este artefacto.');
+  assert.equal(documentNotice(httpFailure(500)), 'No se pudo abrir este artefacto: HTTP 500');
+});
+
+test('the chrome hides after the finger moves up the threshold, returns after it moves down, and counts from where the finger turned', () => {
+  const travel = (points: number[], from: Chrome = { shown: true, anchor: points[0]! }) => points.reduce(nextChrome, from);
+  assert.equal(travel([500, 490, 480]).shown, true, 'less than 24 points up');
+  assert.equal(travel([500, 476]).shown, false);
+  assert.equal(travel([500, 476, 490]).shown, false, 'less than 24 points back down');
+  assert.equal(travel([500, 476, 300, 320, 324]).shown, true, 'down 24 from the highest point');
+  assert.equal(travel([500, 600, 580, 576]).shown, false, 'up 24 from the lowest point');
+});
+
+test('the pager shows its position, ends with a loading page while rows remain, and asks for more near the last loaded row', () => {
+  const rows = [item('a1', null), item('a2', null), item('a3', null)];
+  const more: Tail = { kind: 'more', cursor: 'c1' };
+  assert.equal(positionText(0, 40, 3), '1 de 40');
+  assert.equal(positionText(2, 0, 3), '3 de 3', 'without a count the loaded rows are the total');
+  assert.equal(readerPages(rows, { kind: 'end' }).length, rows.length, 'no loading page after the last row');
+  assert.equal(readerPages(rows, more).length, rows.length + 1, 'a loading page follows the loaded rows');
+  assert.equal(wantsMore(2, rows.length, more), true, 'the last loaded row asks for more');
+  assert.equal(wantsMore(0, rows.length, more), false, 'an earlier row does not');
+  for (const tail of [{ kind: 'loading', cursor: 'c1' }, { kind: 'failed', cursor: 'c1', error: new HttpError(0, 'network_error', 'x') }, { kind: 'end' }] satisfies Tail[]) {
+    assert.equal(wantsMore(2, rows.length, tail), false, tail.kind);
+  }
+});

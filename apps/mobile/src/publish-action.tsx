@@ -14,7 +14,7 @@ const failureNotice = (state: Extract<Publish, { kind: 'failed' }>) => ({
   rejected: `No se pudo publicar: ${state.error.message}`,
 })[state.reason];
 
-function usePublish(refresh: () => Promise<void>) {
+export function usePublish(refresh: () => Promise<void>) {
   const [state, setState] = useState<Publish>({ kind: 'idle' });
   // Two taps can land before React re-renders, so the guard reads the state synchronously.
   const current = useRef(state);

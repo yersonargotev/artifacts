@@ -2,6 +2,7 @@ import { projectTones, type ProjectTone } from '@artifacts/palette';
 import type { LibraryInput, LibraryResult } from '@yargote/artifacts-client';
 import { projectParam } from './library.ts';
 import type { Page } from './pages.ts';
+import { unreachable, type ClientError } from './screen.ts';
 import { queryParam } from './search.ts';
 
 export type LibraryItem = LibraryResult['items'][number];
@@ -85,6 +86,9 @@ export function joinSections(sections: readonly Section[]): Section[] {
   }
   return joined;
 }
+
+export const moreArtifactsFailure = (error: ClientError) =>
+  unreachable(error) ? 'Sin conexión. No se pudieron cargar más artefactos.' : `No se pudieron cargar más artefactos: ${error.message}`;
 
 export type Shown = { filters: Filters; page: LibraryResult };
 

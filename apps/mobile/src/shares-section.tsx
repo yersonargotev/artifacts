@@ -9,7 +9,7 @@ import { busy, message, next, send as sendWrite, type Intent, type ShareWrite, t
 import { useTheme } from './theme.ts';
 import type { Read } from './use-read.ts';
 
-// The detail owns the share list read, so its pull to refresh reloads the list too.
+// The caller owns the share list read, so its refresh reloads the list too.
 export function SharesSection({ artifactId, published, read }: { artifactId: string; published: boolean; read: Read<ListSharesResult> }) {
   const theme = useTheme();
   const [write, setWrite] = useState<ShareWrite>({ kind: 'idle' });
@@ -55,6 +55,7 @@ export function SharesSection({ artifactId, published, read }: { artifactId: str
         value={email}
         onChangeText={setEmail}
         placeholder="Correo electrónico"
+        accessibilityLabel="Correo electrónico"
         autoCapitalize="none"
         autoComplete="email"
         autoCorrect={false}
@@ -77,7 +78,7 @@ export function SharesSection({ artifactId, published, read }: { artifactId: str
   );
 }
 
-// The detail above already shows the offline banner, so the list shows only what it last saw, or why it has nothing to show.
+// The caller shows the offline banner, so the list shows only what it last saw, or why it has nothing to show.
 function ShareList({ read: { screen, refresh }, locked, ask }: { read: Read<ListSharesResult>; locked: boolean; ask: (share: Share) => void }) {
   const theme = useTheme();
   const items = cachedOf(screen)?.data.items;
