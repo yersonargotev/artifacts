@@ -22,7 +22,7 @@ const openWindow: Handler<'onOpenWindow'> = ({ nativeEvent: { targetUrl } }) => 
 };
 
 // The reader mounts this only for the page on screen: Android's incognito mode clears the app-wide cookie jar on every mount, so a preloaded neighbour would race the current page's preview cookie.
-export function DocumentView({ artifactId, chrome }: { artifactId: string; chrome: ChromeControl }) {
+export function DocumentView({ artifactId, revisionId, chrome }: { artifactId: string; revisionId: string; chrome: ChromeControl }) {
   const theme = useTheme();
   const [load, dispatch] = useReducer(nextDocument, opening);
   const gestures = useChromeGestures(chrome);
@@ -30,12 +30,12 @@ export function DocumentView({ artifactId, chrome }: { artifactId: string; chrom
 
   useEffect(() => {
     if (granting === undefined) return;
-    void artifacts.preview({ artifactId }).then((grant) => dispatch(grantEvent(granting, grant.url, publicationOrigin)), async (error: unknown) => {
+    void artifacts.preview({ artifactId, revisionId }).then((grant) => dispatch(grantEvent(granting, grant.url, publicationOrigin)), async (error: unknown) => {
       const outcome = grantFailure(error);
       if (outcome.kind === 'unauthorized') return endSession(outcome.notice);
       dispatch({ ...outcome, attempt: granting });
     });
-  }, [artifactId, granting]);
+  }, [artifactId, revisionId, granting]);
 
   if (load.kind === 'failed') {
     return (

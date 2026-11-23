@@ -1,5 +1,5 @@
 import type { CompactArtifactRead } from '@yargote/artifacts-client';
-import type { Tail } from './pages.ts';
+import type { Page, Tail } from './pages.ts';
 import type { LibraryItem, Section } from './reading-list.ts';
 import { failure } from './screen.ts';
 
@@ -16,7 +16,15 @@ export function publishableOf(item: LibraryItem): Publishable {
   };
 }
 
+/** The document, the header and Publicar name this one revision: the row's head, until a read after a publish attempt replaces it. The server's head may be newer. */
+export const previewOf = ({ artifactId, headRevisionId }: Publishable) => ({ artifactId, revisionId: headRevisionId });
+
 export const readingOrder = (sections: readonly Section[]): LibraryItem[] => sections.flatMap((section) => section.data);
+
+/** The reader opens on a copy of the loaded rows and loads the next pages itself, so a list load that lands while it is open cannot move the artifact on screen. */
+export const readerRows = (items: readonly LibraryItem[], tail: Tail): Page<LibraryItem> => ({ items, nextCursor: tail.kind === 'end' ? null : tail.cursor });
+
+export const readingPage = (page: Page<Section>): Page<LibraryItem> => ({ items: readingOrder(page.items), nextCursor: page.nextCursor });
 
 export type ReaderPage = { kind: 'artifact'; item: LibraryItem } | { kind: 'tail'; tail: Exclude<Tail, { kind: 'end' }> };
 
@@ -39,8 +47,8 @@ const onOrigin = (url: string, origin: string) => url === origin || ['/', '?', '
 
 export const webUrl = (url: string) => /^https?:\/\//i.test(url);
 
-// Another scheme would hand untrusted content a way to launch other apps.
-export function navigationOf(request: { url: string; isTopFrame: boolean; navigationType: string }, origin: string): Navigation {
+// Another scheme would hand untrusted content a way to launch other apps. Android's event carries neither the frame nor the navigation type, so it refuses every off-origin move.
+export function navigationOf(request: { url: string; isTopFrame?: boolean; navigationType?: string }, origin: string): Navigation {
   if (onOrigin(request.url, origin) || blankFrames.has(request.url)) return 'load';
   return webUrl(request.url) && (request.isTopFrame || request.navigationType === 'click') ? 'browser' : 'refuse';
 }

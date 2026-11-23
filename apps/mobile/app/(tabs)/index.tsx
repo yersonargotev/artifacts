@@ -4,10 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ActivityIndicator, FlatList, Modal, Pressable, RefreshControl, SectionList, StyleSheet, Text, TextInput, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { artifacts } from '../../src/api.ts';
-import { Reader } from '../../src/artifact-reader.tsx';
+import { Reader, type ReaderList } from '../../src/artifact-reader.tsx';
 import { publicationLabels } from '../../src/library.ts';
 import type { Tail } from '../../src/pages.ts';
-import { readingOrder } from '../../src/reader.ts';
+import { readerRows, readingOrder, readingPage } from '../../src/reader.ts';
 import { filtersOf, joinSections, kindLabels, libraryQuery, moreArtifactsFailure, paramsOf, relativeTime, sameScope, scopeChoices, scopeLabel, sectionPage, statusTabs, tabCounts, type FilterParams, type Filters, type LibraryItem, type Scope, type ScopeChoice, type Section, type Shown } from '../../src/reading-list.ts';
 import { cachedOf, staleNotice, unreachable } from '../../src/screen.ts';
 import { debounceMs } from '../../src/search.ts';
@@ -26,7 +26,8 @@ export default function ReadingList() {
   const [shown, setShown] = useState<Shown>();
   if (data && data !== shown?.page) setShown({ filters, page: data });
   const first = useMemo(() => data && sectionPage(data, filters.scope), [data, filters.scope]);
-  const { pages, loadMore, retry } = usePages(first, async (cursor) => sectionPage(await artifacts.library({ ...query, cursor }), filters.scope));
+  const fetchSections = async (cursor: string) => sectionPage(await artifacts.library({ ...query, cursor }), filters.scope);
+  const { pages, loadMore, retry } = usePages(first, fetchSections);
   const sections = useMemo(() => pages && joinSections(pages.items), [pages]);
   const listKey = JSON.stringify(query);
   const [kept, setKept] = useState<{ key: string; sections: Section[] }>();
@@ -37,22 +38,13 @@ export default function ReadingList() {
   const filtered = filters.q !== '' || filters.status !== 'all';
   const now = new Date();
   const order = useMemo(() => (visible ? readingOrder(visible.sections) : []), [visible?.sections]);
-  const [reading, setReading] = useState<{ start: number; open: boolean; key: number }>();
-  // A refresh replaces the loaded pages with the first one, so the list reloads only once the reader closes, and only after it changed something.
-  const changed = useRef(false);
-  const open = useRef(false);
-  // A publish that lands after the reader closed refreshes the list at once.
-  const markChanged = useCallback(() => { if (open.current) changed.current = true; else void read.refresh(); }, [read.refresh]);
+  const [reading, setReading] = useState<{ key: number; open: boolean; start: number; list: ReaderList }>();
+  const refresh = useCallback(() => void read.refresh(), [read.refresh]);
   const openReader = (item: LibraryItem) => {
-    changed.current = false;
-    open.current = true;
-    setReading((current) => ({ start: order.indexOf(item), open: true, key: (current?.key ?? 0) + 1 }));
+    const list: ReaderList = { rows: readerRows(order, pages?.tail ?? { kind: 'end' }), total: data?.counts[filters.status] ?? 0, fetchPage: async (cursor) => readingPage(await fetchSections(cursor)) };
+    setReading((current) => ({ key: (current?.key ?? 0) + 1, open: true, start: order.indexOf(item), list }));
   };
-  const closeReader = () => {
-    open.current = false;
-    setReading((current) => current && { ...current, open: false });
-    if (changed.current) void read.refresh();
-  };
+  const closeReader = () => setReading((current) => current && { ...current, open: false });
 
   if (read.screen.kind === 'signed-out') return null;
   return (
@@ -92,9 +84,10 @@ export default function ReadingList() {
         {reading && (
           <Reader
             key={reading.key}
-            list={{ items: order, tail: pages?.tail ?? { kind: 'end' }, total: data?.counts[filters.status] ?? 0, tone, loadMore, retry }}
+            list={reading.list}
             start={reading.start}
-            onChanged={markChanged}
+            tone={tone}
+            onChanged={refresh}
             onClose={closeReader}
           />
         )}

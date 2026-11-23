@@ -9,22 +9,24 @@ import { artifacts } from './api.ts';
 import { ArtifactDetail } from './artifact-detail.tsx';
 import { DocumentView, type ChromeControl } from './document-view.tsx';
 import { publicationLabels, publicationState } from './library.ts';
-import type { Tail } from './pages.ts';
+import type { Page, Tail } from './pages.ts';
 import { publishIntent, type Publish, type PublishEvent } from './publish.ts';
 import { usePublish } from './publish-action.tsx';
-import { positionText, publishableOf, readerPages, wantsMore, type Publishable } from './reader.ts';
+import { positionText, previewOf, publishableOf, readerPages, wantsMore, type Publishable } from './reader.ts';
 import { moreArtifactsFailure, relativeTime, type LibraryItem } from './reading-list.ts';
 import { failure, staleNotice } from './screen.ts';
 import { endSession } from './session.ts';
 import { SharesSection } from './shares-section.tsx';
 import { stateColor, useTheme } from './theme.ts';
+import { usePages } from './use-pages.ts';
 import { useRead } from './use-read.ts';
 
-export type ReaderList = { items: readonly LibraryItem[]; tail: Tail; total: number; tone: (project: string) => ProjectTone; loadMore: () => void; retry: () => void };
+/** Taken from the list when the reader opens and never replaced while it stays open. */
+export type ReaderList = { rows: Page<LibraryItem>; total: number; fetchPage: (cursor: string) => Promise<Page<LibraryItem>> };
 
 const animate = () => LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
 
-export function Reader({ list, start, onChanged, onClose }: { list: ReaderList; start: number; onChanged: () => void; onClose: () => void }) {
+export function Reader({ list, start, tone, onChanged, onClose }: { list: ReaderList; start: number; tone: (project: string) => ProjectTone; onChanged: () => void; onClose: () => void }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -32,7 +34,9 @@ export function Reader({ list, start, onChanged, onClose }: { list: ReaderList; 
   const [chromeShown, setChromeShown] = useState(true);
   const [fullscreen, setFullscreen] = useState(false);
   const [reread, setReread] = useState<Record<string, Publishable>>({});
-  const { items, tail, total, loadMore } = list;
+  const { total } = list;
+  const { pages: loaded, loadMore, retry } = usePages(list.rows, list.fetchPage);
+  const { items, tail } = loaded!;
   const pages = readerPages(items, tail);
   // An empty next page removes the tail page the reader may be on.
   const current = Math.min(index, pages.length - 1);
@@ -49,16 +53,15 @@ export function Reader({ list, start, onChanged, onClose }: { list: ReaderList; 
   const toggleFullscreen = () => { animate(); setFullscreen(!fullscreen); setChromeShown(fullscreen); };
 
   const refresh = useCallback(async (artifactId: string) => {
-    onChanged();
     try {
       const artifact = await artifacts.read({ artifactId, response: 'compact' });
       setReread((previous) => ({ ...previous, [artifactId]: artifact }));
     } catch (error) {
-      // The row's facts stay on screen; the list reads them again when the reader closes.
+      // The row's facts stay on screen.
       const outcome = failure(error);
       if (outcome.kind === 'unauthorized') await endSession(outcome.notice);
     }
-  }, [onChanged]);
+  }, []);
 
   return (
     <View style={[styles.fill, { backgroundColor: theme.bg }]} onAccessibilityEscape={onClose}>
@@ -83,14 +86,14 @@ export function Reader({ list, start, onChanged, onClose }: { list: ReaderList; 
                 position={positionText(at, total, items.length)}
                 current={at === current}
                 chrome={chrome}
-                tone={list.tone}
+                tone={tone}
                 onClose={onClose}
                 onFullscreen={toggleFullscreen}
                 onChanged={onChanged}
                 refresh={refresh}
               />
             ) : (
-              <TailPage tail={page.tail} position={positionText(at, total, items.length)} onClose={onClose} retry={list.retry} />
+              <TailPage tail={page.tail} position={positionText(at, total, items.length)} onClose={onClose} retry={retry} />
             )}
           </View>
         )}
@@ -107,14 +110,16 @@ export function Reader({ list, start, onChanged, onClose }: { list: ReaderList; 
 type Tool = { label: string; short?: string; icon: string; run: () => void; disabled?: boolean };
 
 function ArtifactPage({ item, publishable, position, current, chrome, tone, onClose, onFullscreen, onChanged, refresh }: {
-  item: LibraryItem; publishable: Publishable; position: string; current: boolean; chrome: ChromeControl; tone: ReaderList['tone'];
+  item: LibraryItem; publishable: Publishable; position: string; current: boolean; chrome: ChromeControl; tone: (project: string) => ProjectTone;
   onClose: () => void; onFullscreen: () => void; onChanged: () => void; refresh: (artifactId: string) => Promise<void>;
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const [sheet, setSheet] = useState<'share' | 'details'>();
   const { artifactId } = item;
-  const { state: publish, dispatch, send } = usePublish(() => refresh(artifactId));
+  const { state: publish, dispatch, send: sendPublish } = usePublish(() => refresh(artifactId));
+  // A timed-out publish may still have landed, so every attempt reloads the list.
+  const send = (event: PublishEvent) => sendPublish(event).finally(onChanged);
   const { publication } = publishable;
   const state = publicationState(publishable);
 
@@ -124,7 +129,7 @@ function ArtifactPage({ item, publishable, position, current, chrome, tone, onCl
     dispatch({ kind: 'asked', intent });
     Alert.alert(`¿Publicar la revisión ${intent.sequence}?`, 'Quien abra la publicación verá esta versión.', [
       { text: 'Cancelar', style: 'cancel', onPress: () => dispatch({ kind: 'cancelled' }) },
-      { text: 'Publicar', onPress: () => { onChanged(); void send({ kind: 'confirmed' }); } },
+      { text: 'Publicar', onPress: () => void send({ kind: 'confirmed' }) },
     ], { cancelable: true, onDismiss: () => dispatch({ kind: 'cancelled' }) });
   };
 
@@ -161,7 +166,7 @@ function ArtifactPage({ item, publishable, position, current, chrome, tone, onCl
       )}
       <PublishBanner state={publish} send={send} dispatch={dispatch} />
       <View style={styles.fill}>
-        {current ? <DocumentView artifactId={artifactId} chrome={chrome} /> : <View style={[styles.fill, { backgroundColor: theme.bg }]} />}
+        {current ? <DocumentView key={publishable.headRevisionId} {...previewOf(publishable)} chrome={chrome} /> : <View style={[styles.fill, { backgroundColor: theme.bg }]} />}
       </View>
       {chrome.shown ? (
         <View style={[styles.toolbar, { paddingBottom: insets.bottom, backgroundColor: theme.bgChrome, borderTopColor: theme.border }]}>
@@ -179,7 +184,7 @@ function ArtifactPage({ item, publishable, position, current, chrome, tone, onCl
         <ShareSheet artifactId={artifactId} published={publication !== null} />
       </Sheet>
       <Sheet visible={sheet === 'details'} title="Detalles" tall onClose={() => setSheet(undefined)}>
-        <ArtifactDetail artifactId={artifactId} onPublished={() => void refresh(artifactId)} />
+        <ArtifactDetail artifactId={artifactId} onPublished={() => { onChanged(); void refresh(artifactId); }} />
       </Sheet>
     </>
   );
@@ -314,7 +319,7 @@ const styles = StyleSheet.create({
   toolbar: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', paddingTop: 6, borderTopWidth: StyleSheet.hairlineWidth },
   tool: { alignItems: 'center', gap: 2, paddingVertical: 4, minWidth: 56 },
   disabled: { opacity: 0.4 },
-  toolIcon: { fontSize: 18 },
+  toolIcon: { fontSize: 18, lineHeight: 22 },
   toolLabel: { fontSize: 11 },
   exit: { position: 'absolute', alignSelf: 'center', borderWidth: StyleSheet.hairlineWidth, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 8 },
   sheet: { maxHeight: '75%', borderTopLeftRadius: 14, borderTopRightRadius: 14, paddingTop: 8 },
