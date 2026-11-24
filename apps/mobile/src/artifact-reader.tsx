@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { artifacts } from './api.ts';
 import { ArtifactDetail } from './artifact-detail.tsx';
 import { DocumentView, type ChromeControl } from './document-view.tsx';
+import { markChosen } from './open-timing.ts';
 import { publicationState } from './library.ts';
 import { StateLabel } from './list-row.tsx';
 import type { Page, Tail } from './pages.ts';
@@ -48,6 +49,7 @@ export function Reader({ list, start, tone, onChanged, onClose }: { list: Reader
   const chrome: ChromeControl = { shown: chromeShown, locked: fullscreen, show };
   const settle = (at: number) => {
     if (at === index) return;
+    markChosen('swipe');
     setIndex(at);
     if (!fullscreen && !chromeShown) show(true);
   };
