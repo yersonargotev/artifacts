@@ -1,6 +1,20 @@
 # Artifacts
 
-Artifacts stores versioned documents that agents author and people read, share and publish.
+Artifacts keeps versioned documents that agents write and people read in the panel, the publication page, and the mobile app.
+
+## Language
+
+**Artifact**:
+A retained, versioned piece of content owned by one person, with an immutable history of revisions.
+_Avoid_: File, note, doc
+
+**Page**:
+An artifact whose content is the value and whose look comes from the platform, so it follows the current house design.
+_Avoid_: Wiki entry, note
+
+**Document**:
+An artifact that carries its own look inside its content, so each revision renders the same forever.
+_Avoid_: Report, standalone artifact
 
 ## Reading
 
