@@ -6,6 +6,7 @@ export default defineConfig({
     ".agents/skills/*",
     "!.agents/skills/verify-artifacts",
     "!.agents/skills/verify-batch-concurrency",
+    "!.agents/skills/verify-mobile",
     ".claude/**",
     ".native/**",
     ".test-artifacts/**",

@@ -11,8 +11,8 @@ import { createSessionStore, type Tokens } from './session-store.ts';
 
 WebBrowser.maybeCompleteAuthSession();
 
-export const resource = 'https://artifacts-api.sparkydevs.com';
-export const publicationOrigin = 'https://artifacts-view.yersonargotev.workers.dev';
+export const resource = process.env.EXPO_PUBLIC_ARTIFACTS_API_URL ?? 'https://artifacts-api.sparkydevs.com';
+export const publicationOrigin = process.env.EXPO_PUBLIC_ARTIFACTS_VIEW_URL ?? 'https://artifacts-view.yersonargotev.workers.dev';
 const redirectUri = 'com.sparkydevs.artifacts:/oauth/callback';
 const scopes = ['openid', 'profile', 'offline_access', 'artifacts:read', 'artifacts:write', 'artifacts:publish'];
 

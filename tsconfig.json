@@ -19,6 +19,7 @@
     "scripts/**/*.ts",
     "tests/**/*.ts",
     ".agents/skills/verify-artifacts/scripts/**/*.ts",
+    ".agents/skills/verify-mobile/scripts/**/*.ts",
     "apps/cli/**/*.ts",
     "apps/rest/**/*.ts",
     "tools/**/*.ts",

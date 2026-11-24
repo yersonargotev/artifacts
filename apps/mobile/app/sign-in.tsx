@@ -13,7 +13,7 @@ export default function SignIn() {
       <Text style={[styles.title, { color: theme.text }]}>Artifacts</Text>
       <Text style={[styles.lead, { color: theme.text2 }]}>Inicia sesión con tu cuenta para ver tus artefactos y los que compartieron contigo.</Text>
       {notice && <Text accessibilityRole="alert" selectable style={[styles.notice, { color: theme.danger }]}>{notice}</Text>}
-      {pending ? <ActivityIndicator color={theme.text3} /> : <Button title="Iniciar sesión" color={theme.accent} onPress={() => { setPending(true); void signIn().finally(() => setPending(false)); }} />}
+      {pending ? <ActivityIndicator color={theme.text3} /> : <Button testID="sign-in" title="Iniciar sesión" color={theme.accent} onPress={() => { setPending(true); void signIn().finally(() => setPending(false)); }} />}
     </View>
   );
 }

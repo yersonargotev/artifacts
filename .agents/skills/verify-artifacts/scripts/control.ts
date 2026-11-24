@@ -1,12 +1,14 @@
 #!/usr/bin/env -S node --import tsx
 import assert from 'node:assert/strict';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
 import { once } from 'node:events';
+import { createServer as createHttpsServer, request as httpsRequest } from 'node:https';
 import { connect, createServer, type Server } from 'node:net';
 import { pipeline } from 'node:stream';
 import { mkdir, readFile, writeFile, appendFile, open, rm } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
+import { promisify } from 'node:util';
 import { serve } from '@hono/node-server';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 import { unzipSync, strFromU8 } from 'fflate';
@@ -31,7 +33,7 @@ const script = resolve(import.meta.filename);
 const features = ['identity', 'authoring', 'cli', 'projects', 'slugs', 'links', 'search', 'batch', 'screens', 'preview', 'publication', 'export', 'sharing', 'design'] as const;
 const scopes = 'openid profile offline_access artifacts:read artifacts:write artifacts:publish';
 type Feature = typeof features[number];
-type Instance = { id: string; pid: number; panelPid: number; build: string; ownerId: string; auth: string; api: string; mcp: string; panel: string; view: string; control: string; expiresAt: string };
+type Instance = { id: string; pid: number; panelPid: number; build: string; ownerId: string; auth: string; api: string; mcp: string; panel: string; view: string; viewCa?: string; control: string; expiresAt: string };
 type Credentials = { controlToken: string; accessToken: string; restAccessToken: string; password: string };
 type ToolResult = { isError?: boolean; structuredContent: Record<string, any> };
 let args: string[];
@@ -97,6 +99,17 @@ async function account(email: string, verified: boolean) {
   return created;
 }
 
+/** Node's fetch takes no CA, so a secure viewer is checked through node:https with the run's CA. Node fails to match ::1 against the 0:0:0:0:0:0:0:1 that LibreSSL writes in the SAN, and the run's CA signs only this leaf, so the chain alone proves the viewer. */
+async function viewStatus(instance: Instance, path: string) {
+  const url = `${instance.view}${path}`;
+  if (!instance.viewCa) return (await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(3000) })).status;
+  const ca = await readFile(instance.viewCa);
+  return new Promise<number>((done, reject) => {
+    const request = httpsRequest(url, { ca, timeout: 3000, checkServerIdentity: () => undefined }, (response) => { response.resume(); done(response.statusCode ?? 0); });
+    request.once('timeout', () => request.destroy(new Error(`Viewer timed out at ${url}`))).once('error', reject).end();
+  });
+}
+
 async function doctor() {
   const { instance, credentials } = await ownedInstance();
   assert.equal(hash(await readFile(entry)), instance.build, 'Panel build has not changed during the run');
@@ -104,8 +117,7 @@ async function doctor() {
     const response = await fetch(url, { signal: AbortSignal.timeout(3000) });
     assert.equal(response.status, 200, `Service responds at ${url}`);
   }
-  const denied = await fetch(`${instance.view}/a/doctor-nonexistent`, { redirect: 'manual', signal: AbortSignal.timeout(3000) });
-  assert.equal(denied.status, 303, 'Viewer starts protected admission without a cookie');
+  assert.equal(await viewStatus(instance, '/a/doctor-nonexistent'), 303, 'Viewer starts protected admission without a cookie');
   const identity = await tool(instance, credentials, 'whoami');
   assert.equal(identity.status, 200, 'MCP token remains active');
   assert.equal(identity.result?.structuredContent.userId, instance.ownerId, 'MCP identity matches disposable owner');
@@ -116,6 +128,22 @@ async function doctor() {
   const proof = { status: 'passed', checkedAt: new Date().toISOString(), instance: instance.id, pid: instance.pid, panelPid: instance.panelPid, build: instance.build, ownerId: instance.ownerId, surfaces: ['auth', 'mcp', 'rest', 'panel', 'view'], liveMcpSession: true, liveRestSession: true };
   await json(join(run, 'doctor.json'), proof);
   return { instance, credentials, proof };
+}
+
+const openssl = (...argv: string[]) => promisify(execFile)('openssl', argv);
+
+/** WebKit drops a Secure cookie over plain HTTP even on loopback, so an app WebView keeps the viewer's __Host- preview cookie only over HTTPS. Each run mints its own CA. The CA certificate stays in the run for a device to trust; both keys stay in runtime and die with cleanup. */
+async function viewCertificate() {
+  const dir = join(runtime, 'tls');
+  await mkdir(dir, { mode: 0o700 });
+  const ca = join(run, 'view-ca.pem');
+  const caKey = join(dir, 'ca.key');
+  const leaf = { key: join(dir, 'leaf.key'), request: join(dir, 'leaf.csr'), cert: join(dir, 'leaf.pem'), extensions: join(dir, 'leaf.ext') };
+  await openssl('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', caKey, '-out', ca, '-days', '1', '-subj', '/CN=Artifacts verification CA', '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign,cRLSign');
+  await openssl('req', '-newkey', 'rsa:2048', '-nodes', '-keyout', leaf.key, '-out', leaf.request, '-subj', '/CN=localhost');
+  await writeFile(leaf.extensions, 'subjectAltName=DNS:localhost,IP:127.0.0.1,IP:::1\nextendedKeyUsage=serverAuth\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\n', { mode: 0o600 });
+  await openssl('x509', '-req', '-in', leaf.request, '-CA', ca, '-CAkey', caKey, '-set_serial', `0x${randomBytes(8).toString('hex')}`, '-out', leaf.cert, '-days', '1', '-sha256', '-extfile', leaf.extensions);
+  return { ca, key: await readFile(leaf.key), cert: await readFile(leaf.cert) };
 }
 
 async function supervisor() {
@@ -135,9 +163,10 @@ async function supervisor() {
     servers.push(panelPort.forwarder, panelPort.reservation);
     const panelOrigin = `http://localhost:${panelPort.port}`;
     let viewHandler: (request: Request) => Promise<Response> = async () => new Response('Starting', { status: 503 });
-    const view = serve({ fetch: (request) => viewHandler(request), hostname: '::1', port: 0 });
+    const tls = args.includes('--secure-view') ? await viewCertificate() : undefined;
+    const view = serve({ fetch: (request) => viewHandler(request), hostname: '::1', port: 0, ...(tls ? { createServer: createHttpsServer, serverOptions: { key: tls.key, cert: tls.cert } } : {}) });
     servers.push(view);
-    const viewOrigin = `http://[::1]:${await listen(view)}`;
+    const viewOrigin = `${tls ? 'https' : 'http'}://[::1]:${await listen(view)}`;
     app = await fixture({ transport: 'combined', apiResource: true, dashboard: panelOrigin, publishOrigin: viewOrigin, allowGuests: args.includes('--allow-guests'), emailCode: args.includes('--email-code'), invitations: args.includes('--invitations') });
     const serviceSecret = randomBytes(32).toString('hex');
     const cookieSecret = randomBytes(32).toString('hex');
@@ -202,7 +231,7 @@ async function supervisor() {
       catch (error) { return Response.json({ error: error instanceof Error ? error.message : String(error) }, { status: 400 }); }
     } });
     servers.push(control);
-    const instance: Instance = { id, pid: process.pid, panelPid: panel.pid!, build: hash(await readFile(entry)), ownerId: app.ownerId, auth: app.config.origin, api: app.config.apiResource!, mcp: app.config.resource, panel: panelOrigin, view: viewOrigin, control: `http://127.0.0.1:${await listen(control)}/doctor`, expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() };
+    const instance: Instance = { id, pid: process.pid, panelPid: panel.pid!, build: hash(await readFile(entry)), ownerId: app.ownerId, auth: app.config.origin, api: app.config.apiResource!, mcp: app.config.resource, panel: panelOrigin, view: viewOrigin, viewCa: tls?.ca, control: `http://127.0.0.1:${await listen(control)}/doctor`, expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() };
     if (app.emailSink) await json(join(runtime, 'email-code.json'), { path: app.emailSink, databaseUrl: app.databaseUrl });
     await json(join(runtime, 'credentials.json'), { controlToken, accessToken: tokens.access_token, restAccessToken: restTokens.access_token, password: app.password } satisfies Credentials);
     await json(join(run, 'instance.json'), instance);
@@ -218,7 +247,7 @@ async function supervisor() {
   }
 }
 
-const launchFlags = () => ['--email-code', '--invitations', '--allow-guests'].filter((flag) => args.includes(flag));
+const launchFlags = () => ['--email-code', '--invitations', '--allow-guests', '--secure-view'].filter((flag) => args.includes(flag));
 
 /** The last lines of a log in this run, so a failed launch shows its cause in CI output that keeps no run directory. */
 const logTail = async (name: string) => readFile(join(run, name), 'utf8').then((text) => `--- ${name}\n${text.trimEnd().split('\n').slice(-40).join('\n')}\n`, () => '');
@@ -816,7 +845,7 @@ if (process.argv[1] && resolve(process.argv[1]) === script) try {
     const { accessToken: _accessToken, ...created } = await account(email, !args.includes('--unverified'));
     console.log(JSON.stringify({ ...created, credentials: accountFile(created.email) }));
   }
-  else throw new Error('Usage: control.ts run FEATURE... [--jobs N] [--headed] [--run PATH] | launch [--email-code] [--invitations] [--allow-guests] [--run PATH] | doctor --run PATH | drive FEATURE [--headed] --run PATH | account --email ADDRESS [--unverified] --run PATH | cleanup --run PATH');
+  else throw new Error('Usage: control.ts run FEATURE... [--jobs N] [--headed] [--run PATH] | launch [--email-code] [--invitations] [--allow-guests] [--secure-view] [--run PATH] | doctor --run PATH | drive FEATURE [--headed] --run PATH | account --email ADDRESS [--unverified] --run PATH | cleanup --run PATH');
 } catch (error) {
   // supervisor.log is the only record of why a supervisor exited, so serve keeps the error name and stack.
   if (process.argv[2] === 'serve') console.error(new Date().toISOString(), error);

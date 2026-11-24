@@ -1,0 +1,51 @@
+appId: com.sparkydevs.artifacts
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: sign-in
+# iOS asks whether the app may use the local origin to sign in.
+- runFlow:
+    when:
+      visible: Continue
+    commands:
+      - tapOn: Continue
+- extendedWaitUntil:
+    visible: Correo electrónico
+    timeout: 30000
+- tapOn: Correo electrónico
+- inputText: owner@example.test
+# Taps in the sign-in sheet miss while the keyboard animates. Enter on the email makes the browser's validation focus the empty password.
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      text: Contraseña
+      focused: true
+    timeout: 10000
+- inputText: ${MAESTRO_PASSWORD}
+- pressKey: Enter
+- runFlow:
+    when:
+      visible: Not Now
+    commands:
+      - tapOn: Not Now
+- extendedWaitUntil:
+    visible: Permitir acceso
+    timeout: 30000
+- tapOn: Permitir acceso
+- extendedWaitUntil:
+    visible: ".*Verify Markdown.*"
+    timeout: 30000
+- assertVisible: ".*Verify HTML.*"
+- takeScreenshot: list
+- tapOn: ".*Verify Markdown.*"
+- extendedWaitUntil:
+    visible: ".*Markdown body sentinel.*"
+    timeout: 30000
+- takeScreenshot: markdown
+- tapOn: Volver a la lista
+- tapOn: ".*Verify HTML.*"
+- extendedWaitUntil:
+    visible: ".*HTML body sentinel.*"
+    timeout: 30000
+- takeScreenshot: html
