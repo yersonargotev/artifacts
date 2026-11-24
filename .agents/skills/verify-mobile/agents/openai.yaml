@@ -1,0 +1,3 @@
+interface:
+  display_name: "Verificar app móvil"
+  short_description: "Prueba la app iOS con Maestro en un simulador"

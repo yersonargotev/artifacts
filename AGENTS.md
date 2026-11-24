@@ -14,12 +14,12 @@ A command passes through these layers. The test beside each layer covers it.
 | MCP | `apps/mcp/src/http.ts` | `tests/artifacts.test.ts` |
 | Client and CLI | `packages/client/src`, `apps/cli/src` | `tests/cli-client*.test.ts` |
 | Panel | `apps/dashboard/src` | `tests/panel*.test.ts`, `tests/panel-*.browser.proof.ts` |
-| Mobile app | `apps/mobile` | `tests/mobile-*.test.ts` (shell, library, reading list, reader, detail, shares, publish), `pnpm check`; screens verified by hand on a development build. See [docs/decisions/mobile-app.md](docs/decisions/mobile-app.md). |
+| Mobile app | `apps/mobile` | `tests/mobile-*.test.ts` (shell, library, reading list, reader, detail, shares, publish), `pnpm check`; `pnpm verify:mobile` on an iOS simulator. See [docs/decisions/mobile-app.md](docs/decisions/mobile-app.md). |
 | Publication page | `apps/publication/src` | `tests/publication.test.ts` |
 | Error monitoring | `packages/monitoring/src` | `tests/monitoring.test.ts`, `tests/error-reporting.test.ts` |
 | Database | `packages/db/src`, `packages/db/migrations` | `tests/database.test.ts` |
 
-Packy installs the skills in `.claude/skills/` and `.agents/skills/` from `packy.json` and `packy.lock.json`. Don't edit them. The project owns only `verify-artifacts` and `verify-batch-concurrency`, which live in `.agents/skills/` and are symlinked from `.claude/skills/`. To prove a change in the real panel, publication page, MCP, and CLI, use `verify-artifacts`.
+Packy installs the skills in `.claude/skills/` and `.agents/skills/` from `packy.json` and `packy.lock.json`. Don't edit them. The project owns only `verify-artifacts`, `verify-batch-concurrency`, and `verify-mobile`, which live in `.agents/skills/` and are symlinked from `.claude/skills/`. To prove a change in the real panel, publication page, MCP, and CLI, use `verify-artifacts`. To prove the iOS app, use `verify-mobile`.
 
 Decisions live in `docs/decisions/`. [docs/state-machines.md](docs/state-machines.md) lists every state machine with its invariants, transitions, and known findings; update it when you change a transition. Put reproduction scripts and scratch databases in `.test-artifacts/`, which git ignores. `packages/artifacts/src/index.ts` and `docs/decisions/wiki-pages.md` overflow one read. List the sections first, then read one range:
 
@@ -35,10 +35,11 @@ A new worktree has no `node_modules` and no native libsql build. Run `cp -R <mai
 ## Run checks
 
 - `pnpm check` type-checks the workspace and the panel.
-- `pnpm lint` runs `oxlint --deny-warnings` with Oxlint's default rules and the anti-slop rules in `tools/oxlint/anti-slop/`. Any warning or error fails it, locally and in CI. It skips the Packy skills in `.agents/skills/` except `verify-artifacts` and `verify-batch-concurrency`. For a justified exception, put `// oxlint-disable-next-line <rule> -- <reason>` on the line above.
+- `pnpm lint` runs `oxlint --deny-warnings` with Oxlint's default rules and the anti-slop rules in `tools/oxlint/anti-slop/`. Any warning or error fails it, locally and in CI. It skips the Packy skills in `.agents/skills/` except the three the project owns. For a justified exception, put `// oxlint-disable-next-line <rule> -- <reason>` on the line above.
 - `pnpm test` runs `tests/*.test.ts`. `pnpm test:rest-cli` runs the REST and CLI tests. `pnpm test:cli-skills` builds the packages and checks the skills that the CLI ships.
 - `pnpm test:browser` builds the panel and runs the Chrome proofs listed in `scripts/browser-proofs.ts`.
 - `pnpm verify <feature...>` builds the panel, runs each verify-artifacts drive in a fresh instance, and cleans up. CI runs every drive except `screens`. Run it after a panel UI or copy change.
+- `pnpm verify:mobile` builds the panel and the iOS app, then signs in and reads a Markdown and an HTML artifact on a simulator with Maestro. Run it after a change to `apps/mobile` or the preview route. It needs Xcode, Maestro, and Java 17, so CI does not run it.
 - `pnpm test:panel-monitoring` builds the panel Worker and runs it in workerd to prove that it reports an error to Sentry without user data. Run it after a change to `packages/monitoring` or the panel's Worker entry.
 - `node .agents/skills/verify-batch-concurrency/scripts/check.ts` model-checks the batch command with TLA+. Run it after a change to the batch command or its tables.
 

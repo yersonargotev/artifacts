@@ -62,6 +62,7 @@ export function DocumentView({ preview, chrome }: { preview: PreviewInput; chrom
         // incognito gives each iOS WebView its own store that dies with it, so a preview cookie never outlives the reader or the session.
         // Scripts stay off because the Worker renders the script-free page for app WebViews anyway.
         <WebView
+          testID="document"
           source={{ uri: load.url }}
           incognito
           javaScriptEnabled={false}
