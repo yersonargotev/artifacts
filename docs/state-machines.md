@@ -157,6 +157,7 @@ States: `NoCookie`, `Transaction(artifact, state)` (encrypted cookie named by a 
 | `NoCookie` | `GET /a/:id` without a viewer | — | a new `Transaction` beside any earlier one | `apps/publication/src/http.ts` `begin` |
 | `Transaction` | panel `/publication/open` | panel identity, `canView`, published | `Grant` | `index.ts` `issuePublicationGrant` |
 | `Grant` | `/callback` | the `state` cookie's state and artifact match, not expired | grant deleted, `Viewer` set, that transaction cookie cleared | `http.ts`, `index.ts` `consumePublicationGrant` |
+| `Grant` | `/callback` whose code, state, and artifact match and are not expired, but the live session, admission, or `canView` check fails | — | grant deleted, answers like a failed callback | `index.ts` `consume` |
 | `Transaction` | `/callback` that fails | — | only the callback `state`'s cookie cleared | `http.ts` |
 | `Viewer` | read | live session, admitted, `canView`, published | page | `index.ts` `readPublished` |
 | `Viewer` | content or file request for a revision that is no longer published | — | `Viewer`; answers 404 | `http.ts` |
@@ -172,6 +173,7 @@ States: `Grant(artifact, revision)` (`publication_grant` row whose `state` is th
 | --- | --- | --- | --- | --- |
 | — | `POST /v1/artifacts/:id/preview` | `artifacts:read`, live session, `canView`; the owner names any retained revision or gets the head, a shared user gets only the published one | `Grant` | `index.ts` `issuePreviewGrant` |
 | `Grant` | `GET /preview` | code, artifact, revision, and `/preview` match, not expired, live session, admitted, `canView` | grant deleted, `Preview` set, older previews past the newest eight cleared | `http.ts` `redeemPreview`, `index.ts` `consumePreviewGrant` |
+| `Grant` | `GET /preview` whose code, artifact, revision, and `/preview` match and are not expired, but the live session, admission, or `canView` check fails | — | grant deleted, answers 403, no cookie | `index.ts` `consume` |
 | `Grant` | `GET /preview` that fails, or arrives from another site (`Sec-Fetch-Site` is present and neither `none` nor `same-origin`) | — | answers 403, no cookie | `http.ts` |
 | `Preview` | page, content, or file request under `/p/:id/r/:rev` | the cookie names that revision; live session, admitted, `canView`; for a shared user the revision is still published | page | `index.ts` `readPreview` |
 | `Preview` | request for another revision, or without the cookie | — | `Preview`; answers 401 | `http.ts` |
