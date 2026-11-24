@@ -1,6 +1,6 @@
 import * as WebBrowser from 'expo-web-browser';
-import { useEffect, useReducer, useRef } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type GestureResponderEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { useEffect, useReducer, useRef, useState } from 'react';
+import { ActivityIndicator, Animated, Easing, Pressable, StyleSheet, Text, View, type GestureResponderEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import type { PreviewInput } from '@yargote/artifacts-client';
 import { WebView, type WebViewProps } from 'react-native-webview';
 import { artifacts } from './api.ts';
@@ -28,6 +28,7 @@ export function DocumentView({ preview, chrome }: { preview: PreviewInput; chrom
   const theme = useTheme();
   const [load, dispatch] = useReducer(nextDocument, opening);
   const gestures = useChromeGestures(chrome);
+  const cover = useLoadingCover(load.kind === 'shown');
   const granting = load.kind === 'granting' ? load.attempt : undefined;
   const { artifactId, revisionId } = preview;
   const trace = useRef<OpenTrace>(undefined);
@@ -77,13 +78,26 @@ export function DocumentView({ preview, chrome }: { preview: PreviewInput; chrom
           style={{ backgroundColor: theme.bg }}
         />
       )}
-      {load.kind !== 'shown' && (
-        <View testID="document-loading" style={[StyleSheet.absoluteFill, styles.center, { backgroundColor: theme.bg }]}>
+      {cover.covering && (
+        <Animated.View testID="document-loading" pointerEvents={load.kind === 'shown' ? 'none' : 'auto'} style={[StyleSheet.absoluteFill, styles.center, { backgroundColor: theme.bg, opacity: cover.opacity }]}>
           <ActivityIndicator color={theme.text3} />
-        </View>
+        </Animated.View>
       )}
     </View>
   );
+}
+
+// WebKit reports the load once the preview page paints, but the framed document paints a frame later, so cutting the cover on load flashes the frame's white background. Easing in keeps the cover nearly opaque over that frame.
+function useLoadingCover(shown: boolean) {
+  const opacity = useRef(new Animated.Value(1)).current;
+  const [faded, setFaded] = useState(false);
+  useEffect(() => {
+    if (!shown) { opacity.setValue(1); setFaded(false); return; }
+    const fade = Animated.timing(opacity, { toValue: 0, duration: 200, easing: Easing.in(Easing.quad), useNativeDriver: true });
+    fade.start(({ finished }) => { if (finished) setFaded(true); });
+    return () => fade.stop();
+  }, [shown, opacity]);
+  return { opacity, covering: !shown || !faded };
 }
 
 // The preview page frames the document in a full-height iframe, so the main frame may never scroll. Vertical finger moves over the WebView tell the reading direction instead; mostly horizontal moves belong to the pager. A scroll offset counts as minus a finger position.
