@@ -22,7 +22,9 @@ const publicationRoute = /^\/a\/([^/]+)(?:\/r\/([^/]+)\/(content|files\/(.+)))?$
 const previewRoute = /^\/p\/([^/]+)\/r\/([^/]+)(?:\/(content|files\/(.+)))?$/;
 const base64url = (value: Uint8Array) => btoa(String.fromCharCode(...value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const random = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
-const privateHeaders = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cross-origin-opener-policy': 'same-origin' };
+// A preview opens only in the app's WebView, which has no opener to isolate. WebKit gives each COOP response a new web content process, which cost about 2 s per open on an iOS simulator.
+const previewHeaders = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' };
+const privateHeaders = { ...previewHeaders, 'cross-origin-opener-policy': 'same-origin' };
 
 function cookies(request: Request) {
   return (request.headers.get('cookie') ?? '').split(';').map((item) => item.trim()).filter((item) => item.includes('=')).map((item) => [item.slice(0, item.indexOf('=')), item.slice(item.indexOf('=') + 1)] as const);
@@ -96,13 +98,13 @@ export function createPublicationApp(environment: PublicationEnvironment, fetchB
       const viewer = previewViewerSchema.parse(result.value);
       if (viewer.artifactId !== parameters.artifactId || viewer.revisionId !== parameters.revisionId || viewer.expiresAt <= Date.now()) throw new Error('Invalid preview viewer');
       const name = previewCookie(viewer.artifactId);
-      const headers = new Headers({ ...privateHeaders, location: `${publishOrigin}/p/${encodeURIComponent(viewer.artifactId)}/r/${encodeURIComponent(viewer.revisionId)}` });
+      const headers = new Headers({ ...previewHeaders, location: `${publishOrigin}/p/${encodeURIComponent(viewer.artifactId)}/r/${encodeURIComponent(viewer.revisionId)}` });
       for (const stale of await stalePreviews(request, name)) headers.append('set-cookie', setCookie(stale, '', 0));
       headers.append('set-cookie', setCookie(name, await encrypt({ purpose: 'preview', issuedAt: Date.now(), viewer }, viewer.expiresAt), viewer.expiresAt));
       return new Response(null, { status: 303, headers });
     } catch (error) {
       if (error instanceof Error && error.message === 'Publication backend unavailable') throw error;
-      return new Response('El enlace de lectura ha vencido. Ábrelo de nuevo desde la app.', { status: 403, headers: privateHeaders });
+      return new Response('El enlace de lectura ha vencido. Ábrelo de nuevo desde la app.', { status: 403, headers: previewHeaders });
     }
   }
   async function begin(artifactId: string) {
@@ -140,9 +142,10 @@ export function createPublicationApp(environment: PublicationEnvironment, fetchB
         }
       }
       const preview = url.pathname.startsWith('/p/');
+      const routeHeaders = preview ? previewHeaders : privateHeaders;
       const route = (preview ? previewRoute : publicationRoute).exec(url.pathname);
       const view = parseView(url.search, route);
-      if (!route || !view) return new Response('No encontrado', { status: 404, headers: privateHeaders });
+      if (!route || !view) return new Response('No encontrado', { status: 404, headers: routeHeaders });
       let artifactId: string, revisionId: string | undefined, path: string | undefined;
       try {
         ({ artifactId, revisionId } = readByIdSchema.parse({ artifactId: decodeURIComponent(route[1]!), ...(route[2] ? { revisionId: decodeURIComponent(route[2]) } : {}) }));
@@ -150,24 +153,24 @@ export function createPublicationApp(environment: PublicationEnvironment, fetchB
       } catch { return unavailable(); }
       const contentRequest = route[3] === 'content';
       const viewer = preview ? await admitPreview(request, artifactId, revisionId!) : await admit(request, artifactId);
-      if (!viewer) return preview || path || contentRequest ? new Response('Acceso denegado', { status: 401, headers: privateHeaders }) : await begin(artifactId);
+      if (!viewer) return preview || path || contentRequest ? new Response('Acceso denegado', { status: 401, headers: routeHeaders }) : await begin(artifactId);
       // A publication read always targets the current publication, so its denial means lost access, never a republished revision. A preview denial can also mean that a shared user's revision is no longer published.
       const result = await backend(preview ? 'preview/read' : 'read', preview ? { viewer } : { viewer, artifactId });
-      if ('denied' in result) return new Response(preview ? 'Tu sesión o esta revisión ya no están disponibles.' : 'Tu sesión o esta publicación ya no están disponibles.', { status: 403, headers: { ...privateHeaders, 'set-cookie': setCookie((preview ? previewCookie : cookieName)(artifactId), '', 0) } });
+      if ('denied' in result) return new Response(preview ? 'Tu sesión o esta revisión ya no están disponibles.' : 'Tu sesión o esta publicación ya no están disponibles.', { status: 403, headers: { ...routeHeaders, 'set-cookie': setCookie((preview ? previewCookie : cookieName)(artifactId), '', 0) } });
       const artifact = publishedReadSchema.parse(result.value);
       const served = preview ? artifact.revision.id === revisionId : !!artifact.publication && artifact.revision.id === artifact.publication.revisionId;
       if (artifact.artifactId !== artifactId || ('ownerId' in artifact && artifact.ownerId !== viewer.userId) || !served) throw new Error('Invalid published artifact');
-      if (revisionId && artifact.revision.id !== revisionId) return new Response('Esta versión ya no está publicada. Abre de nuevo la publicación.', { status: 404, headers: privateHeaders });
+      if (revisionId && artifact.revision.id !== revisionId) return new Response('Esta versión ya no está publicada. Abre de nuevo la publicación.', { status: 404, headers: routeHeaders });
       if (path) {
         const file = artifact.revision.snapshot.files.find((candidate) => candidate.path === path);
-        return file ? attachmentResponse(file) : new Response('Archivo no encontrado', { status: 404, headers: privateHeaders });
+        return file ? attachmentResponse(file) : new Response('Archivo no encontrado', { status: 404, headers: routeHeaders });
       }
-      if (view === 'source' && artifact.revision.snapshot.content.kind !== 'markdown') return new Response('No encontrado', { status: 404, headers: privateHeaders });
+      if (view === 'source' && artifact.revision.snapshot.content.kind !== 'markdown') return new Response('No encontrado', { status: 404, headers: routeHeaders });
       const interactive = supportsInteractiveHtml(request.headers.get('user-agent'));
-      const headers = { ...privateHeaders, 'content-type': 'text/html; charset=utf-8', 'x-dns-prefetch-control': 'off', vary: 'User-Agent' };
+      const headers = { ...routeHeaders, 'content-type': 'text/html; charset=utf-8', 'x-dns-prefetch-control': 'off', vary: 'User-Agent' };
       const viewQuery = (target: ContentView) => target === 'source' ? '?view=source' : '';
       if (contentRequest) {
-        if (request.headers.get('sec-fetch-dest') !== 'iframe') return new Response('El contenido solo está disponible dentro de su publicación.', { status: 403, headers: privateHeaders });
+        if (request.headers.get('sec-fetch-dest') !== 'iframe') return new Response('El contenido solo está disponible dentro de su publicación.', { status: 403, headers: routeHeaders });
         const content = publicationContent(artifact.revision.snapshot, interactive, view);
         // An empty connection allowlist also blocks link navigations, so content that follows its links omits it. That content runs no scripts.
         const connections: Record<string, string> = content.navigates ? {} : { 'connection-allowlist': '()' };

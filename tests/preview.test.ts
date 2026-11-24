@@ -135,6 +135,7 @@ test('the publication Worker redeems a preview once, keeps a preview cookie, and
     assert.equal((await worker(new Request(`${grant.url}&code=${'b'.repeat(43)}`))).status, 403, 'a repeated parameter does not redeem');
     const redeemed = await worker(new Request(grant.url, { headers: { 'sec-fetch-site': 'none' } }));
     assert.equal(redeemed.status, 303);
+    assert.equal(redeemed.headers.get('cross-origin-opener-policy'), null, 'a preview response carries no COOP, which costs the WebView a new process');
     assert.equal(redeemed.headers.get('location'), `${publishOrigin}/p/${artifactId}/r/${headId}`);
     const set = cookieOf(redeemed, '__Host-artifacts-preview-')!;
     assert.match(set, /; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=\d+$/);
@@ -145,6 +146,7 @@ test('the publication Worker redeems a preview once, keeps a preview cookie, and
     const page = await get(`/p/${artifactId}/r/${headId}`, cookie, { 'user-agent': chrome });
     assert.equal(page.status, 200);
     assert.equal(page.headers.get('content-security-policy'), documentPolicy);
+    assert.equal(page.headers.get('cross-origin-opener-policy'), null);
     const html = await page.text();
     assert(html.includes(`src="/p/${artifactId}/r/${headId}/content"`) && html.includes('sandbox="allow-scripts"'));
     assert(!html.includes('First') && !html.includes('Second') && !html.includes('Volver a la biblioteca'), 'the page frames the content and adds no publication header');
@@ -175,7 +177,8 @@ test('the publication Worker redeems a preview once, keeps a preview cookie, and
     for (const agent of [chrome, iosWebView]) {
       const previewed = await get(`/p/${artifactId}/r/${headId}/content`, cookie, { 'user-agent': agent, 'sec-fetch-dest': 'iframe' });
       const published = await get(`/a/${artifactId}/r/${headId}/content`, viewer, { 'user-agent': agent, 'sec-fetch-dest': 'iframe' });
-      assert.deepEqual([...previewed.headers], [...published.headers], `the preview content carries the publication content headers for ${agent}`);
+      const withoutOpenerPolicy = [...published.headers].filter(([name]) => name !== 'cross-origin-opener-policy');
+      assert.deepEqual([...previewed.headers], withoutOpenerPolicy, `the preview content carries the publication content headers except COOP for ${agent}`);
       assert.equal(await previewed.text(), await published.text());
     }
     const previewedFile = await get(`/p/${artifactId}/r/${headId}/files/notes.txt`, cookie);

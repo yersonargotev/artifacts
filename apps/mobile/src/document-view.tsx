@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View, type GestureRespo
 import type { PreviewInput } from '@yargote/artifacts-client';
 import { WebView, type WebViewProps } from 'react-native-webview';
 import { artifacts } from './api.ts';
+import { startOpen, type OpenTrace } from './open-timing.ts';
 import { documentNotice, grantEvent, grantFailure, httpFailure, navigationOf, nextChrome, nextDocument, opening, webUrl, webViewFailure } from './reader.ts';
 import { endSession, publicationOrigin } from './session.ts';
 import { useTheme } from './theme.ts';
@@ -29,12 +30,15 @@ export function DocumentView({ preview, chrome }: { preview: PreviewInput; chrom
   const gestures = useChromeGestures(chrome);
   const granting = load.kind === 'granting' ? load.attempt : undefined;
   const { artifactId, revisionId } = preview;
+  const trace = useRef<OpenTrace>(undefined);
+  trace.current ??= startOpen(artifactId);
 
   useEffect(() => {
     if (granting === undefined) return;
-    void artifacts.preview(preview).then((grant) => dispatch(grantEvent(granting, grant.url, publicationOrigin)), async (error: unknown) => {
+    void artifacts.preview(preview).then((grant) => { trace.current?.mark('granted'); return dispatch(grantEvent(granting, grant.url, publicationOrigin)); }, async (error: unknown) => {
       const outcome = grantFailure(error);
       if (outcome.kind === 'unauthorized') return endSession(outcome.notice);
+      trace.current?.mark('failed');
       dispatch({ ...outcome, attempt: granting });
     });
   }, [artifactId, revisionId, granting]);
@@ -63,8 +67,9 @@ export function DocumentView({ preview, chrome }: { preview: PreviewInput; chrom
           originWhitelist={['*']}
           onShouldStartLoadWithRequest={shouldStart}
           onOpenWindow={openWindow}
-          onLoad={() => dispatch({ kind: 'loaded', attempt })}
-          onError={({ nativeEvent }) => dispatch({ ...webViewFailure(nativeEvent), attempt })}
+          onLoadStart={() => trace.current?.mark('loadStart')}
+          onLoad={() => { trace.current?.mark('loaded'); dispatch({ kind: 'loaded', attempt }); }}
+          onError={({ nativeEvent }) => { trace.current?.mark('failed'); dispatch({ ...webViewFailure(nativeEvent), attempt }); }}
           onHttpError={({ nativeEvent }) => dispatch({ ...httpFailure(nativeEvent.statusCode), attempt })}
           onContentProcessDidTerminate={crashed}
           onRenderProcessGone={crashed}
@@ -73,7 +78,7 @@ export function DocumentView({ preview, chrome }: { preview: PreviewInput; chrom
         />
       )}
       {load.kind !== 'shown' && (
-        <View style={[StyleSheet.absoluteFill, styles.center, { backgroundColor: theme.bg }]}>
+        <View testID="document-loading" style={[StyleSheet.absoluteFill, styles.center, { backgroundColor: theme.bg }]}>
           <ActivityIndicator color={theme.text3} />
         </View>
       )}

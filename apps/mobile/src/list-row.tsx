@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { markChosen } from './open-timing.ts';
 import { publicationLabels, type PublicationState } from './library.ts';
 import type { ReaderRow } from './reader.ts';
 import { kindLabels, relativeTime } from './reading-list.ts';
@@ -8,7 +9,7 @@ export function ListRow({ row, now, onOpen }: { row: ReaderRow; now: Date; onOpe
   const theme = useTheme();
   const { item } = row;
   return (
-    <Pressable accessibilityRole="link" onPress={onOpen} style={({ pressed }) => [styles.row, { borderBottomColor: theme.borderSubtle }, pressed && { backgroundColor: theme.bgHover }]}>
+    <Pressable testID="list-row" accessibilityRole="link" onPress={() => { markChosen('tap'); onOpen(); }} style={({ pressed }) => [styles.row, { borderBottomColor: theme.borderSubtle }, pressed && { backgroundColor: theme.bgHover }]}>
       <View style={styles.titleLine}>
         <Text numberOfLines={2} style={[styles.title, { color: theme.text }]}>{item.title}</Text>
         {row.access === 'owner' && <Text style={[styles.small, { color: theme.text3 }]}>{relativeTime(new Date(row.item.head.createdAt), now)}</Text>}
