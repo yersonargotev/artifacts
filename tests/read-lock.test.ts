@@ -19,6 +19,12 @@ test('reads succeed while another connection holds the write lock', async () => 
     const panel = createPanel(app.db, options);
     const created = await store.create(actor, { requestId: randomUUID(), snapshot: { metadata: { title: 'Locked', description: '' }, content: { kind: 'markdown', text: '# Locked' }, files: [] }, project: 'Wiki', slug: 'locked' });
     const { artifactId, headRevisionId: revisionId } = created;
+    await store.publish(actor, { requestId: randomUUID(), artifactId, revisionId, expectedPublicationVersion: 0 });
+    const preview = new URL((await store.issuePreviewGrant(actor, { artifactId, revisionId })).url);
+    const previewViewer = await store.consumePreviewGrant({ artifactId, revisionId, code: preview.searchParams.get('code')! });
+    const state = randomUUID();
+    const { code } = await store.issuePublicationGrant(actor, { artifactId, state });
+    const viewer = await store.consumePublicationGrant({ artifactId, state, code });
 
     const lock = await holder.transaction('write');
     try {
@@ -35,6 +41,8 @@ test('reads succeed while another connection holds the write lock', async () => 
         'store.history': () => store.history(actor, { artifactId }),
         'store.listShares': () => store.listShares(actor, { artifactId }),
         'store.listSharedWithMe': () => store.listSharedWithMe(actor),
+        'store.readPreview': () => store.readPreview(previewViewer),
+        'store.readPublished': () => store.readPublished(viewer, { artifactId }),
       };
       for (const [name, read] of Object.entries(reads)) await assert.doesNotReject(read(), `${name} waits for the write lock`);
     } finally { await lock.rollback(); }

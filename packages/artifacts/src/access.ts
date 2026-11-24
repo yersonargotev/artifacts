@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { AccessPolicy } from '@artifacts/config';
 import { createAdmission } from '@artifacts/db/admission';
 import type { Database } from '@artifacts/db';
-import { artifact, artifactCommand, session } from '@artifacts/db/schema';
+import { artifact, artifactCommand, session, user } from '@artifacts/db/schema';
 import { ArtifactError, type Actor, type ProjectSummary } from '@yargote/artifacts-contracts';
 import { canonicalJson, sha256 } from '@yargote/artifacts-contracts/serialization';
 import { projectKey, type PanelMoveInput, type PanelMoveResult } from './panel/model.ts';
@@ -20,9 +20,9 @@ function hasCode(error: unknown, pattern: RegExp): boolean {
 export const isBusy = (error: unknown) => hasCode(error, /SQLITE_BUSY|SQLITE_LOCKED/);
 export const isConstraint = (error: unknown) => hasCode(error, /^SQLITE_CONSTRAINT/);
 
-export async function writeTransaction<T>(db: Database, work: (connection: Connection) => Promise<T>): Promise<T> {
+export async function retryBusy<T>(run: () => Promise<T>): Promise<T> {
   for (let attempt = 0; ; attempt++) {
-    try { return await db.transaction(work); }
+    try { return await run(); }
     catch (error) {
       if (attempt >= 5 || !isBusy(error)) throw error;
       await new Promise((resolve) => setTimeout(resolve, 10 * 2 ** attempt));
@@ -30,18 +30,33 @@ export async function writeTransaction<T>(db: Database, work: (connection: Conne
   }
 }
 
+export const writeTransaction = <T>(db: Database, work: (connection: Connection) => Promise<T>): Promise<T> => retryBusy(() => db.transaction(work));
+
 export function createAccess(db: Database, options: { publishOrigin: string; access: AccessPolicy }) {
   const admission = createAdmission(db, options.access);
   const origin = new URL(options.publishOrigin).origin;
 
+  const liveSessionRow = (connection: Connection, userId: string, sessionId: string) => connection.select().from(session).where(and(eq(session.id, sessionId), eq(session.userId, userId), gt(session.expiresAt, new Date()))).limit(1);
+
   async function liveSession(connection: Connection, userId: string, sessionId: string) {
-    const [found] = await connection.select().from(session).where(and(eq(session.id, sessionId), eq(session.userId, userId), gt(session.expiresAt, new Date()))).limit(1);
+    const [found] = await liveSessionRow(connection, userId, sessionId);
     if (!found || !await admission.user(userId, connection)) throw new ArtifactError('forbidden', 'A live owner session is required');
     return found;
   }
 
-  async function authorize(connection: Connection, actor: Actor, scope: string) {
+  // The two reads of liveSession as statements, so a caller can send them in its own batch and check them with admitted.
+  const sessionReads = (userId: string, sessionId: string) => [liveSessionRow(db, userId, sessionId), db.select({ email: user.email }).from(user).where(eq(user.id, userId)).limit(1)] as const;
+  async function admitted(found: typeof session.$inferSelect | undefined, account: { email: string } | undefined) {
+    if (!found || !account || !await admission.email(account.email)) throw new ArtifactError('forbidden', 'A live owner session is required');
+    return found;
+  }
+
+  function requireScope(actor: Actor, scope: string) {
     if (!actor.scopes.includes(scope)) throw new ArtifactError('forbidden', `The ${scope} scope is required`, { requiredScope: scope });
+  }
+
+  async function authorize(connection: Connection, actor: Actor, scope: string) {
+    requireScope(actor, scope);
     return liveSession(connection, actor.userId, actor.sessionId);
   }
 
@@ -99,5 +114,5 @@ export function createAccess(db: Database, options: { publishOrigin: string; acc
     return receipt(actor, 'artifacts:write', 'panel_move', input, output, work).then(({ result }) => result);
   }
 
-  return { transaction, read, authorize, liveSession, command, receipt, replay, panelMove, projectSpelling, ownedProjects, bySlug, claimSlug, callback: `${origin}/callback`, previewCallback: `${origin}/preview`, publicationUrl: (artifactId: string) => `${origin}/a/${encodeURIComponent(artifactId)}` };
+  return { transaction, read, authorize, requireScope, liveSession, sessionReads, admitted, command, receipt, replay, panelMove, projectSpelling, ownedProjects, bySlug, claimSlug, callback: `${origin}/callback`, previewCallback: `${origin}/preview`, publicationUrl: (artifactId: string) => `${origin}/a/${encodeURIComponent(artifactId)}` };
 }
