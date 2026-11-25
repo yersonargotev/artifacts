@@ -1,20 +1,19 @@
-import { Tabs } from 'expo-router';
+import { router, Tabs } from 'expo-router';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import type { ColorValue } from 'react-native';
-import { Alert, Pressable, StyleSheet } from 'react-native';
-import { signOut } from '../../src/session.ts';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { initials } from '../../src/account.ts';
 import { useTheme } from '../../src/theme.ts';
-
-const openAccount = () => Alert.alert('Cuenta', undefined, [
-  { text: 'Cancelar', style: 'cancel' },
-  { text: 'Cerrar sesión', style: 'destructive', onPress: () => void signOut() },
-]);
+import { useAccountName } from '../../src/use-account.ts';
 
 function AccountButton() {
   const theme = useTheme();
+  const letters = initials(useAccountName() ?? '');
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Cuenta" hitSlop={8} onPress={openAccount} style={styles.account}>
-      <SymbolView name={{ ios: 'person.crop.circle', android: 'account_circle' }} size={26} tintColor={theme.accent} />
+    <Pressable accessibilityRole="button" accessibilityLabel="Cuenta" hitSlop={8} onPress={() => router.push('/settings')} style={styles.account}>
+      {letters
+        ? <View style={[styles.avatar, { backgroundColor: theme.accent }]}><Text style={[styles.initials, { color: theme.onAccent }]}>{letters}</Text></View>
+        : <SymbolView name={{ ios: 'person.crop.circle', android: 'account_circle' }} size={26} tintColor={theme.accent} />}
     </Pressable>
   );
 }
@@ -50,4 +49,6 @@ export default function TabsLayout() {
 
 const styles = StyleSheet.create({
   account: { paddingHorizontal: 16 },
+  avatar: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  initials: { fontSize: 12, fontWeight: '600' },
 });
