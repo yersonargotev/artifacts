@@ -38,6 +38,26 @@ appId: com.sparkydevs.artifacts
     timeout: 30000
 - assertVisible: ".*Verify HTML.*"
 - takeScreenshot: list
+- tapOn: Cuenta
+- extendedWaitUntil:
+    visible: Ajustes
+    timeout: 10000
+# The name comes from the authorization server's userinfo endpoint.
+- extendedWaitUntil:
+    visible: Test owner
+    timeout: 30000
+- takeScreenshot: settings-light
+- tapOn: Oscuro
+- assertVisible:
+    text: Oscuro
+    selected: true
+- takeScreenshot: settings-dark
+# A tap on the dimmed area above the sheet dismisses it.
+- tapOn:
+    point: 50%,8%
+- extendedWaitUntil:
+    notVisible: Ajustes
+    timeout: 10000
 - tapOn: ".*Verify Markdown.*"
 - extendedWaitUntil:
     visible: ".*Markdown body sentinel.*"
@@ -48,4 +68,4 @@ appId: com.sparkydevs.artifacts
 - extendedWaitUntil:
     visible: ".*HTML body sentinel.*"
     timeout: 30000
-- takeScreenshot: html
+- takeScreenshot: html-dark
