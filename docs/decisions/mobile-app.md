@@ -37,6 +37,16 @@ The reading list needs the panel's library query, with search, status filter, pe
 
 **Rejected.** Keeping the in-app browser tab leaves the app without a reader. Loading the publication URL in the WebView reads only published revisions and asks for one more sign-in. Rendering artifact HTML from a bearer content endpoint on the app's own origin would need a second isolation design.
 
+## Settings
+
+The avatar in the tabs header opens a native bottom sheet with Account, Appearance and About. It is an expo-router form sheet that fits its contents. The avatar shows the user's initials once the name is known, and the person symbol until then, as on a first launch offline.
+
+Account shows the name and "Cerrar sesión". The name comes from the authorization server's userinfo endpoint with the app's access token, whose audience includes that endpoint, so REST needs no change. The name lives in the last-seen cache, so sign-out clears it.
+
+Appearance offers Sistema, Claro and Oscuro, and Sistema is the default. The choice belongs to the device and survives sign-out. The app applies it with React Native's `Appearance.setColorScheme` before its first render, so no frame shows the other scheme. The reader follows it too. The publication sets no theme, and a document that supports both themes follows `prefers-color-scheme`, which the iOS WebView takes from the app's forced scheme. A document with one mode only stays as it is. Rendered Markdown has light styles only, so it stays light. The stack sets the status bar style from the scheme, because the screens' automatic style reads it once and misses a scheme forced later. Whether the Android WebView follows the app's forced scheme is unproven until a device runs it.
+
+About shows the app version and opens the web panel in an in-app browser tab. Offline data, text size and parity with the panel's settings are out of scope.
+
 ## Consequences
 
 The panel, API and authorization server already serve from `sparkydevs.com`, as the [hostnames decision](hostnames.md) records, so the app ships no `workers.dev` URL for them. The publication origin stays on `workers.dev`, because that decision keeps untrusted HTML off the panel's site.
