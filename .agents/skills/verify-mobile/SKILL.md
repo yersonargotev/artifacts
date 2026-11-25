@@ -1,6 +1,6 @@
 ---
 name: verify-mobile
-description: "Verify the iOS app on a simulator against a disposable Artifacts instance with Maestro: real sign-in, the reading list, and text inside the reader's WebView. Use after changes to apps/mobile, mobile sign-in, the reader or its preview grant, or the publication's preview route, or when asked to prove the mobile app works."
+description: "Verify the iOS app on a simulator against a disposable Artifacts instance with Maestro: real sign-in, the reading list, the settings sheet, and text inside the reader's WebView. Use after changes to apps/mobile, mobile sign-in, the reader or its preview grant, or the publication's preview route, or when asked to prove the mobile app works."
 ---
 
 # Verify mobile
@@ -11,7 +11,7 @@ description: "Verify the iOS app on a simulator against a disposable Artifacts i
 2. Launches a verify-artifacts instance with `--secure-view`. The viewer serves HTTPS with a CA minted for the run, because WebKit drops the preview's `Secure` cookie over plain HTTP, even on loopback.
 3. Creates a Markdown and an HTML artifact as the disposable owner.
 4. Builds the Release app with that instance's `EXPO_PUBLIC_ARTIFACTS_API_URL` and `EXPO_PUBLIC_ARTIFACTS_VIEW_URL`, 20 s to 2 min once the native build is cached in `.test-artifacts/verify-mobile/ios-derived-data`. It runs `expo prebuild` first when `apps/mobile/ios` is missing.
-5. Installs the app and the run's CA on the simulator, then runs [flows/read.yaml](flows/read.yaml): sign-in in the system sheet, consent, both rows in the reading list, and each document's body text inside the WebView.
+5. Installs the app and the run's CA on the simulator, then runs [flows/read.yaml](flows/read.yaml): sign-in in the system sheet, consent, both rows in the reading list, the settings sheet with the owner's name, the switch to Oscuro, and each document's body text inside the WebView. The HTML document styles both themes, so its `html-dark` screenshot shows whether the WebView follows the app's forced scheme.
 6. Resets the simulator keychain, uninstalls the app, shuts the simulator down, and cleans up the instance.
 
 The run passes when it prints `"status": "passed"` and exits 0. Evidence lives in the run directory, `.test-artifacts/verify-artifacts/mobile-<time>/`: `result.json` with step timings, `maestro/` with screenshots and a hierarchy for each failed step, `maestro.log`, and `xcodebuild.log`. Pass `--run PATH` below `.test-artifacts/verify-artifacts/` to name it.

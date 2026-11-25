@@ -32,7 +32,7 @@ export function useSession(): Session {
   return useSyncExternalStore(store.subscribe, store.session);
 }
 
-async function provider(): Promise<Provider> {
+export async function provider(): Promise<Provider> {
   const response = await fetch(`${resource}/.well-known/oauth-protected-resource`);
   if (!response.ok) throw new HttpError(response.status, 'invalid_response', `Resource metadata failed with HTTP ${response.status}`);
   const metadata = protectedResourceMetadataSchema.parse(await response.json());

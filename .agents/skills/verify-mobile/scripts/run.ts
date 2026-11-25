@@ -26,7 +26,7 @@ const deviceType = 'com.apple.CoreSimulator.SimDeviceType.iPhone-17';
 const brewJava = '/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home';
 const documents = [
   { title: 'Verify Markdown', kind: 'markdown', text: '# Mobile markdown heading\n\nMarkdown body sentinel.' },
-  { title: 'Verify HTML', kind: 'html', text: '<!doctype html><title>Verify HTML</title><h1>Mobile html heading</h1><p>HTML body sentinel.</p>' },
+  { title: 'Verify HTML', kind: 'html', text: '<!doctype html><title>Verify HTML</title><style>@media(prefers-color-scheme:dark){body{background:#1e1e2e;color:#cdd6f4}}</style><h1>Mobile html heading</h1><p>HTML body sentinel.</p>' },
 ] as const;
 
 const argument = (name: string) => process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined;
