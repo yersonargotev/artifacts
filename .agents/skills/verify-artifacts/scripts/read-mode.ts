@@ -7,9 +7,20 @@ export const readRows = (page: Page) => readingList(page).locator('[data-reader-
 
 export const readRow = (page: Page, title: string) => readingList(page).locator('[data-reader-item]').filter({ has: page.locator(`.reader-item-title[title=${JSON.stringify(title)}]`) });
 
-/** Opens read mode's project picker and reads its choices in the order it lists them. */
+/** Opens the ⋯ menu of the artifact that read mode shows in the top bar. A row click swaps in a fresh copy of the menu's island, so the click waits for it to hydrate. */
+export async function openArtifactMenu(page: Page, title: string) {
+  const bar = page.getByRole('banner');
+  await bar.getByRole('heading', { level: 1, name: title, exact: true }).waitFor();
+  await page.waitForFunction(() => !document.querySelector('[data-reader-part="actions"] astro-island[ssr]'));
+  await bar.getByRole('button', { name: `Acciones de ${title}`, exact: true }).click();
+  const menu = page.getByRole('menu');
+  await menu.waitFor();
+  return menu;
+}
+
+/** Opens the project picker in read mode's top bar and reads its choices in the order it lists them. */
 export async function openProjectPicker(page: Page) {
-  await readingList(page).getByRole('button', { name: /^Proyecto: .*\. Cambiar de proyecto$/ }).click();
+  await page.getByRole('banner').getByRole('button', { name: /^Proyecto: .*\. Cambiar de proyecto$/ }).click();
   const popup = page.getByRole('dialog', { name: 'Elegir proyecto', exact: true });
   await popup.waitFor();
   const choices = await popup.getByRole('option').evaluateAll((options) => options.map((option) => ({ name: option.querySelector('.project-picker-name')?.textContent ?? '', count: Number(option.querySelector('.project-picker-count')?.textContent), current: option.hasAttribute('data-current') })));

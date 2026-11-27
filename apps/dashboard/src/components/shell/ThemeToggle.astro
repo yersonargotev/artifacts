@@ -1,34 +1,35 @@
 ---
 import { themeCookie, themeToggle, themes, type Theme } from '../../theme.ts';
 import Icon from '../Icon.astro';
-interface Props { theme: Theme }
-const { theme } = Astro.props;
+/** `labeled` shows the action's name beside the icon, for the copy inside Mi cuenta. */
+interface Props { theme: Theme; labeled?: boolean; class?: string }
+const { theme, labeled = false, class: className } = Astro.props;
 ---
-<form class="theme-toggle" method="post" action="/theme" data-theme-cookie={themeCookie}>
+<form class:list={['theme-toggle', className]} method="post" action="/theme" data-theme-cookie={themeCookie}>
   <input type="hidden" name="theme" value={themeToggle[theme].next} />
   <input type="hidden" name="return" value={`${Astro.url.pathname}${Astro.url.search}`} />
-  <button class="rail-link" type="submit" title={themeToggle[theme].label}>{themes.map((current) => <span data-theme-label={current} hidden={current !== theme}><Icon name={themeToggle[current].icon} size={18} /><span class="sr-only">{themeToggle[current].label}</span></span>)}</button>
+  <button class:list={[labeled ? 'secondary' : 'top-bar-icon']} type="submit" title={`${themeToggle[theme].label} (t)`}>{themes.map((current) => <span data-theme-label={current} hidden={current !== theme}><Icon name={themeToggle[current].icon} size={labeled ? 16 : 18} /><span class:list={{ 'sr-only': !labeled }}>{themeToggle[current].label}</span></span>)}</button>
 </form>
 <script>
-  import { bindKeys, revealHint } from './keys.ts';
+  import { bindKeys } from './keys.ts';
   // With JavaScript the theme flips in place, so the page keeps its scroll, selection, and open disclosures; the form is the fallback.
-  const form = document.querySelector<HTMLFormElement>('form[data-theme-cookie]');
-  form?.addEventListener('submit', (event) => {
+  const forms = [...document.querySelectorAll<HTMLFormElement>('form[data-theme-cookie]')];
+  const flip = (event: SubmitEvent) => {
     event.preventDefault();
-    const field = form.elements.namedItem('theme') as HTMLInputElement;
+    const field = (event.currentTarget as HTMLFormElement).elements.namedItem('theme') as HTMLInputElement;
     const next = field.value;
     const root = document.documentElement;
     root.dataset.theme = next;
-    document.cookie = `${form.dataset.themeCookie}=${next}; path=/; max-age=31536000; samesite=lax${location.protocol === 'https:' ? '; secure' : ''}`;
-    field.value = next === 'dark' ? 'light' : 'dark';
-    for (const label of form.querySelectorAll<HTMLElement>('[data-theme-label]')) {
-      label.hidden = label.dataset.themeLabel !== next;
-      if (!label.hidden) form.querySelector('button')!.title = label.textContent!;
+    document.cookie = `${forms[0]!.dataset.themeCookie}=${next}; path=/; max-age=31536000; samesite=lax${location.protocol === 'https:' ? '; secure' : ''}`;
+    for (const form of forms) {
+      (form.elements.namedItem('theme') as HTMLInputElement).value = next === 'dark' ? 'light' : 'dark';
+      for (const label of form.querySelectorAll<HTMLElement>('[data-theme-label]')) {
+        label.hidden = label.dataset.themeLabel !== next;
+        if (!label.hidden) form.querySelector('button')!.title = `${label.textContent} (t)`;
+      }
     }
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(root).getPropertyValue('--bg').trim());
-  });
-  if (form) {
-    bindKeys({ t: () => form.requestSubmit() });
-    revealHint('theme');
-  }
+  };
+  for (const form of forms) form.addEventListener('submit', flip);
+  if (forms[0]) bindKeys({ t: () => forms[0]!.requestSubmit() });
 </script>

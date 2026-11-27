@@ -12,6 +12,7 @@ import SortMenu from './SortMenu.astro';
 import ProjectPicker from './ProjectPicker.tsx';
 import type { PickerData } from './picker.ts';
 import ReaderPane from './ReaderPane.astro';
+import ReaderBar from './ReaderBar.astro';
 import RowActions from './RowActions.astro';
 import CreateHere from './CreateHere.astro';
 import { emptyList } from './list-state.ts';
@@ -33,7 +34,7 @@ const rows = readerRows(groups.flatMap((item) => item.cards), page, offset, {
 });
 const selected = detached ? detachedRow(detached, readerHref(query, { cursor, offset, artifactId })) : artifactId ? rows.find((row) => row.card.artifactId === artifactId) : at === 'last' ? rows.at(-1) : rows[0];
 const rowsOf = (cards: readonly ArtifactCard[]) => cards.map((card) => rows.find((row) => row.card === card)!);
-const total = page.counts[page.status];
+const list = readerHref(query);
 const empty = emptyList(page, workspace);
 const paged = Boolean(page.next || page.continued);
 const picker: PickerData = {
@@ -45,18 +46,15 @@ const picker: PickerData = {
   ],
 };
 ---
-<Panel share move title="Modo lectura" workspace={workspace} location={{ kind: 'read', scope: query.scope }} search={query} summary={`Leyendo ${total} ${total === 1 ? 'artefacto' : 'artefactos'}`} artifacts={rows.map(({ card, href }) => ({ title: card.title, project: card.project, tone: card.project ? tone(card.project) : undefined, href }))}>
-  <Fragment slot="status">
-    <span data-key-hint="move" hidden><kbd class="kbd">j</kbd> <kbd class="kbd">k</kbd> siguiente y anterior</span>
-    <span data-key-hint="project" hidden><kbd class="kbd">g</kbd> proyecto</span>
-    <span data-key-hint="fullscreen" hidden><kbd class="kbd">f</kbd> pantalla completa</span>
-    <span data-key-hint="publish" hidden><kbd class="kbd">p</kbd> publicar</span>
-  </Fragment>
+<Panel share move title={selected?.card.title} workspace={workspace} location={{ kind: 'read', scope: query.scope }} search={query} artifacts={rows.map(({ card, href }) => ({ title: card.title, project: card.project, tone: card.project ? tone(card.project) : undefined, href }))}>
+  <Fragment slot="trail"><ProjectPicker data={JSON.stringify(picker)} client:load />{selected ? <ReaderBar part="title" row={selected} list={list} /> : <h1 class="sr-only">Modo lectura</h1>}</Fragment>
+  {selected && <ReaderBar slot="walk" part="walk" row={selected} list={list} />}
+  {selected && <ReaderBar slot="actions" part="actions" row={selected} list={list} />}
   <div class="reader" data-reader>
     <section class="reader-list" aria-label="Lista de lectura">
       <div class="reader-filters">
         <StatusTabs page={page} query={query} />
-        <div class="reader-filter-row"><ProjectPicker data={JSON.stringify(picker)} client:load /><SortMenu page={page} query={query} /></div>
+        <SortMenu page={page} query={query} />
       </div>
       <div class="reader-rows">
         {empty ? <div class="reader-empty">{
@@ -73,7 +71,7 @@ const picker: PickerData = {
               <time datetime={card.head.createdAt.toISOString()} title={absoluteTime(card.head.createdAt)}>{relativeTime(card.head.createdAt, now)}</time>
               <span class="reader-item-meta"><span class="artifact-status" data-state={card.publication.state}>{publicationStates[card.publication.state].label}</span><span>Rev. {card.head.sequence}</span><span class="artifact-kind">{contentLabels[card.kind]}</span></span>
             </a>
-            <RowActions card={card} list={readerHref(query)} />
+            <RowActions card={card} list={list} />
           </li>)}</ol>
         </div>)}</nav>}
         {shared.length > 0 && <section class="reader-group" id="shared-with-me" aria-labelledby="shared-with-me-heading">
@@ -86,8 +84,8 @@ const picker: PickerData = {
         {page.next && <a class="button secondary" href={readerHref(query, { cursor: page.next, offset: nextOffset(offset, page) })}>Ver más artefactos<Icon name="chevron-right" size={16} /></a>}
       </div>}
     </section>
-    {selected ? <ReaderPane row={selected} now={now} /> : <section class="reader-pane reader-pane-empty" aria-label="Vista previa"><p>Aquí verás la vista previa del artefacto que elijas.</p></section>}
-    {rows.map((row) => <template data-reader-template={row.card.artifactId}><ReaderPane row={row} now={now} /></template>)}
+    {selected ? <ReaderPane row={selected} /> : <section class="reader-pane reader-pane-empty" id="reader-document" tabindex="-1" aria-label="Vista previa"><p>Aquí verás la vista previa del artefacto que elijas.</p></section>}
+    {rows.map((row) => <template data-reader-template={row.card.artifactId}>{(['title', 'walk', 'actions'] as const).map((part) => <ReaderBar part={part} row={row} list={list} />)}<ReaderPane row={row} /></template>)}
   </div>
 </Panel>
 <script>

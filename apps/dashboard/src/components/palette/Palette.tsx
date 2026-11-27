@@ -3,6 +3,7 @@ import { Autocomplete } from '@base-ui/react/autocomplete';
 import { Dialog } from '@base-ui/react/dialog';
 import Icon from '../Icon.tsx';
 import { isTheme, type Theme } from '../../theme.ts';
+import { toolsDisclosure } from '../shell/tools.ts';
 import { matchRange, paletteGroups, searchLimit, type PaletteData, type PaletteGroup, type PaletteItem } from './entries.ts';
 
 const otherOverlay = 'dialog[open], [role="dialog"]:not([data-palette]), [role="alertdialog"], [role="menu"]';
@@ -67,7 +68,7 @@ export default function Palette({ data: encoded }: Readonly<{ data: string }>) {
     }
     if (action.kind === 'theme') afterClose.current = () => document.querySelector<HTMLFormElement>('form[data-theme-cookie]')?.requestSubmit();
     if (action.kind === 'tools') {
-      const tools = document.querySelector<HTMLDetailsElement>('#connect-tools');
+      const tools = toolsDisclosure();
       returnTo.current = tools?.querySelector('summary') ?? returnTo.current;
       afterClose.current = () => { if (tools) tools.open = true; };
     }

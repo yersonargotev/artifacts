@@ -3,7 +3,7 @@
   color: var(--on-accent);
 }
 
-.rail-brand {
+.brand-mark {
   background: var(--accent-fill);
   color: var(--on-accent);
 }
@@ -17,7 +17,6 @@
   background: var(--danger);
 }
 
-.rail-link[aria-current]::before,
 .reader-item[aria-current]::before,
 .project-filter a[aria-current]::before {
   content: '';
@@ -34,22 +33,4 @@
   top: 0;
   bottom: 0;
   border-radius: 0;
-}
-
-.rail-link[aria-current]::before {
-  top: 9px;
-  bottom: 9px;
-  left: -10px;
-}
-
-@media (max-width: 760px) {
-  .rail-link[aria-current]::before {
-    top: -6px;
-    right: 12px;
-    bottom: auto;
-    left: 12px;
-    width: auto;
-    height: 3px;
-    border-radius: 0 0 var(--r-sm) var(--r-sm);
-  }
 }

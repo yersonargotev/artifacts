@@ -1,7 +1,8 @@
 ---
 import type { PublishCommand } from '../publish.ts';
-interface Props { command: PublishCommand; label: string; returnPath?: string | undefined }
-const { command, label, returnPath } = Astro.props;
+/** `shortcut` names the key that opens the same publication's confirmation, for the tooltip. Content in the default slot replaces the visible label, which stays the accessible name. */
+interface Props { command: PublishCommand; label: string; returnPath?: string | undefined; shortcut?: string }
+const { command, label, returnPath, shortcut } = Astro.props;
 ---
 <form class="publish-form" method="post" action={`/artifacts/${encodeURIComponent(command.artifactId)}/publish`}>
   <input type="hidden" name="artifactId" value={command.artifactId} />
@@ -9,5 +10,5 @@ const { command, label, returnPath } = Astro.props;
   <input type="hidden" name="expectedPublicationVersion" value={command.expectedPublicationVersion} />
   <input type="hidden" name="requestId" value={command.requestId} />
   {returnPath && <input type="hidden" name="return" value={returnPath} />}
-  <button data-variant="primary">{label}</button>
+  <button data-variant="primary" title={shortcut && `${label} (${shortcut})`} aria-label={Astro.slots.has('default') ? label : undefined}><slot>{label}</slot></button>
 </form>

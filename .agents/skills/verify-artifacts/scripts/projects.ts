@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import { artifactReadSchema } from '../../../../packages/contracts/src/index.ts';
 import { waitForMoveReadiness } from './move-readiness.ts';
-import { openProjectPicker, readRow, readRows, readingList } from './read-mode.ts';
+import { openArtifactMenu, openProjectPicker, readRow, readRows, readingList } from './read-mode.ts';
 
 type Snapshot = ReturnType<typeof artifactReadSchema.parse>['revision']['snapshot'];
 interface ProjectsDrive {
@@ -38,6 +38,9 @@ export async function driveProjects({ page, browser, context, instance, director
     return picker.choices.map(({ name, count, current }) => [`${name} (${count})`, current]);
   };
   const breadcrumb = () => page.getByRole('navigation', { name: 'Ruta', exact: true });
+  /** Read mode's trail names its scope with the picker trigger, which replaces the breadcrumb there. */
+  const trailScope = () => page.getByRole('banner').getByRole('button', { name: /^Proyecto: .*\. Cambiar de proyecto$/ }).getAttribute('aria-label');
+  const brand = () => page.getByRole('banner').getByRole('link', { name: 'Artifacts', exact: true }).getAttribute('href');
   await login(page);
   await readingList(page).waitFor();
   const loose = artifactReadSchema.parse(await call('artifacts_create', { requestId: randomUUID(), snapshot: titled('Unfiled notes') }));
@@ -60,21 +63,22 @@ export async function driveProjects({ page, browser, context, instance, director
   assert.deepEqual(await choices(), [['Todos los proyectos (3)', true], ['Sin proyecto (1)', false], ['Alpha (1)', false], ['Beta (1)', false]], 'The project picker lists both scopes, then Alpha and Beta with one artifact each');
   assert.deepEqual((await readRows(page)).toSorted(), [['Alpha plan', 'Alpha'], ['Beta handoff', 'Beta'], ['Unfiled notes', 'Sin proyecto']], 'Todos los proyectos groups each row under its project');
   await capture(page, 'projects-read-desktop');
-  assert.deepEqual(await page.locator('.rail a.rail-link').evaluateAll((links) => links.map((link) => [link.getAttribute('aria-label'), link.getAttribute('href'), link.getAttribute('aria-current')])), [['Modo lectura', '/', 'page']], 'The rail holds one destination, read mode, marked as the current page');
+  assert.deepEqual([await brand(), await trailScope(), await page.locator('.rail').count()], ['/', 'Proyecto: Todos los proyectos. Cambiar de proyecto', 0], 'The bar brand links to read mode at / and the trail names Todos los proyectos, with no rail');
   await record('Choose Beta in the project picker', {});
   await page.goto(instance.panel);
   await Promise.all([page.waitForURL((url) => url.searchParams.get('project') === 'Beta'), (await openProjectPicker(page)).choose('Beta')]);
   await readingList(page).waitFor();
   assert.deepEqual(await titles(), ['Beta handoff'], 'Beta read mode lists only B');
-  assert.equal(await breadcrumb().getByRole('link', { name: 'Beta', exact: true }).getAttribute('href'), '/?project=Beta', 'The breadcrumb names the Beta scope');
+  assert.equal(await trailScope(), 'Proyecto: Beta. Cambiar de proyecto', 'The trail names the Beta scope');
   assert.deepEqual(await choices(), [['Todos los proyectos (3)', false], ['Sin proyecto (1)', false], ['Alpha (1)', false], ['Beta (1)', true]], 'The picker marks Beta as current');
   await capture(page, 'projects-beta-desktop');
   await record('Open Beta handoff from the Beta project', {});
   await readRow(page, 'Beta handoff').click();
-  await page.locator('[data-reader-pane]').getByRole('link', { name: 'Detalle', exact: true }).click();
+  await (await openArtifactMenu(page, 'Beta handoff')).getByRole('menuitem', { name: 'Ver detalle', exact: true }).click();
   await page.getByRole('heading', { name: 'Historial', exact: true }).waitFor();
   assert.equal(await breadcrumb().getByRole('link', { name: 'Beta', exact: true }).getAttribute('href'), '/?project=Beta', 'The detail breadcrumb links to its project');
-  assert.deepEqual(await page.locator('.rail a[aria-current]').evaluateAll((links) => links.map((link) => [link.getAttribute('aria-label'), link.getAttribute('href')])), [['Modo lectura', '/?project=Beta']], 'The rail marks Modo lectura for the artifact project');
+  assert.deepEqual(await breadcrumb().evaluate((nav) => [...nav.querySelectorAll('a, [aria-current]')].map((item) => [item.textContent, item.getAttribute('href'), item.getAttribute('aria-current')])), [['Todos los proyectos', '/', null], ['Beta', '/?project=Beta', null], ['Beta handoff', null, 'page']], 'The detail trail runs from Todos los proyectos through Beta to the artifact');
+  assert.equal(await brand(), '/', 'The detail bar brand links to read mode at /');
   assert.equal(await page.locator('.facts-card .project-chip').getAttribute('href'), '/?project=Beta', 'The project chip opens the project in read mode');
   await record('Open Información', {});
   await page.locator('.detail-tabs').getByRole('link', { name: 'Información', exact: true }).press('Enter');
@@ -144,7 +148,7 @@ export async function driveProjects({ page, browser, context, instance, director
   await page.getByRole('button', { name: 'Quitar del proyecto', exact: true }).click();
   await page.waitForURL((url) => url.pathname === '/' && url.searchParams.get('unfiled') === '1');
   await readingList(page).waitFor();
-  assert.equal(await breadcrumb().getByRole('link', { name: 'Sin proyecto', exact: true }).getAttribute('href'), '/?unfiled=1');
+  assert.equal(await trailScope(), 'Proyecto: Sin proyecto. Cambiar de proyecto', 'The trail names Sin proyecto');
   assert.deepEqual(await choices(), [['Todos los proyectos (3)', false], ['Sin proyecto (1)', true], ['Alpha (1)', false], ['Beta (1)', false]], 'Gamma disappears with its last artifact');
   assert.deepEqual(await titles(), ['Unfiled notes']);
   await capture(page, 'projects-removed-mobile');
@@ -186,7 +190,7 @@ export async function driveProjects({ page, browser, context, instance, director
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${instance.panel}/?project=release+review`);
   await readingList(page).waitFor();
-  assert.equal(await breadcrumb().getByRole('link', { name: 'Release review', exact: true }).getAttribute('href'), '/?project=Release+review', 'The breadcrumb uses the canonical spelling');
+  assert.equal(await trailScope(), 'Proyecto: Release review. Cambiar de proyecto', 'The trail uses the canonical spelling');
   assert.deepEqual(await readingList(page).locator('[data-reader-item]').evaluateAll((items) => items.map((item) => item.getAttribute('data-artifact-id')).sort()), ids(review), 'Read mode lists exactly the five Release review artifacts');
   const tabs = page.getByRole('navigation', { name: 'Filtrar por publicación', exact: true });
   assert.equal(await tabs.getByRole('link', { name: 'Todos (5)', exact: true }).getAttribute('aria-current'), 'page');
@@ -202,7 +206,7 @@ export async function driveProjects({ page, browser, context, instance, director
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${instance.panel}/?project=${longName}`);
   await readingList(page).waitFor();
-  assert.equal(await breadcrumb().getByRole('link', { name: longName, exact: true }).count(), 1, 'The breadcrumb names the 80-character project');
+  assert.equal(await trailScope(), `Proyecto: ${longName}. Cambiar de proyecto`, 'The trail names the 80-character project');
   assert.deepEqual(await titles(), ['T'.repeat(256)]);
   await capture(page, 'project-390');
   await checkScreen(page, 'project-390');
@@ -253,6 +257,6 @@ export async function driveProjects({ page, browser, context, instance, director
   assert.equal((await choices()).some(([name]) => String(name).startsWith('Beta')), false, 'The project picker drops a project after its last member moves');
   await capture(page, 'vanished-1440');
   await checkScreen(page, 'vanished-1440');
-  checks.push('An unfiled-only owner has no project to pick', 'The rail holds only Modo lectura', 'Picker project counts match source CLI lists', 'CLI assignment empties Sin proyecto', 'Last-member MCP move removes the project from the picker without changing head or publication');
-  checks.push('MCP create reuses Alpha case-insensitively and leaves an unfiled artifact', 'MCP list by project and projects_list counts', 'Source CLI move, list --project and projects over REST', 'Independent MCP read keeps the head revision after move', 'Read mode project picker counts, project groups, and Beta scope with the current mark', 'Detail breadcrumb, rail, and project chip lead to the project in read mode, and Información shows the project', 'Project read mode at 390px without overflow', 'Información Mover rejects a blank name with 400, then moves C into a new Gamma project and opens it in read mode', 'Independent MCP read shows Gamma with the same head revision', 'Detail title menu opens the move dialog sheet at 390px without overflow', 'Quitar del proyecto removes Gamma from the picker and MCP reads project null with the same head revision', 'Resubmitting the retained Gamma form replays 303 without moving C again and a changed one returns 409');
+  checks.push('An unfiled-only owner has no project to pick', 'The bar brand links to / and the trail names the scope, with no rail', 'Picker project counts match source CLI lists', 'CLI assignment empties Sin proyecto', 'Last-member MCP move removes the project from the picker without changing head or publication');
+  checks.push('MCP create reuses Alpha case-insensitively and leaves an unfiled artifact', 'MCP list by project and projects_list counts', 'Source CLI move, list --project and projects over REST', 'Independent MCP read keeps the head revision after move', 'Read mode project picker counts, project groups, and Beta scope with the current mark', 'The bar ⋯ Ver detalle opens the detail, whose breadcrumb and project chip lead to the project in read mode, and Información shows the project', 'Project read mode at 390px without overflow', 'Información Mover rejects a blank name with 400, then moves C into a new Gamma project and opens it in read mode', 'Independent MCP read shows Gamma with the same head revision', 'Detail title menu opens the move dialog sheet at 390px without overflow', 'Quitar del proyecto removes Gamma from the picker and MCP reads project null with the same head revision', 'Resubmitting the retained Gamma form replays 303 without moving C again and a changed one returns 409');
 }

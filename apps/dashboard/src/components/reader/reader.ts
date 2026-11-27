@@ -1,33 +1,36 @@
-import { bindKeys, revealHint, shortcutAllowed } from '../shell/keys.ts';
+import { bindKeys, shortcutAllowed } from '../shell/keys.ts';
 import { confirmPublish } from '../shell/publish.ts';
 import { followFrameLinks } from '../../frame-links.ts';
 
 const reader = document.querySelector<HTMLElement>('[data-reader]');
 if (reader?.querySelector('[data-reader-pane]')) {
   const items = [...reader.querySelectorAll<HTMLAnchorElement>('[data-reader-item]')];
-  const pane = () => reader.querySelector<HTMLElement>('[data-reader-pane]')!;
+  /** The selected artifact's title, walk, and actions in the top bar, and its pane. */
+  const part = (name: string) => document.querySelector<HTMLElement>(`[data-reader-part="${name}"]`)!;
+  const frame = () => part('pane').querySelector<HTMLIFrameElement>('[data-reader-frame]')!;
   const current = () => items.findIndex((item) => item.hasAttribute('aria-current'));
   const byHref = (href: string) => items.find((item) => item.getAttribute('href') === href);
-  const publishable = () => pane().querySelector<HTMLTemplateElement>('template[data-publish-confirm]');
-  const enhance = (root: HTMLElement) => {
-    const fullscreen = root.querySelector<HTMLButtonElement>('[data-reader-fullscreen]');
-    if (fullscreen) fullscreen.hidden = !document.fullscreenEnabled;
-    revealHint('publish', Boolean(root.querySelector('template[data-publish-confirm]')));
-  };
-  enhance(pane());
+  const fullscreen = () => { if (!document.fullscreenEnabled) return false; void frame().requestFullscreen().catch(() => {}); };
 
-  // The server renders each row's pane into a template, so the pane after a client-side move matches the page a link would load.
+  // The server renders each row's bar parts and pane into a template, so the page after a client-side move matches the page a link would load.
   const show = (item: HTMLAnchorElement, hash = '') => {
     for (const other of items) other.removeAttribute('aria-current');
     item.setAttribute('aria-current', 'page');
     const template = reader.querySelector<HTMLTemplateElement>(`template[data-reader-template="${CSS.escape(item.dataset.artifactId!)}"]`)!;
-    // A new frame loads without adding a history entry, so Back keeps walking the reader URLs instead of the frame.
-    const next = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
-    next.toggleAttribute('data-reader-swapped', true);
-    const frame = next.querySelector<HTMLIFrameElement>('[data-reader-frame]')!;
-    if (hash) frame.src = `${frame.getAttribute('src')}${hash}`;
-    enhance(next);
-    pane().replaceWith(next);
+    // A step pressed in the bar is replaced with the bar, so its counterpart in the new bar takes the focus.
+    const stepped = document.activeElement?.closest('[data-reader-step]')?.getAttribute('data-reader-step');
+    for (const source of template.content.children) {
+      const next = source.cloneNode(true) as HTMLElement;
+      if (next.dataset.readerPart === 'pane') {
+        // A new frame loads without adding a history entry, so Back keeps walking the reader URLs instead of the frame.
+        next.toggleAttribute('data-reader-swapped', true);
+        const swapped = next.querySelector<HTMLIFrameElement>('[data-reader-frame]')!;
+        if (hash) swapped.src = `${swapped.getAttribute('src')}${hash}`;
+      }
+      part(next.dataset.readerPart!).replaceWith(next);
+    }
+    document.title = `${part('title').querySelector('h1')!.textContent} · Artifacts`;
+    if (stepped) part('walk').querySelector<HTMLElement>(`[data-reader-step="${stepped}"]`)?.focus();
     item.scrollIntoView({ block: 'nearest' });
   };
 
@@ -37,9 +40,9 @@ if (reader?.querySelector('[data-reader-pane]')) {
     history.pushState(null, '', item.href);
   };
 
-  /** Follows the pane's Anterior or Siguiente link, in the same document when it names a row of this page. */
+  /** Follows the bar's Anterior or Siguiente link, in the same document when it names a row of this page. */
   const step = (direction: 1 | -1, focus: boolean) => {
-    const href = pane().querySelector(`[data-reader-step="${direction}"]`)?.getAttribute('href');
+    const href = part('walk').querySelector(`[data-reader-step="${direction}"]`)?.getAttribute('href');
     if (!href) return;
     const item = byHref(href);
     if (!item) return location.assign(href);
@@ -54,10 +57,11 @@ if (reader?.querySelector('[data-reader-pane]')) {
     select(item);
   });
 
-  reader.addEventListener('click', (event) => {
+  // The artifact menu renders its items in a portal, so the listener sits on the document rather than the reader.
+  document.addEventListener('click', (event) => {
     if (!(event.target instanceof Element)) return;
-    if (event.target.closest('[data-reader-fullscreen]')) {
-      void pane().querySelector<HTMLIFrameElement>('[data-reader-frame]')!.requestFullscreen().catch(() => {});
+    if (event.target.closest('[data-menu-action="fullscreen"]')) {
+      fullscreen();
       return;
     }
     const link = event.target.closest<HTMLAnchorElement>('a[data-reader-step][href]');
@@ -76,7 +80,7 @@ if (reader?.querySelector('[data-reader-pane]')) {
     if (!key && !arrow) return;
     event.preventDefault();
     const index = current();
-    // Arrows stay inside the list they move focus through; j and k go where the pane's links go, onto the next or previous page at an edge.
+    // Arrows stay inside the list they move focus through; j and k go where the bar's links go, onto the next or previous page at an edge.
     if (key && index >= 0) return step(key, inList);
     const item = items[index < 0 ? 0 : Math.min(items.length - 1, Math.max(0, index + arrow))]!;
     select(item);
@@ -84,11 +88,9 @@ if (reader?.querySelector('[data-reader-pane]')) {
   });
 
   bindKeys({
-    f: () => { const button = pane().querySelector<HTMLButtonElement>('[data-reader-fullscreen]'); if (!button || button.hidden) return false; button.click(); },
-    p: () => confirmPublish(publishable()),
+    f: fullscreen,
+    p: () => confirmPublish(part('actions').querySelector<HTMLTemplateElement>('template[data-publish-confirm]')),
   });
-  revealHint('move', items.length > 0);
-  revealHint('fullscreen', document.fullscreenEnabled);
 
   // A link in the artifact to a page of this list opens it in place and keeps the list's filters; any other panel link loads its page.
   followFrameLinks(() => reader.querySelectorAll<HTMLIFrameElement>('[data-reader-frame]'), (url) => {

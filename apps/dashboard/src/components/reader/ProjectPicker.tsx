@@ -3,7 +3,7 @@ import { Autocomplete } from '@base-ui/react/autocomplete';
 import { Popover } from '@base-ui/react/popover';
 import Icon from '../Icon.tsx';
 import { matchRange } from '../palette/entries.ts';
-import { revealHint, shortcutAllowed } from '../shell/keys.ts';
+import { shortcutAllowed } from '../shell/keys.ts';
 import { pickerGroups, type PickerChoice, type PickerData, type PickerGroup, type PickerItem } from './picker.ts';
 
 function Marked({ label, query }: Readonly<{ label: string; query: string }>) {
@@ -18,7 +18,6 @@ function Dot({ choice }: Readonly<{ choice: PickerChoice }>) {
 
 function TriggerBody({ choice }: Readonly<{ choice: PickerChoice }>) {
   return <>
-    <span className="project-picker-label">Proyecto</span>
     {choice.id !== 'all' && <Dot choice={choice} />}
     <span className="project-picker-current">{choice.id === 'all' ? 'Todos' : choice.label}</span>
     <span className="project-picker-count">{choice.count}</span>
@@ -29,7 +28,7 @@ function TriggerBody({ choice }: Readonly<{ choice: PickerChoice }>) {
 /** Without JavaScript, and until the island hydrates, the picker is a native disclosure of plain links. */
 function Fallback({ data, current }: Readonly<{ data: PickerData; current: PickerChoice }>) {
   return <details className="project-picker" data-disclosure>
-    <summary className="project-picker-trigger"><TriggerBody choice={current} /></summary>
+    <summary className="project-picker-trigger" aria-label={`Proyecto: ${current.label}. Cambiar de proyecto`}><TriggerBody choice={current} /></summary>
     <nav className="project-filter project-picker-links" aria-label="Filtrar por proyecto">
       {data.choices.map((choice) => <a key={choice.id} href={choice.href} aria-current={choice.id === data.current ? 'page' : undefined} aria-label={`${choice.label} (${choice.count})`} title={choice.label}>
         <Dot choice={choice} /><span className="project-name">{choice.label}</span><span className="project-count">{choice.count}</span>
@@ -69,7 +68,6 @@ export default function ProjectPicker({ data: encoded }: Readonly<{ data: string
       setOpen(true);
     };
     addEventListener('keydown', key, { capture: true });
-    revealHint('project');
     return () => removeEventListener('keydown', key, { capture: true });
   }, []);
 
@@ -92,7 +90,7 @@ export default function ProjectPicker({ data: encoded }: Readonly<{ data: string
   };
 
   return <Popover.Root open={open} onOpenChange={(next) => { setOpen(next); if (next) setQuery(''); }}>
-    <Popover.Trigger className="project-picker-trigger" aria-keyshortcuts="G" aria-label={`Proyecto: ${current.label}. Cambiar de proyecto`}><TriggerBody choice={current} /></Popover.Trigger>
+    <Popover.Trigger className="project-picker-trigger" aria-keyshortcuts="G" aria-label={`Proyecto: ${current.label}. Cambiar de proyecto`} title="Cambiar de proyecto (g)"><TriggerBody choice={current} /></Popover.Trigger>
     <Popover.Portal>
       <Popover.Backdrop className="project-picker-backdrop" />
       <Popover.Positioner className="project-picker-positioner" side="bottom" align="start" sideOffset={6}>

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { Page } from 'playwright';
 import { artifactReadSchema } from '../../../../packages/contracts/src/index.ts';
 import { waitForMoveReadiness } from './move-readiness.ts';
-import { readRow, readingList } from './read-mode.ts';
+import { openArtifactMenu, readRow, readingList } from './read-mode.ts';
 
 type Snapshot = ReturnType<typeof artifactReadSchema.parse>['revision']['snapshot'];
 type CliResult = { code: number | null; stdout: string; stderr: string };
@@ -50,10 +50,10 @@ export async function driveSlugs({ page, panel, directory, firstSnapshot, checks
   await readingList(page).waitFor();
   await page.goto(`${panel}/?project=Mi-Wiki`);
   await readRow(page, 'RAG').click();
-  const pane = page.locator('[data-reader-pane]');
-  await pane.getByRole('heading', { level: 2, name: 'RAG', exact: true }).waitFor();
-  assert.equal(await pane.locator('.reader-head-meta code').textContent(), 'concepts/rag', 'The reader pane shows the slug');
+  const menu = await openArtifactMenu(page, 'RAG');
+  assert.deepEqual(await menu.locator('.artifact-menu-heading > span').allTextContents(), ['RAG', 'Revisión 1 · concepts/rag'], 'The bar ⋯ menu heading shows the slug');
   await capture(page, 'read-slug');
+  await page.keyboard.press('Escape');
   await record('Open artifact detail Información', { artifactId: rag.artifactId });
   await page.goto(`${panel}/artifacts/${encodeURIComponent(rag.artifactId)}?tab=information`);
   await page.locator('#information').waitFor();
@@ -108,5 +108,5 @@ export async function driveSlugs({ page, panel, directory, firstSnapshot, checks
   const after = await Promise.all(drafts.map(async ({ artifactId }) => artifactReadSchema.parse(await call('artifacts_read', { artifactId }))));
   assert.deepEqual(after, drafts, 'Nothing moved');
 
-  checks.push('HTTP MCP create with project and slug', 'HTTP MCP read by { project, slug } with a case-variant project', 'Source CLI read --project --slug over REST equals the MCP create result', 'MCP slug_conflict for a case-variant project with the holder artifactId', 'CLI create slug_conflict with 409', 'CLI not_found for an unknown slug', 'Unfiled namespace holds the same slug', 'The read mode pane and detail Información show the slug at 1440 and 390', 'CLI move --slug renames in place and read --slug finds the new slug with the same head revision', 'CLI move into a used slug reports slug_conflict with 409 and changes nothing', 'CLI move --no-slug clears the slug without a revision', 'Panel move from Información into a project that holds the slug answers 409, lists the draft with its slug at 1440 and 390, and moves nothing');
+  checks.push('HTTP MCP create with project and slug', 'HTTP MCP read by { project, slug } with a case-variant project', 'Source CLI read --project --slug over REST equals the MCP create result', 'MCP slug_conflict for a case-variant project with the holder artifactId', 'CLI create slug_conflict with 409', 'CLI not_found for an unknown slug', 'Unfiled namespace holds the same slug', 'The read mode ⋯ menu and detail Información show the slug at 1440 and 390', 'CLI move --slug renames in place and read --slug finds the new slug with the same head revision', 'CLI move into a used slug reports slug_conflict with 409 and changes nothing', 'CLI move --no-slug clears the slug without a revision', 'Panel move from Información into a project that holds the slug answers 409, lists the draft with its slug at 1440 and 390, and moves nothing');
 }
