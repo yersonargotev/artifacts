@@ -5,17 +5,24 @@ import { followFrameLinks } from '../../frame-links.ts';
 const reader = document.querySelector<HTMLElement>('[data-reader]');
 if (reader?.querySelector('[data-reader-pane]')) {
   const items = [...reader.querySelectorAll<HTMLAnchorElement>('[data-reader-item]')];
+  const strip = reader.querySelector<HTMLElement>('[data-reader-strip]');
+  const segments = [...strip?.querySelectorAll<HTMLAnchorElement>('a[data-artifact-id]') ?? []];
   /** The selected artifact's title, walk, and actions in the top bar, its dock, and its pane. */
   const part = (name: string) => document.querySelector<HTMLElement>(`[data-reader-part="${name}"]`)!;
   const frame = () => part('pane').querySelector<HTMLIFrameElement>('[data-reader-frame]')!;
   const current = () => items.findIndex((item) => item.hasAttribute('aria-current'));
   const byHref = (href: string) => items.find((item) => item.getAttribute('href') === href);
+  const byId = (artifactId: string | null | undefined) => artifactId ? items.find((item) => item.dataset.artifactId === artifactId) : undefined;
   const fullscreen = () => { if (!document.fullscreenEnabled) return false; void frame().requestFullscreen().catch(() => {}); };
 
   // The server renders each row's bar parts and pane into a template, so the page after a client-side move matches the page a link would load.
   const show = (item: HTMLAnchorElement, hash = '') => {
     for (const other of items) other.removeAttribute('aria-current');
     item.setAttribute('aria-current', 'page');
+    for (const segment of segments) {
+      if (segment.dataset.artifactId === item.dataset.artifactId) segment.setAttribute('aria-current', 'page');
+      else segment.removeAttribute('aria-current');
+    }
     const template = reader.querySelector<HTMLTemplateElement>(`template[data-reader-template="${CSS.escape(item.dataset.artifactId!)}"]`)!;
     // A step pressed in the top bar or the dock is replaced with it, so its counterpart in the new part takes the focus.
     const pressed = document.activeElement?.closest('[data-reader-step]');
@@ -60,6 +67,14 @@ if (reader?.querySelector('[data-reader-pane]')) {
     select(item);
   });
 
+  strip?.addEventListener('click', (event) => {
+    const segment = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[data-artifact-id]') : null;
+    const item = byId(segment?.dataset.artifactId);
+    if (!item || !plainClick(event)) return;
+    event.preventDefault();
+    select(item);
+  });
+
   // The artifact menu renders its items in a portal, so the listener sits on the document rather than the reader.
   document.addEventListener('click', (event) => {
     if (!(event.target instanceof Element)) return;
@@ -97,8 +112,7 @@ if (reader?.querySelector('[data-reader-pane]')) {
 
   // A link in the artifact to a page of this list opens it in place and keeps the list's filters; any other panel link loads its page.
   followFrameLinks(() => reader.querySelectorAll<HTMLIFrameElement>('[data-reader-frame]'), (url) => {
-    const artifactId = url.pathname === '/' || url.pathname === '/read' ? url.searchParams.get('artifact') : null;
-    const item = artifactId ? items.find((candidate) => candidate.dataset.artifactId === artifactId) : undefined;
+    const item = url.pathname === '/' || url.pathname === '/read' ? byId(url.searchParams.get('artifact')) : undefined;
     if (item) select(item, url.hash);
     else location.assign(url.href);
   });
@@ -106,7 +120,7 @@ if (reader?.querySelector('[data-reader-pane]')) {
   addEventListener('popstate', () => {
     const params = new URL(location.href).searchParams;
     const artifactId = params.get('artifact');
-    const item = artifactId ? items.find((candidate) => candidate.dataset.artifactId === artifactId) : params.get('at') === 'last' ? items.at(-1) : items[0];
+    const item = artifactId ? byId(artifactId) : params.get('at') === 'last' ? items.at(-1) : items[0];
     // The first entry can name an artifact from another page, which only the server can render.
     if (item) show(item);
     else location.reload();
