@@ -16,6 +16,7 @@ import ReaderBar from './ReaderBar.astro';
 import RowActions from './RowActions.astro';
 import CreateHere from './CreateHere.astro';
 import { emptyList } from './list-state.ts';
+import { listCookie, listToggle, readListState } from './list-toggle.ts';
 import Icon from '../Icon.astro';
 /** `detached` is the named artifact when it is not on this page of the list. `shared` is what other owners shared with this one, listed after the own rows. */
 interface Props { snapshot: LibrarySnapshot; cursor: string | undefined; artifactId: string | undefined; at: 'last' | undefined; offset: number | undefined; detached: ArtifactCard | undefined; shared: readonly SharedArtifactSummary[] }
@@ -37,6 +38,7 @@ const rowsOf = (cards: readonly ArtifactCard[]) => cards.map((card) => rows.find
 const list = readerHref(query);
 const empty = emptyList(page, workspace);
 const paged = Boolean(page.next || page.continued);
+const listState = readListState(Astro.cookies.get(listCookie)?.value);
 const picker: PickerData = {
   current: query.scope.kind === 'project' ? `project:${query.scope.name}` : query.scope.kind,
   choices: [
@@ -47,11 +49,16 @@ const picker: PickerData = {
 };
 ---
 <Panel share move title={selected?.card.title} workspace={workspace} location={{ kind: 'read', scope: query.scope }} search={query} artifacts={rows.map(({ card, href }) => ({ title: card.title, project: card.project, tone: card.project ? tone(card.project) : undefined, href }))}>
-  <Fragment slot="trail"><ProjectPicker data={JSON.stringify(picker)} client:load />{selected ? <ReaderBar part="title" row={selected} list={list} /> : <h1 class="sr-only">Modo lectura</h1>}</Fragment>
+  <Fragment slot="trail"><button type="button" class="top-bar-icon reader-list-toggle" data-list-toggle aria-pressed={listState === 'open' ? 'true' : 'false'} aria-controls="reader-list" aria-label={listToggle[listState].label} title={`${listToggle[listState].label} (l)`} aria-keyshortcuts="L"><Icon name="layout-sidebar" size={18} /></button><ProjectPicker data={JSON.stringify(picker)} client:load />{selected ? <ReaderBar part="title" row={selected} list={list} /> : <h1 class="sr-only">Modo lectura</h1>}</Fragment>
   {selected && <ReaderBar slot="walk" part="walk" row={selected} list={list} />}
   {selected && <ReaderBar slot="actions" part="actions" row={selected} list={list} />}
-  <div class="reader" data-reader>
-    <section class="reader-list" aria-label="Lista de lectura">
+  <noscript><style is:inline>
+    @media (min-width: 761px) { .reader[data-list="closed"] { grid-template-columns: var(--list-width) minmax(0, 1fr); } .reader[data-list="closed"] .reader-list { visibility: visible; } }
+    .reader-list-toggle, .reader-edge { display: none !important; }
+  </style></noscript>
+  <div class="reader" data-reader data-list={listState}>
+    <div class="reader-edge" data-reader-edge aria-hidden="true"></div>
+    <section class="reader-list" id="reader-list" aria-label="Lista de lectura">
       <div class="reader-filters">
         <StatusTabs page={page} query={query} />
         <SortMenu page={page} query={query} />
@@ -91,4 +98,5 @@ const picker: PickerData = {
 <script>
   import './reader.ts';
   import './copy.ts';
+  import './list-toggle-client.ts';
 </script>

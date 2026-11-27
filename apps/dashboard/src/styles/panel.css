@@ -498,7 +498,8 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-
   .project-filter a { min-height: 40px; }
 }
 .reader-shell .panel-main { display: flex; height: calc(100dvh - var(--bar)); max-width: none; min-height: 0; padding: 0; }
-.reader { display: grid; flex: 1; grid-template-columns: 388px minmax(0, 1fr); min-width: 0; min-height: 0; }
+.reader { --list-width: 388px; position: relative; display: grid; flex: 1; grid-template-columns: var(--list-width) minmax(0, 1fr); min-width: 0; min-height: 0; }
+.reader-edge { display: none; }
 .reader-list { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--border-subtle); }
 .reader-filters { display: grid; flex: none; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--border-subtle); }
 .reader-filters .status-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
@@ -583,11 +584,22 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-
 .reader-preview { display: block; flex: 1; width: 100%; min-height: 0; border: 0; background: var(--preview-background); }
 .reader-pane-empty { align-items: center; justify-content: center; padding: 24px; color: var(--text-2); text-align: center; }
 @media (max-width: 1120px) {
-  .reader { grid-template-columns: 320px minmax(0, 1fr); }
+  .reader { --list-width: 320px; }
+}
+@media (min-width: 761px) {
+  .reader { transition: grid-template-columns var(--dur-3) var(--ease-out); }
+  .reader-pane { grid-column: 2; grid-row: 1; }
+  .reader[data-list="closed"] { grid-template-columns: 0 minmax(0, 1fr); }
+  .reader[data-list="closed"] .reader-list { overflow: hidden; visibility: hidden; }
+  .reader[data-list="closed"] .reader-edge { position: absolute; inset: 0 auto 0 0; z-index: 2; display: block; width: 8px; }
+  .reader[data-list="closed"][data-peek] .reader-list { position: absolute; inset: 0 auto 0 0; z-index: 3; width: var(--list-width); visibility: visible; background: var(--bg-raised); box-shadow: var(--shadow-2); }
+  /* A pointer that moves straight from the list into the sandboxed frame leaves no mouseleave in this document, so the frame ignores the pointer while the list floats. */
+  .reader[data-list="closed"][data-peek] .reader-preview { pointer-events: none; }
 }
 @media (max-width: 760px) {
   .reader-shell .panel-main { display: block; height: auto; }
   .reader { grid-template-columns: minmax(0, 1fr); }
+  .reader-list-toggle { display: none; }
   .reader-list { border-right: 0; border-bottom: 1px solid var(--border-subtle); }
   .reader-filters { padding-inline: 0; }
   .reader-sort { margin-left: var(--gutter); }

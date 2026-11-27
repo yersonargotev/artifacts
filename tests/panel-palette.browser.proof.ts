@@ -100,13 +100,13 @@ try {
   const rows = await page.locator('.reader-item-title').allTextContents();
   assert.equal(await current(page), rows[0], 'read mode starts on the first row');
   assert.equal(rows[0], 'Borrador con cambios', 'the most recently changed artifact comes first');
-  assert.deepEqual(await keyTooltips(page), ['Cambiar de proyecto (g)', 'Siguiente (j)', 'Publicar rev. 2 (p)', 'Cambiar a tema claro (t)'], 'read mode names the keys that work on it in tooltips, with j on Siguiente and p for a pending selection');
+  assert.deepEqual(await keyTooltips(page), ['Ocultar lista (l)', 'Cambiar de proyecto (g)', 'Siguiente (j)', 'Publicar rev. 2 (p)', 'Cambiar a tema claro (t)'], 'read mode names the keys that work on it in tooltips, with j on Siguiente and p for a pending selection');
   assert.deepEqual(await fullscreenKey(page), ['F', 'f'], 'the ⋯ menu shows f beside Pantalla completa');
   const trigger = page.getByRole('button', { name: 'Abrir la paleta de comandos', exact: true });
   const mac = process.platform === 'darwin';
   assert.equal(await trigger.textContent(), mac ? '⌘K' : 'Ctrl K');
   assert.equal(await trigger.getAttribute('aria-keyshortcuts'), mac ? 'Meta+K' : 'Control+K');
-  checks.push('with JavaScript read mode names g, j, p for a pending selection, and t in the bar tooltips, f beside Pantalla completa in the ⋯ menu, and shows the ⌘K trigger in the search field');
+  checks.push('with JavaScript read mode names l, g, j, p for a pending selection, and t in the bar tooltips, f beside Pantalla completa in the ⋯ menu, and shows the ⌘K trigger in the search field');
 
   const opener = rowLink(page, 'Guía publicada');
   await opener.focus();
@@ -230,7 +230,7 @@ try {
 
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   while (await current(page) !== 'Guía publicada') { const before = await current(page); await page.keyboard.press('j'); await page.waitForFunction((before) => document.querySelector('.reader-item[aria-current] .reader-item-title')?.textContent !== before, before); }
-  assert.deepEqual(await keyTooltips(page), ['Cambiar de proyecto (g)', 'Anterior (k)', 'Cambiar a tema claro (t)'], 'the p tooltip leaves with a selection that has nothing to publish, and the last row names only k');
+  assert.deepEqual(await keyTooltips(page), ['Ocultar lista (l)', 'Cambiar de proyecto (g)', 'Anterior (k)', 'Cambiar a tema claro (t)'], 'the p tooltip leaves with a selection that has nothing to publish, and the last row names only k');
   assert.deepEqual(await fullscreenKey(page), ['F', 'f'], 'Pantalla completa keeps its f key on a published selection');
   await page.keyboard.press('p');
   assert.equal(await page.locator('dialog[open]').count(), 0, 'p does nothing on an artifact without pending changes');
