@@ -81,7 +81,7 @@ function matchesSubject(selector: Selector, subject: Subject) {
   const target = selector.slice(lastCombinator + 1);
   return target.some((component) => {
     if (subject === 'document') return component.type === 'class' && component.name === 'reader-document';
-    if (subject === 'overlay') return (component.type === 'class' && ['artifact-menu', 'choice-list', 'top-bar-panel', 'dialog-content', 'combobox-content', 'palette', 'publish-dialog', 'project-picker-popup', 'project-picker-links'].includes(component.name)) || (component.type === 'attribute' && component.name === 'data-slot' && component.operation?.operator === 'equal' && component.operation.value === 'dropdown-menu-content');
+    if (subject === 'overlay') return (component.type === 'class' && ['artifact-menu', 'choice-list', 'top-bar-panel', 'dialog-content', 'combobox-content', 'palette', 'publish-dialog', 'project-picker-popup', 'project-picker-links', 'reader-list'].includes(component.name)) || (component.type === 'attribute' && component.name === 'data-slot' && component.operation?.operator === 'equal' && component.operation.value === 'dropdown-menu-content');
     return (component.type === 'class' && component.name === 'brand-mark') || (component.type === 'attribute' && !component.namespace && component.name === 'data-variant' && component.operation?.operator === 'equal' && component.operation.value === 'primary');
   });
 }

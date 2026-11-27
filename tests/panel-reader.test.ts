@@ -13,6 +13,7 @@ import { detachedRow, readerRows } from '../apps/dashboard/src/components/reader
 import { artifact, artifactShare, session } from '../packages/db/src/schema.ts';
 import { groupCards } from '../apps/dashboard/src/components/reader/groups.ts';
 import { emptyList } from '../apps/dashboard/src/components/reader/list-state.ts';
+import { listStates, listToggle, readListState } from '../apps/dashboard/src/components/reader/list-toggle.ts';
 import type { ArtifactCard, LibraryPage, ProjectName, Workspace } from '../packages/artifacts/src/panel/model.ts';
 import { fixture } from './helpers.ts';
 
@@ -161,6 +162,11 @@ test('an empty reading list says why, preferring the end of the results, then th
   assert.deepEqual(emptyList(page({ scope: { kind: 'vanishedProject', name: 'Gone' } }), workspace(2)), { kind: 'emptyProject', project: 'Gone' });
   assert.deepEqual(emptyList(page({ scope: { kind: 'project', project: projects[0]! } }), workspace(2)), { kind: 'emptyProject', project: 'Alpha' });
   assert.deepEqual(emptyList(page({ scope: { kind: 'unfiled', tally } }), workspace(2)), { kind: 'empty' });
+});
+
+test('the reading list opens unless its cookie says closed, and each state names the other', () => {
+  assert.deepEqual([undefined, '', 'open', 'closed', 'CLOSED', 'sideways'].map(readListState), ['open', 'open', 'open', 'closed', 'open', 'open']);
+  assert.deepEqual(listStates.map((state) => [listToggle[state].next, listToggle[state].label]), [['closed', 'Ocultar lista'], ['open', 'Mostrar lista']]);
 });
 
 test('a delete link carries the page to return to only when one is given', () => {
