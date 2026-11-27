@@ -231,7 +231,8 @@ export async function smokeProduction(serviceSecret: string, options: SmokeOptio
   await probe('panel and assets', async () => {
     const response = await send(workerOrigins.DASHBOARD_URL);
     const html = await response.text();
-    expect(response.status === 200 && html.includes('href="/auth/login"') && response.headers.get('cache-control') === 'no-store');
+    const login = [...html.matchAll(/\bhref=["']([^"']+)["']/g)].map((match) => new URL(match[1]!, workerOrigins.DASHBOARD_URL)).some((url) => url.origin === workerOrigins.DASHBOARD_URL && url.pathname === '/auth/login');
+    expect(response.status === 200 && login && response.headers.get('cache-control') === 'no-store');
     const css = [...html.matchAll(/<link\b[^>]*href=["']([^"']+)["'][^>]*>/g)].map((match) => new URL(match[1]!, workerOrigins.DASHBOARD_URL)).find((url) => url.origin === workerOrigins.DASHBOARD_URL && url.pathname.startsWith('/_astro/') && url.pathname.endsWith('.css'));
     if (css) {
       const asset = await send(css.href);

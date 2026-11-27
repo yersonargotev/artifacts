@@ -303,7 +303,7 @@ test('production smoke performs only read operations and requires database-backe
     if (url.origin === new URL(workerOrigins.MCP_URL).origin) return resource(req);
     if (url.pathname === '/health') return Response.json({ status: 'ok' });
     if (url.pathname === '/api/auth/.well-known/openid-configuration') return Response.json({ issuer: `${workerOrigins.AUTH_URL}/api/auth`, authorization_endpoint: `${workerOrigins.AUTH_URL}/api/auth/oauth2/authorize`, token_endpoint: `${workerOrigins.AUTH_URL}/api/auth/oauth2/token`, jwks_uri: `${workerOrigins.AUTH_URL}/api/auth/jwks` });
-    if (url.origin === workerOrigins.DASHBOARD_URL && url.pathname === '/') return new Response('<a href="/auth/login">Iniciar sesión</a><style>body { color: black; }</style>', { headers: { 'cache-control': 'no-store' } });
+    if (url.origin === workerOrigins.DASHBOARD_URL && url.pathname === '/') return new Response('<a href="/auth/login?returnTo=%2F">Iniciar sesión</a><style>body { color: black; }</style>', { headers: { 'cache-control': 'no-store' } });
     if (url.pathname === '/_astro/panel.css') return new Response('body { color: black; }', { headers: { 'content-type': 'text/css' } });
     assert.equal(url.pathname, '/internal/publication/read');
     if (!publicationServiceAuthorized(req, secret)) return new Response('Access denied', { status: 403 });
@@ -323,12 +323,12 @@ test('production smoke performs only read operations and requires database-backe
     assert.deepEqual(operations.filter((operation) => !operation.startsWith('GET ')), ['POST /internal/publication/read', 'POST /internal/publication/read']);
     const linkedStylesheet: typeof fetch = async (input, init) => {
       const url = new URL(new Request(input, init).url);
-      if (url.origin === workerOrigins.DASHBOARD_URL && url.pathname === '/') return new Response('<a href="/auth/login">Iniciar sesión</a><link href="/_astro/panel.css" rel="stylesheet">', { headers: { 'cache-control': 'no-store' } });
+      if (url.origin === workerOrigins.DASHBOARD_URL && url.pathname === '/') return new Response('<a href="/auth/login?returnTo=%2F">Iniciar sesión</a><link href="/_astro/panel.css" rel="stylesheet">', { headers: { 'cache-control': 'no-store' } });
       return request(input, init);
     };
     await smokeProduction(secret, { request: linkedStylesheet, attempts: 1 });
     assert(operations.includes('GET /_astro/panel.css'));
-    for (const failure of ['admission', 'schema', 'outage', 'redirect', 'asset', 'inline-style', 'issuer', 'attachment']) {
+    for (const failure of ['admission', 'schema', 'outage', 'redirect', 'asset', 'inline-style', 'login', 'issuer', 'attachment']) {
       let attempts = 0;
       const broken: typeof fetch = async (input, init) => {
         const req = new Request(input, init);
@@ -339,7 +339,8 @@ test('production smoke performs only read operations and requires database-backe
         }
         if (failure === 'asset' && url.origin === workerOrigins.DASHBOARD_URL && url.pathname === '/') return linkedStylesheet(input, init);
         if (failure === 'asset' && url.pathname === '/_astro/panel.css') return new Response('Not found', { status: 404 });
-        if (failure === 'inline-style' && url.origin === workerOrigins.DASHBOARD_URL && url.pathname === '/') return new Response('<a href="/auth/login">Iniciar sesión</a><style></style>', { headers: { 'cache-control': 'no-store' } });
+        if (failure === 'inline-style' && url.origin === workerOrigins.DASHBOARD_URL && url.pathname === '/') return new Response('<a href="/auth/login?returnTo=%2F">Iniciar sesión</a><style></style>', { headers: { 'cache-control': 'no-store' } });
+        if (failure === 'login' && url.origin === workerOrigins.DASHBOARD_URL && url.pathname === '/') return new Response('<a href="/auth/logout">Salir</a><style>body { color: black; }</style>', { headers: { 'cache-control': 'no-store' } });
         if (failure === 'issuer' && url.pathname.includes('openid-configuration')) return Response.json({ issuer: 'https://wrong.example.test' });
         if (failure === 'attachment' && url.pathname.includes('/files/')) return new Response('Bytes exposed');
         return request(input, init);
