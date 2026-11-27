@@ -7,19 +7,21 @@ import type { LibraryQuery, Workspace } from '@artifacts/artifacts/panel/model';
 import { scopeHref } from '../urls.ts';
 import ShareDialog from '../components/share/ShareDialog.tsx';
 import MoveDialog from '../components/move/MoveDialog.tsx';
-import Rail from '../components/shell/Rail.astro';
 import Breadcrumb from '../components/shell/Breadcrumb.astro';
-import SearchForm from '../components/shell/SearchForm.astro';
-import StatusBar from '../components/shell/StatusBar.astro';
+import GlobalControls from '../components/shell/GlobalControls.astro';
+import Icon from '../components/Icon.astro';
 import Palette from '../components/palette/Palette.tsx';
 import type { PaletteData } from '../components/palette/entries.ts';
 import { projectTones } from '@artifacts/palette';
 import { scopeOf, type NavLocation } from '../presentation.ts';
 import { getRuntime } from '../runtime.ts';
 import { readTheme, themeColors, themeCookie } from '../theme.ts';
-/** `summary` replaces the workspace totals in the status bar. `artifacts` are the page's own artifacts for the command palette. */
-interface Props { title?: string; workspace?: Workspace; location?: NavLocation; search?: LibraryQuery; move?: boolean; share?: boolean; flush?: boolean; summary?: string; artifacts?: PaletteData['artifacts'] }
-const { title, workspace, location = { kind: 'task' }, search, move = false, share = false, flush = false, summary, artifacts = [] } = Astro.props;
+/**
+ * The bar's regions come from named slots: `trail` replaces the breadcrumb, `walk` holds the controls that step through a list, and `actions` the page's own actions.
+ * `artifacts` are the page's own artifacts for the command palette.
+ */
+interface Props { title?: string | undefined; workspace?: Workspace; location?: NavLocation; search?: LibraryQuery; move?: boolean; share?: boolean; flush?: boolean; artifacts?: PaletteData['artifacts'] }
+const { title, workspace, location = { kind: 'task' }, search, move = false, share = false, flush = false, artifacts = [] } = Astro.props;
 const identity = Astro.locals.identity;
 const authUrl = identity ? (await getRuntime()).config.auth : '';
 const query = search ?? { scope: scopeOf(location), q: '', status: 'all' };
@@ -33,17 +35,14 @@ const palette: PaletteData = { artifacts, projects: (workspace?.projects ?? []).
   <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><meta name="theme-color" content={themeColors[theme]} /><link rel="icon" type="image/svg+xml" href="/favicon.svg" /><title>{title ? `${title} · Artifacts` : 'Artifacts'}</title></head>
   <body class:list={['panel', { 'app-shell': Boolean(identity), 'reader-shell': location.kind === 'read' }]}>
     <a class="skip-link" href="#main-content">Ir al contenido</a>
-    {identity && <Rail identity={identity} authUrl={authUrl} location={location} theme={theme} reader={reader} />}
-    <div class="app-column">
-      {identity ? <header class="top-bar">
-        {location.kind === 'read' ? <>
-          <Breadcrumb location={location} title={title ?? ''} tone={tone} heading /><h1 id="page-title">{title}</h1>
-        </> : <Breadcrumb location={location} title={title ?? ''} tone={tone} />}
-        <SearchForm query={query} />
-      </header> : <header class="panel-header"><a class="wordmark" href="/">Artifacts</a></header>}
-      <main class="panel-main" id="main-content" data-flush={flush ? '' : undefined}><slot /></main>
-      {identity && <StatusBar workspace={workspace} summary={summary}><slot name="status" /></StatusBar>}
-    </div>
+    {identity ? <header class="top-bar">
+      <a class="brand-mark" href="/" aria-label="Artifacts" title="Artifacts"><Icon name="layers" size={18} /></a>
+      <div class="top-bar-trail"><slot name="trail"><Breadcrumb location={location} title={title ?? ''} tone={tone} /></slot></div>
+      {Astro.slots.has('walk') && <div class="top-bar-walk"><slot name="walk" /></div>}
+      {Astro.slots.has('actions') && <div class="top-bar-actions"><slot name="actions" /></div>}
+      <GlobalControls identity={identity} authUrl={authUrl} theme={theme} query={query} />
+    </header> : <header class="panel-header"><a class="wordmark" href="/">Artifacts</a></header>}
+    <main class="panel-main" id="main-content" data-flush={flush ? '' : undefined}><slot /></main>
     {identity && <><Palette data={JSON.stringify(palette)} client:load /><dialog class="publish-dialog" aria-labelledby="publish-dialog-title" data-publish-dialog></dialog></>}
     {share && <ShareDialog client:load />}
     {move && workspace && <MoveDialog projects={JSON.stringify(workspace.projects.map(({ name }) => name))} client:load />}

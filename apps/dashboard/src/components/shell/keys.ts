@@ -22,8 +22,3 @@ export function bindKeys(handlers: Readonly<Record<string, KeyHandler>>): void {
     if (handler(event) !== false) event.preventDefault();
   }, { capture: true });
 }
-
-/** Hints render hidden, so a page without JavaScript shows none; a script reveals the hints for the keys it binds. */
-export function revealHint(name: string, shown = true): void {
-  for (const hint of document.querySelectorAll<HTMLElement>(`[data-key-hint="${name}"]`)) hint.hidden = !shown;
-}
