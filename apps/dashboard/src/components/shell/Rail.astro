@@ -7,16 +7,10 @@ import ThemeToggle from './ThemeToggle.astro';
 interface Props { identity: PanelIdentity; authUrl: string; location: NavLocation; theme: Theme; reader: string }
 const { identity, authUrl, location, theme, reader } = Astro.props;
 const initials = identity.name.trim().split(/\s+/).slice(0, 2).map((part) => [...part][0]).join('').toUpperCase();
-const section = location.kind === 'projects' ? 'projects' : 'read';
-const current = (target: typeof section) => target !== section ? undefined : location.kind === 'projects' || location.kind === 'read' ? 'page' : 'true';
-const destinations = [
-  { target: 'read', href: reader, label: 'Modo lectura', icon: 'book' },
-  { target: 'projects', href: '/projects', label: 'Proyectos', icon: 'folder' },
-] as const;
 ---
 <nav class="rail" aria-label="Principal">
   <span class="rail-brand" aria-hidden="true"><Icon name="layers" size={18} /></span>
-  {destinations.map(({ target, href, label, icon }) => <a class="rail-link" href={href} aria-label={label} title={label} aria-current={current(target)}><Icon name={icon} size={18} /></a>)}
+  <a class="rail-link" href={reader} aria-label="Modo lectura" title="Modo lectura" aria-current={location.kind === 'read' ? 'page' : 'true'}><Icon name="book" size={18} /></a>
   <span class="rail-spacer"></span>
   <ThemeToggle theme={theme} />
   <details class="rail-disclosure" id="connect-tools" data-disclosure>

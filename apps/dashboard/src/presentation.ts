@@ -3,7 +3,6 @@ import type { ArtifactDetail, ClientRef, ContentKind, RevisionRef, LibraryPage, 
 import { scopeRequestOf } from './urls.ts';
 
 export type NavLocation =
-  | { readonly kind: 'projects' }
   | { readonly kind: 'artifact'; readonly project: string | null }
   | { readonly kind: 'read'; readonly scope: ScopeRequest }
   | { readonly kind: 'task' };

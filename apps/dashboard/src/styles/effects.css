@@ -13,10 +13,6 @@
   filter: brightness(1.06);
 }
 
-.project-cover {
-  background: var(--cover-wash);
-}
-
 [data-variant="primary"].destructive-button {
   background: var(--danger);
 }

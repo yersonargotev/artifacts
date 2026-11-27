@@ -16,9 +16,9 @@ test('an empty query lists the page artifacts, the projects, and the actions, wi
   assert.deepEqual(labels(''), [
     ['Artefactos', ['Informe de retención', 'Borrador: política de retención de datos']],
     ['Proyectos', ['Investigación']],
-    ['Acciones', ['Abrir Modo lectura', 'Ir a Proyectos', 'Cambiar a tema claro', 'Conectar herramientas']],
+    ['Acciones', ['Abrir Modo lectura', 'Cambiar a tema claro', 'Conectar herramientas']],
   ]);
-  assert.equal(labels('', 'light')[2]![1]![2], 'Cambiar a tema oscuro');
+  assert.equal(labels('', 'light')[2]![1]![1], 'Cambiar a tema oscuro');
 });
 
 test('a query keeps only matching items, ignores case and accents, and always ends with the full search', () => {
@@ -41,7 +41,6 @@ test('each item says where it goes and which key works on this page', () => {
     ['Borrador: política de retención de datos', { kind: 'go', href: '/?artifact=b' }, null],
     ['Investigación', { kind: 'go', href: '/?project=Investigaci%C3%B3n' }, null],
     ['Abrir Modo lectura', { kind: 'go', href: '/?project=Investigaci%C3%B3n' }, null],
-    ['Ir a Proyectos', { kind: 'go', href: '/projects' }, null],
     ['Cambiar a tema claro', { kind: 'theme' }, 't'],
     ['Conectar herramientas', { kind: 'tools' }, null],
   ]);
