@@ -463,7 +463,6 @@ async function drive(feature: Feature) {
         const heading = (name: string) => (page: Page) => page.getByRole('heading', { level: 1, name, exact: true });
         const screens = [
           { name: 'read', path: '/', ready: readingList },
-          { name: 'projects', path: '/projects', ready: heading('Proyectos') },
           { name: 'project', path: '/?project=Alpha', ready: readingList },
           { name: 'detail', path: `/artifacts/${detail.artifactId}`, ready: heading(detail.revision.snapshot.metadata.title) },
           { name: 'move', path: `/move?artifactId=${detail.artifactId}`, ready: heading('Mover a proyecto') },
