@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { Page } from 'playwright';
 import { artifactReadSchema } from '../../../../packages/contracts/src/index.ts';
 import { waitForMoveReadiness } from './move-readiness.ts';
-import { openArtifactMenu, readRow, readingList } from './read-mode.ts';
+import { openArtifactMenu, readRow, showReadingList } from './read-mode.ts';
 
 type Snapshot = ReturnType<typeof artifactReadSchema.parse>['revision']['snapshot'];
 type CliResult = { code: number | null; stdout: string; stderr: string };
@@ -47,7 +47,7 @@ export async function driveSlugs({ page, panel, directory, firstSnapshot, checks
   assert.equal(artifactReadSchema.parse(await ok('read', '--slug', 'concepts/rag')).artifactId, unfiled.artifactId, 'The same slug without a project reads the unfiled page');
 
   await login(page);
-  await readingList(page).waitFor();
+  await showReadingList(page);
   await page.goto(`${panel}/?project=Mi-Wiki`);
   await readRow(page, 'RAG').click();
   const menu = await openArtifactMenu(page, 'RAG');

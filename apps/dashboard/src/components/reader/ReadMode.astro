@@ -54,7 +54,13 @@ const picker: PickerData = {
   {selected && <ReaderBar slot="actions" part="actions" row={selected} list={list} />}
   <noscript><style is:inline>
     @media (min-width: 761px) { .reader[data-list="closed"] { grid-template-columns: var(--list-width) minmax(0, 1fr); } .reader[data-list="closed"] .reader-list { visibility: visible; } }
-    .reader-list-toggle, .reader-edge { display: none !important; }
+    .reader-list-toggle, .reader-edge, .reader-dock-list, .reader-scrim { display: none !important; }
+    @media (max-width: 760px) {
+      .reader-shell .panel-main:has(.reader-dock) { display: block; height: auto; }
+      .reader:has(> .reader-dock) .reader-list { position: static; max-height: none; border: 0; border-bottom: 1px solid var(--border-subtle); border-radius: 0; box-shadow: none; opacity: 1; visibility: visible; transform: none; }
+      .reader:has(> .reader-dock) .reader-rows { max-height: 40dvh; }
+      .reader:has(> .reader-dock) .reader-document { height: 70dvh; min-height: 360px; flex: none; }
+    }
   </style></noscript>
   <div class="reader" data-reader data-list={listState}>
     <div class="reader-edge" data-reader-edge aria-hidden="true"></div>
@@ -91,8 +97,10 @@ const picker: PickerData = {
         {page.next && <a class="button secondary" href={readerHref(query, { cursor: page.next, offset: nextOffset(offset, page) })}>Ver más artefactos<Icon name="chevron-right" size={16} /></a>}
       </div>}
     </section>
+    {selected && <div class="reader-scrim" data-reader-scrim aria-hidden="true"></div>}
     {selected ? <ReaderPane row={selected} /> : <section class="reader-pane reader-pane-empty" id="reader-document" tabindex="-1" aria-label="Vista previa"><p>Aquí verás la vista previa del artefacto que elijas.</p></section>}
-    {rows.map((row) => <template data-reader-template={row.card.artifactId}>{(['title', 'walk', 'actions'] as const).map((part) => <ReaderBar part={part} row={row} list={list} />)}<ReaderPane row={row} /></template>)}
+    {selected && <ReaderBar part="dock" row={selected} list={list} />}
+    {rows.map((row) => <template data-reader-template={row.card.artifactId}>{(['title', 'walk', 'actions', 'dock'] as const).map((part) => <ReaderBar part={part} row={row} list={list} />)}<ReaderPane row={row} /></template>)}
   </div>
 </Panel>
 <script>

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import { artifactReadSchema } from '../../../../packages/contracts/src/index.ts';
 import { waitForMoveReadiness } from './move-readiness.ts';
-import { openArtifactMenu, openProjectPicker, readRow, readRows, readingList } from './read-mode.ts';
+import { openArtifactMenu, openProjectPicker, readingList, readRow, readRows, showReadingList } from './read-mode.ts';
 
 type Snapshot = ReturnType<typeof artifactReadSchema.parse>['revision']['snapshot'];
 interface ProjectsDrive {
@@ -42,10 +42,10 @@ export async function driveProjects({ page, browser, context, instance, director
   const trailScope = () => page.getByRole('banner').getByRole('button', { name: /^Proyecto: .*\. Cambiar de proyecto$/ }).getAttribute('aria-label');
   const brand = () => page.getByRole('banner').getByRole('link', { name: 'Artifacts', exact: true }).getAttribute('href');
   await login(page);
-  await readingList(page).waitFor();
+  await showReadingList(page);
   const loose = artifactReadSchema.parse(await call('artifacts_create', { requestId: randomUUID(), snapshot: titled('Unfiled notes') }));
   await page.reload();
-  await readingList(page).waitFor();
+  await showReadingList(page);
   assert.deepEqual(await choices(), [['Todos los proyectos (1)', true], ['Sin proyecto (1)', false]], 'An unfiled-only owner has no project to pick');
   const alpha = artifactReadSchema.parse(await call('artifacts_create', { requestId: randomUUID(), snapshot: titled('Alpha plan'), project: 'Alpha' }));
   const beta = artifactReadSchema.parse(await call('artifacts_create', { requestId: randomUUID(), snapshot: titled('Beta handoff'), project: 'alpha' }));
@@ -59,7 +59,7 @@ export async function driveProjects({ page, browser, context, instance, director
   assert.equal(moved.project, 'Beta', 'Independent MCP read shows the moved project');
   assert.equal(moved.headRevisionId, beta.headRevisionId, 'Move keeps the head revision');
   await page.goto(instance.panel);
-  await readingList(page).waitFor();
+  await showReadingList(page);
   assert.deepEqual(await choices(), [['Todos los proyectos (3)', true], ['Sin proyecto (1)', false], ['Alpha (1)', false], ['Beta (1)', false]], 'The project picker lists both scopes, then Alpha and Beta with one artifact each');
   assert.deepEqual((await readRows(page)).toSorted(), [['Alpha plan', 'Alpha'], ['Beta handoff', 'Beta'], ['Unfiled notes', 'Sin proyecto']], 'Todos los proyectos groups each row under its project');
   await capture(page, 'projects-read-desktop');
@@ -67,7 +67,7 @@ export async function driveProjects({ page, browser, context, instance, director
   await record('Choose Beta in the project picker', {});
   await page.goto(instance.panel);
   await Promise.all([page.waitForURL((url) => url.searchParams.get('project') === 'Beta'), (await openProjectPicker(page)).choose('Beta')]);
-  await readingList(page).waitFor();
+  await showReadingList(page);
   assert.deepEqual(await titles(), ['Beta handoff'], 'Beta read mode lists only B');
   assert.equal(await trailScope(), 'Proyecto: Beta. Cambiar de proyecto', 'The trail names the Beta scope');
   assert.deepEqual(await choices(), [['Todos los proyectos (3)', false], ['Sin proyecto (1)', false], ['Alpha (1)', false], ['Beta (1)', true]], 'The picker marks Beta as current');
@@ -88,7 +88,7 @@ export async function driveProjects({ page, browser, context, instance, director
   await capture(page, 'projects-detail-desktop');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${instance.panel}/?project=Beta`);
-  await readingList(page).waitFor();
+  await showReadingList(page);
   await record('Open the project picker at 390px', {});
   assert.deepEqual((await choices()).map(([name]) => name), ['Todos los proyectos (3)', 'Sin proyecto (1)', 'Alpha (1)', 'Beta (1)']);
   assert.deepEqual(await titles(), ['Beta handoff']);
@@ -126,7 +126,7 @@ export async function driveProjects({ page, browser, context, instance, director
   await field.press('Tab');
   await page.getByRole('button', { name: 'Mover al proyecto', exact: true }).click();
   await page.waitForURL((url) => url.pathname === '/' && url.searchParams.get('project') === 'Gamma');
-  await readingList(page).waitFor();
+  await showReadingList(page);
   assert.deepEqual(await titles(), ['Unfiled notes'], 'Gamma read mode lists only C');
   assert.deepEqual(await choices(), [['Todos los proyectos (3)', false], ['Sin proyecto (0)', false], ['Alpha (1)', false], ['Beta (1)', false], ['Gamma (1)', true]], 'The picker adds Gamma as current');
   await capture(page, 'projects-gamma-desktop');
@@ -147,7 +147,7 @@ export async function driveProjects({ page, browser, context, instance, director
   await record('Choose Quitar del proyecto at 390px', {});
   await page.getByRole('button', { name: 'Quitar del proyecto', exact: true }).click();
   await page.waitForURL((url) => url.pathname === '/' && url.searchParams.get('unfiled') === '1');
-  await readingList(page).waitFor();
+  await showReadingList(page);
   assert.equal(await trailScope(), 'Proyecto: Sin proyecto. Cambiar de proyecto', 'The trail names Sin proyecto');
   assert.deepEqual(await choices(), [['Todos los proyectos (3)', false], ['Sin proyecto (1)', true], ['Alpha (1)', false], ['Beta (1)', false]], 'Gamma disappears with its last artifact');
   assert.deepEqual(await titles(), ['Unfiled notes']);
@@ -177,7 +177,7 @@ export async function driveProjects({ page, browser, context, instance, director
   assert.equal(artifactReadSchema.parse(await call('artifacts_read', { artifactId: longArtifact.artifactId })).project, longName);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(instance.panel);
-  await readingList(page).waitFor();
+  await showReadingList(page);
   const picker = await openProjectPicker(page);
   await page.keyboard.press('Escape');
   await picker.popup.waitFor({ state: 'hidden' });
@@ -189,7 +189,7 @@ export async function driveProjects({ page, browser, context, instance, director
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${instance.panel}/?project=release+review`);
-  await readingList(page).waitFor();
+  await showReadingList(page);
   assert.equal(await trailScope(), 'Proyecto: Release review. Cambiar de proyecto', 'The trail uses the canonical spelling');
   assert.deepEqual(await readingList(page).locator('[data-reader-item]').evaluateAll((items) => items.map((item) => item.getAttribute('data-artifact-id')).sort()), ids(review), 'Read mode lists exactly the five Release review artifacts');
   const tabs = page.getByRole('navigation', { name: 'Filtrar por publicación', exact: true });
@@ -205,14 +205,14 @@ export async function driveProjects({ page, browser, context, instance, director
   await capture(page, 'project-status-1440');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${instance.panel}/?project=${longName}`);
-  await readingList(page).waitFor();
+  await showReadingList(page);
   assert.equal(await trailScope(), `Proyecto: ${longName}. Cambiar de proyecto`, 'The trail names the 80-character project');
   assert.deepEqual(await titles(), ['T'.repeat(256)]);
   await capture(page, 'project-390');
   await checkScreen(page, 'project-390');
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${instance.panel}/?unfiled=1`);
-  await readingList(page).waitFor();
+  await showReadingList(page);
   assert.equal(await tabs.getByRole('link', { name: 'Todos (1)', exact: true }).getAttribute('aria-current'), 'page', 'Sin proyecto counts its one artifact');
   assert.deepEqual(await titles(), ['Unfiled notes']);
   await capture(page, 'unfiled-1440');
@@ -223,13 +223,13 @@ export async function driveProjects({ page, browser, context, instance, director
     try {
       const demo = await recording.newPage();
       await demo.goto(instance.panel);
-      await readingList(demo).waitFor();
+      await showReadingList(demo);
       await delay(10_000);
       await Promise.all([demo.waitForURL((url) => url.searchParams.get('project') === 'Release review'), (await openProjectPicker(demo)).choose('Release review')]);
-      await readingList(demo).waitFor();
+      await showReadingList(demo);
       await delay(10_000);
       await Promise.all([demo.waitForURL((url) => url.searchParams.get('unfiled') === '1'), (await openProjectPicker(demo)).choose('Sin proyecto')]);
-      await readingList(demo).waitFor();
+      await showReadingList(demo);
       await delay(10_000);
       await checkScreen(demo, 'projects-review-video');
     } finally { await recording.close(); }
@@ -242,7 +242,7 @@ export async function driveProjects({ page, browser, context, instance, director
   assert.deepEqual(unfiledAfter.publication, unfiledBefore.publication);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(instance.panel);
-  await readingList(page).waitFor();
+  await showReadingList(page);
   assert.deepEqual((await choices()).find(([name]) => String(name).startsWith('Sin proyecto')), ['Sin proyecto (0)', false], 'Assigning every unfiled artifact empties Sin proyecto');
   await call('artifacts_publish', { requestId: randomUUID(), artifactId: beta.artifactId, revisionId: beta.revision.id, expectedPublicationVersion: 0 });
   const betaBefore = artifactReadSchema.parse(await call('artifacts_read', { artifactId: beta.artifactId }));

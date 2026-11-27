@@ -5,7 +5,7 @@ import { followFrameLinks } from '../../frame-links.ts';
 const reader = document.querySelector<HTMLElement>('[data-reader]');
 if (reader?.querySelector('[data-reader-pane]')) {
   const items = [...reader.querySelectorAll<HTMLAnchorElement>('[data-reader-item]')];
-  /** The selected artifact's title, walk, and actions in the top bar, and its pane. */
+  /** The selected artifact's title, walk, and actions in the top bar, its dock, and its pane. */
   const part = (name: string) => document.querySelector<HTMLElement>(`[data-reader-part="${name}"]`)!;
   const frame = () => part('pane').querySelector<HTMLIFrameElement>('[data-reader-frame]')!;
   const current = () => items.findIndex((item) => item.hasAttribute('aria-current'));
@@ -17,8 +17,10 @@ if (reader?.querySelector('[data-reader-pane]')) {
     for (const other of items) other.removeAttribute('aria-current');
     item.setAttribute('aria-current', 'page');
     const template = reader.querySelector<HTMLTemplateElement>(`template[data-reader-template="${CSS.escape(item.dataset.artifactId!)}"]`)!;
-    // A step pressed in the bar is replaced with the bar, so its counterpart in the new bar takes the focus.
-    const stepped = document.activeElement?.closest('[data-reader-step]')?.getAttribute('data-reader-step');
+    // A step pressed in the top bar or the dock is replaced with it, so its counterpart in the new part takes the focus.
+    const pressed = document.activeElement?.closest('[data-reader-step]');
+    const stepped = pressed?.getAttribute('data-reader-step');
+    const steppedIn = pressed?.closest<HTMLElement>('[data-reader-part]')?.dataset.readerPart;
     for (const source of template.content.children) {
       const next = source.cloneNode(true) as HTMLElement;
       if (next.dataset.readerPart === 'pane') {
@@ -30,8 +32,9 @@ if (reader?.querySelector('[data-reader-pane]')) {
       part(next.dataset.readerPart!).replaceWith(next);
     }
     document.title = `${part('title').querySelector('h1')!.textContent} · Artifacts`;
-    if (stepped) part('walk').querySelector<HTMLElement>(`[data-reader-step="${stepped}"]`)?.focus();
+    if (stepped && steppedIn) part(steppedIn).querySelector<HTMLElement>(`[data-reader-step="${stepped}"]`)?.focus();
     item.scrollIntoView({ block: 'nearest' });
+    reader.dispatchEvent(new Event('reader:swap'));
   };
 
   const select = (item: HTMLAnchorElement, hash = '') => {

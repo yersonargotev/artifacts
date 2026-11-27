@@ -223,7 +223,9 @@ The share dialog moves `Loading → Ready → Submitting → Ready | Uncertain |
 
 On a desktop width the reading list at `/` is `open` or `closed` (`apps/dashboard/src/components/reader/list-toggle.ts`). The `panel_list` cookie holds the state, and `ReadMode.astro` reads it, so the first HTML already has it as `data-list` on `.reader`; any value other than `closed` renders `open`. While `closed`, the list can peek: a `data-peek` attribute that floats it over the document and is never stored (`list-toggle-client.ts`).
 
-Invariants: `data-peek` is present only while `data-list="closed"`. A closed list without the peek is hidden from sight and focus. The toggle's `aria-pressed`, name, and tooltip derive from `data-list`. At 760 px or less the state has no effect, the toggle is hidden, and `l` does nothing. Without JavaScript the list shows open whatever the cookie says.
+At 760 px or less, with an artifact selected, the list is a bottom sheet that is `closed` or `open`, the `data-sheet` attribute on `.reader`. The same script owns it. It is never stored, and the server never renders it, so every page load starts `closed`. The dock's Lista button carries it as `aria-expanded`.
+
+Invariants: `data-peek` is present only while `data-list="closed"`. A closed list without the peek is hidden from sight and focus. The toggle's `aria-pressed`, name, and tooltip derive from `data-list`. At 760 px or less `data-list` has no effect and the toggle is hidden. The sheet changes neither `data-list` nor the cookie. Lista's `aria-expanded` derives from `data-sheet`, and a selection swap closes the sheet before anyone reads it, because the swapped-in dock renders `false`. An open sheet sits above the dock, so Lista stays visible and closes it. Without JavaScript the list shows open whatever the cookie says, and on a phone it is page content with no sheet and no Lista button.
 
 | From | Event | Guard | To |
 | --- | --- | --- | --- |
@@ -232,6 +234,15 @@ Invariants: `data-peek` is present only while `data-list="closed"`. A closed lis
 | `closed` | the pointer rests 120 ms on the 8 px left edge | — | `closed` peeking |
 | `closed` | the pointer leaves the edge before 120 ms | — | unchanged |
 | `closed` peeking | the pointer leaves the list, Escape, or a row chosen | — | `closed` |
+
+The phone sheet:
+
+| From | Event | Guard | To |
+| --- | --- | --- | --- |
+| sheet `closed` | Lista, or `l` outside a text field and an open overlay | width 760 px or less and an artifact selected for `l` | sheet `open`; focuses the current row, or the first |
+| sheet `open` | Lista, `l`, or the scrim | same for `l` | sheet `closed`; focus in the list moves to Lista |
+| sheet `open` | Escape | — | sheet `closed`; focuses Lista |
+| sheet `open` | a row chosen, a selection swap (Anterior, Siguiente, `j`, `k`, arrows, Back), or the width growing past 760 px | — | sheet `closed` |
 
 ## Mobile session
 

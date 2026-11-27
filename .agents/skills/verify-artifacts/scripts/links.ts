@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import type { Page } from 'playwright';
 import { artifactReadSchema } from '../../../../packages/contracts/src/index.ts';
-import { readingList } from './read-mode.ts';
+import { showReadingList } from './read-mode.ts';
 
 interface LinksDrive {
   page: Page;
@@ -35,7 +35,7 @@ export async function driveLinks({ page, panel, checks, call, login, capture, re
   await page.exposeFunction('recordFrameMessage', (message: string) => { messages.push(message); });
   await page.addInitScript(() => addEventListener('message', (event) => (window as Window & { recordFrameMessage?: (message: string) => void }).recordFrameMessage?.(String(event.data))));
   await login(page);
-  await readingList(page).waitFor();
+  await showReadingList(page);
   await record('Open the source page detail', { artifactId: source.artifactId });
   await page.goto(`${panel}/artifacts/${encodeURIComponent(source.artifactId)}`);
   const iframe = page.locator('iframe.preview');

@@ -371,6 +371,11 @@ try {
           await page.locator(panel).waitFor({ state: 'hidden' });
           assert.equal(await page.locator(summary).evaluate((element) => element === document.activeElement), true, `Escape closes ${label} and keeps focus on its summary`);
         }
+        // A phone keeps the list in the sheet, so Lista shows it before its tabs and rows are measured.
+        if (width <= 760) {
+          await page.locator('[data-reader-part=dock]').getByRole('button', { name: /^Lista/ }).click();
+          await page.locator('#reader-list').waitFor();
+        }
         for (const link of await page.locator('.status-tabs a').all()) { await link.hover(); await measure(page, theme, 'status-tabs', 'hover', link); await link.focus(); await measure(page, theme, 'status-tabs', 'focus', link); }
         await page.mouse.move(0, 0);
         await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -393,6 +398,11 @@ try {
         const focusedItem = page.locator('.reader-item:focus');
         readerStates.push({ theme, width, state: 'focus', ...await focusedItem.evaluate(readerRowState) });
         await measure(page, theme, 'reader-row', 'focus', focusedItem);
+        if (width <= 760) {
+          await page.keyboard.press('Escape');
+          await page.locator('#reader-list').waitFor({ state: 'hidden' });
+          await measure(page, theme, 'reading-dock', 'static', page.locator('[data-reader-part=dock]'));
+        }
         await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         const bar = page.locator('header.top-bar');
         const reading = 'header.top-bar :is([data-reader-part=walk] a, [data-reader-part=actions] :is(a, button))';
@@ -492,7 +502,7 @@ try {
     assert.equal(new Set([paint.rest, paint.hover, paint.selected]).size, 3, `${theme} ${width}: rest, hover, and selected reader rows paint differently`);
   }
   await writeFile(join(evidence, 'reader-rows.json'), JSON.stringify(readerStates, null, 1));
-  checks.push('a reader row is 55px in both themes at 1440, 1024, and 390; rest, hover, and selected paint differently, only the selected row carries the 3px indicator over its whole height, and none has a glow; for the pending artifact the bar offers Anterior, Siguiente, Compartir, and Publicar rev. 2 above 760px and Publicar rev. 2 below, and its ⋯ menu offers Ver detalle, Abrir publicación, Pantalla completa, Mover a proyecto…, and Eliminar…');
+  checks.push('a reader row is 55px in both themes at 1440, 1024, and 390; rest, hover, and selected paint differently, only the selected row carries the 3px indicator over its whole height, and none has a glow; for the pending artifact the bar offers Anterior, Siguiente, Compartir, and Publicar rev. 2 above 760px and Publicar rev. 2 below, where the rows are measured in the list sheet and Anterior, Lista, Siguiente, and Compartir sit in the dock, and its ⋯ menu offers Ver detalle, Abrir publicación, Pantalla completa, Mover a proyecto…, and Eliminar…');
   for (const shell of bars) {
     const label = `${shell.theme} ${shell.width} ${shell.page}${shell.scrolled ? ' scrolled' : ''}`;
     const { bar, tokens, title, global, viewport } = shell;

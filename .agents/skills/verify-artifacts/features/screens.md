@@ -39,7 +39,7 @@ The drive captures these pages at both widths:
 | Move page | `/move?artifactId=<Alpha overview ID>` | `screens-move` |
 | Delete confirmation | `/artifacts/<Alpha overview ID>/delete` | `screens-delete` |
 
-Login uses `Correo electrónico`, `Contraseña`, and `Iniciar sesión`. Read mode waits for the `Lista de lectura` region; `/` must list all 12 rows and `/?project=Alpha` only the three Alpha titles. The detail waits for `Verification revision 2` inside the real `.preview` iframe. Move and delete confirmations are inspected without submitting them. Publication results require a POST and are outside this capture drive. The `publication` recipe covers the protected viewer separately.
+Login uses `Correo electrónico`, `Contraseña`, and `Iniciar sesión`. Read mode waits for the `Lista de lectura` region, which at 390px means opening its sheet with the dock's `Lista` button (`showReadingList` in `scripts/read-mode.ts`); `/` must list all 12 rows and `/?project=Alpha` only the three Alpha titles. The detail waits for `Verification revision 2` inside the real `.preview` iframe. Move and delete confirmations are inspected without submitting them. Publication results require a POST and are outside this capture drive. The `publication` recipe covers the protected viewer separately.
 
 After each detail capture, the drive chooses `Mover` beside the project in `Información`, waits for `Mover 1 artefacto`, types `New project`, and captures the dialog with its `Crear proyecto «New project»` option at both widths. It closes the dialog with `Cancelar` without submitting a mutation.
 

@@ -78,7 +78,7 @@ async function shareFromReader(page: Page, title: string) {
   await page.getByRole('banner').getByRole('heading', { level: 1, name: title, exact: true }).waitFor();
   await page.getByRole('banner').getByRole('link', { name: 'Compartir', exact: true }).click();
 }
-/** A phone's top bar leaves Compartir to the row's ⋯, which shares without selecting the row. */
+/** The row's ⋯ shares without selecting the row. */
 async function shareFromRowMenu(page: Page, title: string) {
   await page.getByRole('navigation', { name: 'Artefactos', exact: true }).getByRole('button', { name: `Acciones de ${title}`, exact: true }).click();
   await page.getByRole('menuitem', { name: 'Compartir…', exact: true }).click();
@@ -215,7 +215,9 @@ try {
     await currentPage.setViewportSize({ width: 390, height: 844 });
     await currentPage.goto(instance.panel);
     await ready(currentPage);
-    assert.equal(await currentPage.getByRole('banner').getByRole('link', { name: 'Compartir', exact: true }).isVisible(), false, 'the 390px top bar leaves Compartir to the row ⋯');
+    assert.equal(await currentPage.getByRole('banner').getByRole('link', { name: 'Compartir', exact: true }).isVisible(), false, 'the 390px top bar leaves Compartir to the dock');
+    assert.equal(await currentPage.locator('[data-reader-part=dock]').getByRole('link', { name: 'Compartir', exact: true }).isVisible(), true, 'the 390px dock offers Compartir');
+    await currentPage.locator('[data-reader-part=dock]').getByRole('button', { name: /^Lista/ }).click();
     await shareFromRowMenu(currentPage, 'Sharing proof');
     await opened(currentPage);
     const longEmail = `${'long'.repeat(15)}@${'domain'.repeat(9)}.example.test`;
