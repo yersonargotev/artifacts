@@ -15,7 +15,7 @@ An owner shares a published artifact with an exact email address through the MCP
 
 ## How to get to it (user POV)
 
-- The owner publishes an artifact and shares it by calling the MCP tool `artifacts_share` with the guest's email. The owner can also manage shares through REST or the typed client's `share`, `listShares`, and `unshare` methods. The guest lists what was shared with them through `GET /v1/shared` or the typed client's `listSharedWithMe`. The CLI provides `share ID --email EMAIL`, `shares ID`, and `unshare ID SHARE_ID`. The panel exposes **Compartir** in the read mode reader pane and the detail header. The native `/artifacts/:artifactId/share` page supports the same add, list, and revoke forms without JavaScript. Granting access does not send an invitation email.
+- The owner publishes an artifact and shares it by calling the MCP tool `artifacts_share` with the guest's email. The owner can also manage shares through REST or the typed client's `share`, `listShares`, and `unshare` methods. The guest lists what was shared with them through `GET /v1/shared` or the typed client's `listSharedWithMe`. The CLI provides `share ID --email EMAIL`, `shares ID`, and `unshare ID SHARE_ID`. The panel exposes **Compartir** in the read mode reader pane, each reading list row's ⋯ menu, and the detail header. The native `/artifacts/:artifactId/share` page supports the same add, list, and revoke forms without JavaScript. Granting access does not send an invitation email.
 - The guest opens the owner's publication URL and signs in with `Correo electrónico` and `Contraseña`.
 - The guest page shows the frame titled `Contenido del artefacto` and the title menu with `Información` and `Archivos`. It shows no `Volver al proyecto` link, no `Revisión N` label, and no `Cliente autor` row.
 
@@ -84,7 +84,7 @@ The proof writes screenshots, accessible snapshots, request bodies without authe
 
 ## Invited person's panel
 
-The panel root is read mode over the signed-in person's own artifacts; it no longer lists artifacts shared with them. A guest reaches a shared artifact through its protected publication URL, and lists shares through `GET /v1/shared` or the typed client's `listSharedWithMe`. A guest publication's home link still targets `/#shared-with-me`, which now opens read mode without a shared section.
+The panel root is read mode over the signed-in person's own artifacts. On Todos los proyectos, without a search, a status filter, or a later page, it lists what others shared with them last, under `Compartidos conmigo`, each row a link to its protected publication with `Compartido por OWNER`. Those rows are not reader rows: `j`, `k`, and the position skip them, and they have no ⋯ menu. A guest with no artifacts of their own sees the group under the `Conectar herramientas` hint. A guest publication's home link targets `/#shared-with-me`, the group's anchor. Guests also list shares through `GET /v1/shared` or the typed client's `listSharedWithMe`.
 
 `tests/panel-share.browser.proof.ts` no longer has a guest lane, because the panel has no shared section to discover. `tests/artifact-browser.proof.ts` still opens an invited reader's publication, and the `sharing` drive above proves publication authorization and revocation over MCP.
 
