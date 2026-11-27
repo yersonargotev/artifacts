@@ -7,7 +7,7 @@ import type { ReaderRow } from './rows.ts';
 interface Props { row: ReaderRow }
 const { row: { card } } = Astro.props;
 ---
-<section class="reader-pane" aria-labelledby="reader-title" data-reader-pane data-reader-part="pane">
+<section class="reader-pane" id="reader-document" tabindex="-1" aria-labelledby="reader-title" data-reader-pane data-reader-part="pane">
   {rendersStaticHtml(card.kind, Astro.request.headers.get('user-agent')) && <p class="static-notice reader-static-notice">{staticHtmlNotice}</p>}
   <div class="reader-document">
     <iframe class="reader-preview" title={`Vista previa de ${card.title}`} sandbox={previewSandbox(card.kind)} referrerpolicy="no-referrer" src={previewHref(card.artifactId, card.head.revisionId)} data-reader-frame></iframe>

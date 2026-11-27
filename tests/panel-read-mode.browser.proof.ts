@@ -228,6 +228,14 @@ try {
   checks.push('the Orden menu lists the four sorts in both directions, marks the current one, and each GET link reorders the list, restarts the selection and N de M, and keeps the sort for j');
 
   await page.goto(`${app.dashboard}/?project=Lectura`);
+  await page.keyboard.press('Tab');
+  const skip = page.getByRole('link', { name: 'Ir al documento', exact: true });
+  assert.equal(await skip.evaluate((element) => element === document.activeElement), true, 'the first Tab reaches the skip link');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'reader-document', 'the skip link moves focus past the bar and the list to the document');
+  checks.push('in read mode the skip link Ir al documento moves focus past the bar and the reading list to the document');
+
+  await page.goto(`${app.dashboard}/?project=Lectura`);
   await list(page).getByRole('link', { name: /^Notas sin publicar/ }).focus();
   await page.keyboard.press('Tab');
   const notesMenu = list(page).getByRole('button', { name: 'Acciones de Notas sin publicar', exact: true });

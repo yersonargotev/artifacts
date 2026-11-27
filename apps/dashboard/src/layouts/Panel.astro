@@ -28,13 +28,14 @@ const query = search ?? { scope: scopeOf(location), q: '', status: 'all' };
 const theme = readTheme(Astro.cookies.get(themeCookie)?.value);
 const reader = scopeHref(scopeOf(location));
 const tone = projectTones(workspace?.projects ?? []);
+const skip = location.kind === 'read' ? { href: '#reader-document', label: 'Ir al documento' } : { href: '#main-content', label: 'Ir al contenido' };
 const palette: PaletteData = { artifacts, projects: (workspace?.projects ?? []).map(({ name, count }) => ({ name, count, tone: tone(name), href: scopeHref({ kind: 'project', name }) })), ...(location.kind === 'read' ? {} : { reader }) };
 ---
 <!doctype html>
 <html lang="es" data-theme={theme}>
   <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><meta name="theme-color" content={themeColors[theme]} /><link rel="icon" type="image/svg+xml" href="/favicon.svg" /><title>{title ? `${title} · Artifacts` : 'Artifacts'}</title></head>
   <body class:list={['panel', { 'app-shell': Boolean(identity), 'reader-shell': location.kind === 'read' }]}>
-    <a class="skip-link" href="#main-content">Ir al contenido</a>
+    <a class="skip-link" href={skip.href}>{skip.label}</a>
     {identity ? <header class="top-bar">
       <a class="brand-mark" href="/" aria-label="Artifacts" title="Artifacts"><Icon name="layers" size={18} /></a>
       <div class="top-bar-trail"><slot name="trail"><Breadcrumb location={location} title={title ?? ''} tone={tone} /></slot></div>

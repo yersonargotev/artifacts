@@ -84,7 +84,7 @@ const picker: PickerData = {
         {page.next && <a class="button secondary" href={readerHref(query, { cursor: page.next, offset: nextOffset(offset, page) })}>Ver más artefactos<Icon name="chevron-right" size={16} /></a>}
       </div>}
     </section>
-    {selected ? <ReaderPane row={selected} /> : <section class="reader-pane reader-pane-empty" aria-label="Vista previa"><p>Aquí verás la vista previa del artefacto que elijas.</p></section>}
+    {selected ? <ReaderPane row={selected} /> : <section class="reader-pane reader-pane-empty" id="reader-document" tabindex="-1" aria-label="Vista previa"><p>Aquí verás la vista previa del artefacto que elijas.</p></section>}
     {rows.map((row) => <template data-reader-template={row.card.artifactId}>{(['title', 'walk', 'actions'] as const).map((part) => <ReaderBar part={part} row={row} list={list} />)}<ReaderPane row={row} /></template>)}
   </div>
 </Panel>
