@@ -149,7 +149,7 @@ test('the publication Worker redeems a preview once, keeps a preview cookie, and
     assert.equal(page.headers.get('cross-origin-opener-policy'), null);
     const html = await page.text();
     assert(html.includes(`src="/p/${artifactId}/r/${headId}/content"`) && html.includes('sandbox="allow-scripts"'));
-    assert(!html.includes('First') && !html.includes('Second') && !html.includes('Volver a la biblioteca'), 'the page frames the content and adds no publication header');
+    assert(!html.includes('First') && !html.includes('Second') && !html.includes('Volver al panel'), 'the page frames the content and adds no publication header');
     assert(!html.includes(staticHtmlNotice), 'interactive HTML carries no script-free notice');
     const content = await get(`/p/${artifactId}/r/${headId}/content`, cookie, { 'user-agent': chrome, 'sec-fetch-dest': 'iframe' });
     assert.equal(content.status, 200);
