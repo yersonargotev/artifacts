@@ -6,7 +6,7 @@ import { unzipSync, strFromU8 } from 'fflate';
 import type { BrowserContext, Page } from 'playwright';
 import { artifactReadSchema, publishResultSchema, snapshotSchema, type CanvasIndex } from '../../../../packages/contracts/src/index.ts';
 import { parseRetainedVerificationConfig, verifyRetainedArtifact } from './retained.ts';
-import { readRow } from './read-mode.ts';
+import { openArtifactMenu, readRow } from './read-mode.ts';
 
 interface DesignDrive {
   page: Page;
@@ -47,7 +47,7 @@ export async function driveDesign({ page, context, instance, directory, checks, 
   await json(join(directory, 'saved-read.json'), saved);
   await login(page);
   await readRow(page, 'Verification design').click();
-  await page.locator('[data-reader-pane]').getByRole('link', { name: 'Detalle', exact: true }).click();
+  await (await openArtifactMenu(page, 'Verification design')).getByRole('menuitem', { name: 'Ver detalle', exact: true }).click();
   await page.waitForURL((url) => url.pathname === `/artifacts/${created.artifactId}`);
   const canvas = page.frameLocator('.preview');
   const openDesktop = canvas.getByRole('button', { name: 'Abrir Desktop a tamaño real', exact: true });

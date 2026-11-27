@@ -169,7 +169,7 @@ try {
     assert.equal(destination.pathname, '/');
     assert.equal(destination.searchParams.get('project'), project);
     await projectLink.click();
-    await page.locator('.reader-list').getByRole('button', { name: `Proyecto: ${project}. Cambiar de proyecto`, exact: true }).waitFor();
+    await page.locator('header.top-bar').getByRole('button', { name: `Proyecto: ${project}. Cambiar de proyecto`, exact: true }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('project'), project);
     await page.getByRole('navigation', { name: 'Artefactos', exact: true }).getByRole('link', { name: /^Browser proof artifact/ }).waitFor();
     await page.goto(firstPublication.url);
@@ -268,8 +268,9 @@ try {
   const panel = await context.newPage();
   await panel.goto(dashboard);
   await panel.getByRole('navigation', { name: 'Artefactos', exact: true }).getByRole('link', { name: /^Browser proof artifact/ }).click();
-  await panel.getByRole('heading', { level: 2, name: 'Browser proof artifact', exact: true }).waitFor();
-  await panel.locator('[data-reader-pane]').getByRole('link', { name: 'Detalle', exact: true }).click();
+  await panel.locator('header.top-bar').getByRole('heading', { level: 1, name: 'Browser proof artifact', exact: true }).waitFor();
+  await panel.locator('header.top-bar').getByRole('button', { name: 'Acciones de Browser proof artifact', exact: true }).click();
+  await panel.getByRole('menuitem', { name: 'Ver detalle', exact: true }).click();
   await panel.getByRole('heading', { name: 'Historial', exact: true }).waitFor();
   const panelResponse = await context.request.get(panel.url());
   assert.equal(panelResponse.headers()['cross-origin-opener-policy'], 'same-origin');
@@ -648,7 +649,7 @@ try {
     assert(projectBounds && projectBounds.height >= 44 && projectBounds.x >= 0 && projectBounds.x + projectBounds.width <= viewport.width, 'The project link must remain a visible 44px target within the viewport');
     assert.equal(await projectLink.locator('span').innerText(), longProject);
     await projectLink.click();
-    await page.locator('.reader-list').getByRole('button', { name: `Proyecto: ${longProject}. Cambiar de proyecto`, exact: true }).waitFor();
+    await page.locator('header.top-bar').getByRole('button', { name: `Proyecto: ${longProject}. Cambiar de proyecto`, exact: true }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('project'), longProject);
     await page.locator('.reader-item-title', { hasText: longTitle.trim() }).waitFor();
     await page.goto(longPublication.url);

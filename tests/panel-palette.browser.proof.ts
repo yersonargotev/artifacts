@@ -40,7 +40,17 @@ const optionTexts = (page: Page) => palette(page).locator('[role=option] .palett
 const highlighted = (page: Page) => palette(page).locator('[role=option][data-highlighted] .palette-label').textContent();
 const current = (page: Page) => page.locator('.reader-item[aria-current] .reader-item-title').textContent();
 const rowLink = (page: Page, title: string) => page.getByRole('navigation', { name: 'Artefactos', exact: true }).getByRole('link', { name: new RegExp(`^${title}`) });
-const visibleHints = (page: Page) => page.locator('.status-keys > [data-key-hint]').evaluateAll((hints) => hints.filter((hint) => (hint as HTMLElement).checkVisibility()).map((hint) => hint.textContent!.replace(/\s+/g, ' ').trim()));
+/** The visible bar controls whose tooltip names a single-key shortcut, in bar order. */
+const keyTooltips = (page: Page) => page.locator('header.top-bar [title]').evaluateAll((elements) => elements.filter((element) => (element as HTMLElement).checkVisibility() && /\([a-z]\)$/.test(element.getAttribute('title')!)).map((element) => element.getAttribute('title')));
+const visibleKbd = (page: Page) => page.locator('kbd').evaluateAll((elements) => elements.filter((element) => (element as HTMLElement).checkVisibility()).map((element) => element.textContent));
+const fullscreenKey = async (page: Page) => {
+  await page.getByRole('banner').getByRole('button', { name: /^Acciones de / }).click();
+  const item = page.getByRole('menu').getByRole('menuitem', { name: /^Pantalla completa/ });
+  const key = [await item.getAttribute('aria-keyshortcuts'), await item.locator('kbd').textContent()];
+  await page.keyboard.press('Escape');
+  await page.getByRole('menu').waitFor({ state: 'hidden' });
+  return key;
+};
 const focused = (page: Page) => page.evaluate(async () => { await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))); const element = document.activeElement; return element ? `${element.tagName.toLowerCase()}${element.hasAttribute('data-floating-ui-focus-guard') ? '[guard]' : ''}${element.getAttribute('aria-label') ? `[${element.getAttribute('aria-label')}]` : ''}${element.closest('[data-palette]') ? ' in palette' : ''}` : null; });
 const openPalette = async (page: Page) => {
   await page.keyboard.press('ControlOrMeta+k');
@@ -90,12 +100,13 @@ try {
   const rows = await page.locator('.reader-item-title').allTextContents();
   assert.equal(await current(page), rows[0], 'read mode starts on the first row');
   assert.equal(rows[0], 'Borrador con cambios', 'the most recently changed artifact comes first');
-  assert.deepEqual(await visibleHints(page), ['j k siguiente y anterior', 'g proyecto', 'f pantalla completa', 'p publicar'], 'read mode lists the hints for the keys that work on it, with p for a pending selection');
+  assert.deepEqual(await keyTooltips(page), ['Cambiar de proyecto (g)', 'Siguiente (j)', 'Publicar rev. 2 (p)', 'Cambiar a tema claro (t)'], 'read mode names the keys that work on it in tooltips, with j on Siguiente and p for a pending selection');
+  assert.deepEqual(await fullscreenKey(page), ['F', 'f'], 'the ⋯ menu shows f beside Pantalla completa');
   const trigger = page.getByRole('button', { name: 'Abrir la paleta de comandos', exact: true });
   const mac = process.platform === 'darwin';
   assert.equal(await trigger.textContent(), mac ? '⌘K' : 'Ctrl K');
   assert.equal(await trigger.getAttribute('aria-keyshortcuts'), mac ? 'Meta+K' : 'Control+K');
-  checks.push('with JavaScript read mode shows j k siguiente y anterior, g proyecto, f pantalla completa, p publicar for a pending selection, and the ⌘K trigger in the search field');
+  checks.push('with JavaScript read mode names g, j, p for a pending selection, and t in the bar tooltips, f beside Pantalla completa in the ⋯ menu, and shows the ⌘K trigger in the search field');
 
   const opener = rowLink(page, 'Guía publicada');
   await opener.focus();
@@ -182,10 +193,10 @@ try {
   await openPalette(page);
   await paletteInput(page).fill('herramientas');
   await paletteInput(page).press('Enter');
-  await page.locator('#connect-tools[open] .rail-panel').waitFor();
-  assert.equal(await page.locator('#connect-tools > summary').evaluate((element) => element === document.activeElement), true, 'Conectar herramientas opens the tools panel and focuses its rail button');
+  await page.locator('#connect-tools[open] .top-bar-panel').waitFor();
+  assert.equal(await page.locator('#connect-tools > summary').evaluate((element) => element === document.activeElement), true, 'Conectar herramientas opens the tools panel and focuses its bar button');
   await page.keyboard.press('Escape');
-  await page.locator('#connect-tools .rail-panel').waitFor({ state: 'hidden' });
+  await page.locator('#connect-tools .top-bar-panel').waitFor({ state: 'hidden' });
   checks.push('each result kind goes where it says: an artifact to read mode on that artifact, a project from a detail page to its read mode list, Abrir Modo lectura from a detail page to read mode for that scope, the theme action flips the theme in place, and Conectar herramientas opens the tools panel');
 
   await page.goto(`${app.dashboard}/?project=Lectura`);
@@ -217,9 +228,10 @@ try {
   assert.equal(await current(page), rows[0], 'j typed in the palette does not move the selection');
   checks.push('j and k move the read mode selection and stop at the first row; nothing fires with Alt, Control, Meta, or Shift, while typing in the search field, or while the palette is open');
 
-  await page.locator('body').click({ position: { x: 700, y: 10 } });
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   while (await current(page) !== 'Guía publicada') { const before = await current(page); await page.keyboard.press('j'); await page.waitForFunction((before) => document.querySelector('.reader-item[aria-current] .reader-item-title')?.textContent !== before, before); }
-  assert.deepEqual(await visibleHints(page), ['j k siguiente y anterior', 'g proyecto', 'f pantalla completa'], 'the p hint leaves with a selection that has nothing to publish');
+  assert.deepEqual(await keyTooltips(page), ['Cambiar de proyecto (g)', 'Anterior (k)', 'Cambiar a tema claro (t)'], 'the p tooltip leaves with a selection that has nothing to publish, and the last row names only k');
+  assert.deepEqual(await fullscreenKey(page), ['F', 'f'], 'Pantalla completa keeps its f key on a published selection');
   await page.keyboard.press('p');
   assert.equal(await page.locator('dialog[open]').count(), 0, 'p does nothing on an artifact without pending changes');
   while (await current(page) !== 'Borrador con cambios') { const before = await current(page); await page.keyboard.press('k'); await page.waitForFunction((before) => document.querySelector('.reader-item[aria-current] .reader-item-title')?.textContent !== before, before); }
@@ -246,14 +258,14 @@ try {
   await page.keyboard.press('p');
   await confirm.waitFor();
   await Promise.all([page.waitForURL(`${app.dashboard}/?project=Lectura&artifact=${pending.artifactId}`), page.keyboard.press('Enter')]);
-  await page.locator('.reader-head-meta .artifact-status').filter({ hasText: 'Publicado' }).waitFor();
+  await page.locator('[data-reader-part=title] .artifact-status').filter({ hasText: 'Publicado' }).waitFor();
   assert.equal((await publicationOf(pending.artifactId))!.revisionId, pending.headRevisionId, 'confirming publishes the head revision through the publish form');
   await hydrated(page);
   const published_ = page.url();
   await page.locator('#connect-tools > summary').click();
-  await page.locator('#connect-tools[open] .rail-panel').waitFor();
+  await page.locator('#connect-tools[open] .top-bar-panel').waitFor();
   await page.keyboard.press('Escape');
-  await page.locator('#connect-tools .rail-panel').waitFor({ state: 'hidden' });
+  await page.locator('#connect-tools .top-bar-panel').waitFor({ state: 'hidden' });
   await page.keyboard.press('Escape');
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   assert.equal(page.url(), published_, 'Escape closes an open panel and never leaves read mode');
@@ -296,8 +308,12 @@ try {
   touch.on('pageerror', (error) => errors.push(error.message));
   await touch.goto(`${app.dashboard}/?project=Lectura`);
   await hydrated(touch);
-  assert.equal(await touch.locator('.status-keys').evaluate((element) => getComputedStyle(element).display), 'none', 'the phone status bar carries no shortcut hints');
+  assert.deepEqual(await visibleKbd(touch), [], 'the phone shows no keyboard hint');
+  assert.equal(await touch.locator('.top-bar-walk').isVisible(), false, 'the phone bar drops the j and k walk');
   const phoneTrigger = touch.getByRole('button', { name: 'Abrir la paleta de comandos', exact: true });
+  assert.equal(await phoneTrigger.isVisible(), false, 'the collapsed phone search hides the palette trigger');
+  await touch.getByRole('searchbox', { name: 'Buscar artefactos', exact: true }).tap();
+  await phoneTrigger.waitFor();
   const box = (await phoneTrigger.boundingBox())!;
   assert(box.width >= 24 && box.height >= 24, `the trigger is a usable touch target: ${JSON.stringify(box)}`);
   await phoneTrigger.tap();
@@ -309,18 +325,18 @@ try {
   await Promise.all([touch.waitForURL(/artifact=/), options(touch).filter({ hasText: 'Notas sin publicar' }).tap()]);
   assert.equal(new URL(touch.url()).searchParams.get('artifact'), draft.artifactId);
   await touch.screenshot({ path: join(evidence, 'phone-after-palette.png') });
-  checks.push('at 390 with touch the palette opens from a tappable trigger in the search field, fits the screen without the keyboard footer, and a tapped result navigates; the status bar carries no hints');
+  checks.push('at 390 with touch the bar shows no keyboard hint or walk, the palette opens from a tappable trigger in the expanded search field, fits the screen without the keyboard footer, and a tapped result navigates');
 
   const plain = await browser.newContext({ storageState: state, viewport: { width: 1440, height: 900 }, javaScriptEnabled: false });
   contexts.push(plain);
   const noScript = active = await plain.newPage();
   await noScript.goto(`${app.dashboard}/?project=Lectura`);
-  assert.deepEqual(await visibleHints(noScript), [], 'without JavaScript no shortcut hint shows');
+  assert.deepEqual(await visibleKbd(noScript), [], 'without JavaScript no keyboard hint shows');
   assert.equal(await noScript.locator('.palette-trigger').isVisible(), false, 'without JavaScript the palette trigger stays hidden');
   await noScript.getByRole('searchbox', { name: 'Buscar artefactos', exact: true }).fill('Notas');
   await Promise.all([noScript.waitForURL(`${app.dashboard}/?q=Notas&project=Lectura`), noScript.getByRole('searchbox', { name: 'Buscar artefactos', exact: true }).press('Enter')]);
   assert.deepEqual(await noScript.locator('.reader-item-title').allTextContents(), ['Notas sin publicar'], 'without JavaScript the search field is a working GET form');
-  checks.push('without JavaScript no hint or palette trigger shows, and the search field still submits its GET search');
+  checks.push('without JavaScript no keyboard hint or palette trigger shows, and the search field still submits its GET search');
 
   assert.deepEqual(errors, []);
   await json('result.json', { status: 'passed', browser: browser.version(), checks, errors });

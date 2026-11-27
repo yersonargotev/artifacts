@@ -14,6 +14,14 @@ const run = resolve(`.test-artifacts/verify-artifacts/panel-theme-${randomUUID()
 const minimum = 4.5;
 const themes = ['dark', 'light'] as const;
 type Theme = typeof themes[number];
+const widths = [1440, 1024, 390] as const;
+type Width = typeof widths[number];
+// Above 1180px the bar holds every global control; at 1180px and below the theme and the tools help move into Mi cuenta, and at 760px and below the bar is 52px.
+const tiers: Record<Width, { height: number; global: string[]; panels: [string, string, string][]; reading: string[] }> = {
+  1440: { height: 56, global: ['search 240', 'theme', 'connect-tools', 'account'], panels: [['tools', '#connect-tools > summary', '#connect-tools > .top-bar-panel'], ['account', '#account > summary', '#account > .top-bar-panel']], reading: ['Anterior', 'Siguiente (disabled)', 'Compartir', 'Publicar rev. 2', 'Acciones de Alpha overview'] },
+  1024: { height: 56, global: ['search 36', 'account'], panels: [['account', '#account > summary', '#account > .top-bar-panel']], reading: ['Anterior', 'Siguiente (disabled)', 'Compartir', 'Publicar rev. 2', 'Acciones de Alpha overview'] },
+  390: { height: 52, global: ['search 36', 'account'], panels: [['account', '#account > summary', '#account > .top-bar-panel']], reading: ['Publicar rev. 2', 'Acciones de Alpha overview'] },
+};
 type Mode = 'text' | 'selection' | 'placeholder';
 type Row = { text: string; element: string; fg: string; bg: string; ratio: number };
 type Measured = Row & { theme: Theme; width: number; page: string; state: string };
@@ -101,9 +109,13 @@ function textContrast(root: Element, mode: Mode): Row[] {
       if (!last && y >= innerHeight) continue;
       pending.delete(target);
       if (offset === 0 && rect.bottom <= 0) continue;
-      const x = Math.min(Math.max(rect.left + (mode === 'placeholder' ? 48 : rect.width / 2), 0), innerWidth - 1);
+      // An ellipsized text node's range runs past the box that clips it, so the text is measured inside that box.
+      const clip = target.element.getBoundingClientRect();
+      const x = Math.min(Math.max(mode === 'placeholder' ? rect.left + 48 : (Math.max(rect.left, clip.left) + Math.min(rect.right, clip.right)) / 2, 0), innerWidth - 1);
       const style = getComputedStyle(target.element, mode === 'placeholder' ? '::placeholder' : mode === 'selection' ? '::selection' : null);
       if (mode === 'selection' && getComputedStyle(target.element).userSelect === 'none') continue;
+      // At 1180px and below the collapsed search paints its text transparent; the proof measures it expanded.
+      if (target.element.closest('.shell-search') && parse(style.color)[3] === 0) continue;
       const top = mode === 'selection' ? parse(style.backgroundColor) : undefined;
       rows.push(measureAt(target.element, target.text, parse(style.color), x, y, top));
     }
@@ -113,25 +125,21 @@ function textContrast(root: Element, mode: Mode): Row[] {
   return rows;
 }
 
-/** Runs in the page. Reports the box and paint of the rail, top bar, status bar, and current rail item against the theme tokens. */
-function shellGeometry() {
-  const paint = (property: 'backgroundColor' | 'color', value: string) => { const probe = document.createElement('i'); probe.style[property] = value; document.body.append(probe); const result = getComputedStyle(probe)[property]; probe.remove(); return result; };
-  const box = (selector: string) => {
-    const element = document.querySelector(selector)!;
-    const rect = element.getBoundingClientRect();
-    const style = getComputedStyle(element);
-    return { top: rect.top, left: rect.left, width: rect.width, height: rect.height, bottom: rect.bottom, position: style.position, background: style.backgroundColor };
-  };
-  const current = document.querySelector('.rail a[aria-current]')!;
-  const indicator = getComputedStyle(current, '::before');
-  const currentBox = current.getBoundingClientRect();
-  const indicatorBox = { left: Number.parseFloat(indicator.left), top: Number.parseFloat(indicator.top) };
+/** Runs in the page. Reports the top bar's box and paint against --bg and theme-color, the title it shows, and the global controls it shows. */
+function barGeometry() {
+  const paint = (value: string) => { const probe = document.createElement('i'); probe.style.backgroundColor = value; document.body.append(probe); const result = getComputedStyle(probe).backgroundColor; probe.remove(); return result; };
+  const bar = document.querySelector('header.top-bar')!;
+  const box = bar.getBoundingClientRect();
+  const title = [...bar.querySelectorAll<HTMLElement>('h1, .breadcrumb [aria-current=page]')].find((element) => element.checkVisibility())!;
+  const titleBox = title.getBoundingClientRect();
+  const hit = document.elementFromPoint(titleBox.x + titleBox.width / 2, titleBox.y + titleBox.height / 2);
+  const name = (element: Element) => element.matches('form[role=search]') ? `search ${Math.round(element.getBoundingClientRect().width)}` : element.matches('form.theme-toggle') ? 'theme' : element.id;
   return {
-    viewport: { width: innerWidth, height: innerHeight, overflow: document.documentElement.scrollWidth > innerWidth },
-    tokens: { chrome: paint('backgroundColor', 'var(--bg-chrome)'), bg: paint('backgroundColor', 'var(--bg)'), accentA2: paint('backgroundColor', 'var(--accent-a2)'), accent: paint('color', 'var(--accent)') },
-    rail: box('.rail'), bar: box('.top-bar'), status: box('.status-bar'),
-    keys: getComputedStyle(document.querySelector('.status-keys')!).display,
-    current: { href: current.getAttribute('href'), name: current.getAttribute('aria-label'), background: getComputedStyle(current).backgroundColor, color: getComputedStyle(current).color, size: [currentBox.width, currentBox.height], indicator: { width: indicator.width, height: indicator.height, background: indicator.backgroundColor, ...indicatorBox } },
+    viewport: { width: document.documentElement.clientWidth, overflow: document.documentElement.scrollWidth > innerWidth },
+    tokens: { bg: paint('var(--bg)'), themeColor: paint(document.querySelector('meta[name="theme-color"]')!.getAttribute('content')!) },
+    bar: { top: box.top, left: box.left, width: box.width, height: box.height, position: getComputedStyle(bar).position, background: getComputedStyle(bar).backgroundColor },
+    title: { text: title.textContent, width: titleBox.width, inside: titleBox.left >= box.left && titleBox.right <= box.right && titleBox.top >= box.top && titleBox.bottom <= box.bottom, reachable: Boolean(hit && title.contains(hit)), overflow: getComputedStyle(title).textOverflow, truncated: title.scrollWidth > title.clientWidth },
+    global: [...bar.querySelectorAll('.top-bar-global > *')].filter((element) => element.checkVisibility()).map(name),
   };
 }
 
@@ -158,8 +166,8 @@ const contexts: BrowserContext[] = [];
 const errors: string[] = [];
 const checks: string[] = [];
 const measured: Measured[] = [];
-const shells: (ReturnType<typeof shellGeometry> & { theme: Theme; width: number; scrolled?: boolean })[] = [];
-const readerStates: (ReturnType<typeof readerRowState> & { theme: Theme; width: number; state: string })[] = [];
+const bars: (ReturnType<typeof barGeometry> & { theme: Theme; width: Width; page: string; scrolled?: boolean })[] = [];
+const readerStates: (ReturnType<typeof readerRowState> & { theme: Theme; width: Width; state: string })[] = [];
 let active: Page | undefined;
 
 async function call(name: string, input: unknown, token = credentials.accessToken): Promise<Record<string, any>> {
@@ -257,12 +265,14 @@ try {
   await call('artifacts_publish', { requestId: randomUUID(), artifactId: handbook.artifactId, revisionId: handbook.revision.id, expectedPublicationVersion: 0 }, guest.accessToken);
   await call('artifacts_share', { requestId: randomUUID(), artifactId: handbook.artifactId, email: 'owner@example.test' }, guest.accessToken);
   const toneProjects = Array.from({ length: projectPalette.length - 1 }, (_, index) => `Tono ${index}`);
+  const longTitle = 'Una guía de lectura con un título tan largo que la barra superior tiene que cortarlo con puntos suspensivos en vez de empujar los controles fuera de la pantalla';
   const html = (heading: string) => `<!doctype html><html lang="en"><meta charset="utf-8"><title>Theme</title><h1>${heading}</h1><p>Preview body.</p></html>`;
   const seeds = [
     { title: 'Alpha overview', project: 'Alpha', slug: 'alpha/overview', kind: 'html', publication: 'pending', files: true },
     { title: 'Alpha delivery', project: 'Alpha', slug: 'alpha/delivery', kind: 'markdown', text: '# Alpha delivery\n\nSee [the overview](overview.md) and [a missing page](missing.md).\n', publication: 'current' },
     { title: 'Alpha notes', project: 'Alpha', kind: 'text', publication: 'draft' },
     { title: 'Unfiled notes', kind: 'markdown', publication: 'draft' },
+    { title: longTitle, kind: 'markdown', publication: 'draft' },
     ...toneProjects.map((project, index) => ({ title: `${project} notes`, project, kind: 'text', publication: index % 2 ? 'current' : 'draft' } as const)),
   ] as const;
   const ids: Record<string, string> = {};
@@ -284,6 +294,7 @@ try {
 
   const overview = encodeURIComponent(ids['Alpha overview']!);
   const delivery = encodeURIComponent(ids['Alpha delivery']!);
+  const long = encodeURIComponent(ids[longTitle]!);
   const pages = [
     ['read', '/'], ['read-filter', '/?status=pending'], ['read-project', '/?project=Alpha'],
     ['unfiled', '/?unfiled=1'], ['no-match', '/?q=sin-coincidencias'], ['read-pending', `/?project=Alpha&artifact=${overview}`],
@@ -292,7 +303,7 @@ try {
   ] as const;
   const previews: Record<Theme, unknown> = { dark: undefined, light: undefined };
   // Each theme and width runs in its own contexts at the same time; none of them changes data on the server.
-  await Promise.all(themes.flatMap((theme) => [1440, 390].map(async (width) => {
+  await Promise.all(themes.flatMap((theme) => widths.map(async (width) => {
     let current: Page | undefined;
     try {
       const signedOut = await context(theme);
@@ -332,27 +343,34 @@ try {
           }
         }
 
-        await page.goto(instance.panel);
-        await settle(page);
-        shells.push({ theme, width, ...await page.evaluate(shellGeometry) });
-        await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
-        shells.push({ theme, width, scrolled: true, ...await page.evaluate(shellGeometry) });
-        await page.evaluate(() => scrollTo(0, 0));
-        for (const [label, summary, panel] of [['rail-tools', '#connect-tools > summary', '#connect-tools .rail-panel'], ['rail-account', 'summary[aria-label="Mi cuenta"]', '.identity .rail-panel']] as const) {
+        const tier = tiers[width];
+        for (const [name, path] of [['read-long', `/?unfiled=1&artifact=${long}`], ['detail-long', `/artifacts/${long}`], ['read', `/?project=Alpha&artifact=${overview}`]] as const) {
+          await page.goto(`${instance.panel}${path}`);
+          await settle(page);
+          bars.push({ theme, width, page: name, ...await page.evaluate(barGeometry) });
+          if (name === 'read-long') continue;
+          await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+          bars.push({ theme, width, page: name, scrolled: true, ...await page.evaluate(barGeometry) });
+          await page.evaluate(() => scrollTo(0, 0));
+        }
+        for (const [label, summary, panel] of tier.panels) {
           await page.locator(summary).click();
           await page.locator(panel).waitFor();
           const box = (await page.locator(panel).boundingBox())!;
           const viewport = page.viewportSize()!;
           assert(box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height, `${label} opens inside the ${width}px viewport: ${JSON.stringify(box)}`);
+          if (width === 390) assert.deepEqual([box.x, box.y, box.x + box.width], [8, 60, 382], `${label} is a sheet 8px from the edges under the 52px bar at 390px`);
+          if (label === 'account') {
+            const compact = await page.locator(panel).evaluate((element) => ['.account-compact .theme-toggle button', '#account-tools h3'].map((selector) => element.querySelector(selector)?.checkVisibility() ?? false));
+            assert.deepEqual(compact, width === 1440 ? [false, false] : [true, true], `${theme} ${width}: Mi cuenta ${width === 1440 ? 'leaves the theme toggle and Conectar herramientas to the bar' : 'holds the theme toggle and Conectar herramientas'}`);
+          }
           await measure(page, theme, label, 'static', page.locator(panel));
-          for (const control of await page.locator(`${panel} a, ${panel} button`).all()) { await control.hover(); await measure(page, theme, label, 'hover', control); await control.focus(); await measure(page, theme, label, 'focus', control); }
+          for (const control of await page.locator(`${panel} a, ${panel} button`).filter({ visible: true }).all()) { await control.hover(); await measure(page, theme, label, 'hover', control); await control.focus(); await measure(page, theme, label, 'focus', control); }
           await page.locator(summary).focus();
           await page.keyboard.press('Escape');
           await page.locator(panel).waitFor({ state: 'hidden' });
-          assert.equal(await page.locator(summary).evaluate((element) => element === document.activeElement), true, `Escape closes ${label} and keeps focus on its rail button`);
+          assert.equal(await page.locator(summary).evaluate((element) => element === document.activeElement), true, `Escape closes ${label} and keeps focus on its summary`);
         }
-        await page.goto(`${instance.panel}/?project=Alpha&artifact=${overview}`);
-        await settle(page);
         for (const link of await page.locator('.status-tabs a').all()) { await link.hover(); await measure(page, theme, 'status-tabs', 'hover', link); await link.focus(); await measure(page, theme, 'status-tabs', 'focus', link); }
         await page.mouse.move(0, 0);
         await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -376,10 +394,28 @@ try {
         readerStates.push({ theme, width, state: 'focus', ...await focusedItem.evaluate(readerRowState) });
         await measure(page, theme, 'reader-row', 'focus', focusedItem);
         await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-        const head = page.locator('.reader-head');
-        assert.deepEqual(await head.locator('a[href], button:not([hidden])').evaluateAll((controls) => controls.map((control) => control.getAttribute('aria-label') ?? control.textContent!.trim())), ['Anterior', 'Compartir', 'Detalle', 'Abrir publicación', 'Publicar rev. 2', 'Pantalla completa'], 'the pending pane header offers every action');
-        await measure(page, theme, 'reader-head', 'static', head);
-        for (const control of await head.locator('a[href], button:not([hidden])').all()) { await control.hover(); await measure(page, theme, 'reader-head', 'hover', control); await control.focus(); await measure(page, theme, 'reader-head', 'focus', control); }
+        const bar = page.locator('header.top-bar');
+        const reading = 'header.top-bar :is([data-reader-part=walk] a, [data-reader-part=actions] :is(a, button))';
+        assert.deepEqual(await page.locator(reading).evaluateAll((controls) => controls.filter((control) => control.checkVisibility()).map((control) => `${control.getAttribute('aria-label') ?? control.textContent!.trim()}${control.getAttribute('aria-disabled') ? ' (disabled)' : ''}`)), tier.reading, `${theme} ${width}: the bar's reading controls for the pending artifact`);
+        for (const part of await bar.locator('[data-reader-part=walk], [data-reader-part=actions]').all()) await measure(page, theme, 'reading-controls', 'static', part);
+        for (const control of await page.locator(reading).all()) {
+          if (!await control.isVisible()) continue;
+          await control.hover();
+          await measure(page, theme, 'reading-controls', 'hover', control);
+          await control.focus();
+          await measure(page, theme, 'reading-controls', 'focus', control);
+        }
+        const trigger = bar.getByRole('button', { name: 'Acciones de Alpha overview', exact: true });
+        await trigger.click();
+        const menu = page.getByRole('menu');
+        await menu.waitFor();
+        assert.deepEqual(await menu.locator('.artifact-menu-heading > span').allInnerTexts(), ['Alpha overview', 'Revisión 2 · alpha/overview'], 'the ⋯ menu names the artifact, its revision, and its slug');
+        assert.deepEqual(await menu.getByRole('menuitem').evaluateAll((items) => items.map((item) => [...item.childNodes].filter((node) => !(node instanceof Element && node.getAttribute('aria-hidden'))).map((node) => node.textContent).join('').trim())), ['Ver detalle', 'Abrir publicación', 'Pantalla completa', 'Mover a proyecto…', 'Eliminar…'], 'the ⋯ menu offers every other action for the pending artifact');
+        await measure(page, theme, 'reading-menu', 'static', menu);
+        for (const item of await menu.getByRole('menuitem').all()) { await item.hover(); await measure(page, theme, 'reading-menu', 'hover', item); }
+        await page.keyboard.press('Escape');
+        await menu.waitFor({ state: 'hidden' });
+        assert.equal(await trigger.evaluate((element) => element === document.activeElement), true, 'Escape closes the ⋯ menu and returns focus to its trigger');
         await page.mouse.move(0, 0);
 
         await page.goto(`${instance.panel}/artifacts/${overview}`);
@@ -398,7 +434,15 @@ try {
         await settle(page);
         await page.waitForFunction(() => document.querySelector('[data-palette-open]:not([hidden])'));
         if (width === 1440) await page.keyboard.press('ControlOrMeta+k');
-        else await page.getByRole('button', { name: 'Abrir la paleta de comandos', exact: true }).click();
+        else {
+          const search = page.getByRole('searchbox', { name: 'Buscar artefactos', exact: true });
+          await search.click();
+          await measure(page, theme, 'search-expanded', 'placeholder', page.getByRole('search'), 'placeholder');
+          await search.fill('Alpha');
+          await measure(page, theme, 'search-expanded', 'input', page.getByRole('search'));
+          await search.fill('');
+          await page.getByRole('button', { name: 'Abrir la paleta de comandos', exact: true }).click();
+        }
         const palette = page.getByRole('dialog', { name: 'Paleta de comandos', exact: true });
         const query = palette.getByRole('combobox', { name: 'Buscar en la paleta', exact: true });
         await page.waitForFunction(() => document.activeElement?.matches('[data-palette] [role=combobox]'));
@@ -443,35 +487,28 @@ try {
     assert.deepEqual([state.indicator, state.indicatorHeight], state.state === 'selected' ? ['3px', state.height - 1] : ['auto', 0], `${label}: ${state.state === 'selected' ? 'a 3px side indicator over the whole row above its bottom border' : 'no indicator'}`);
     assert.equal(state.shadow, 'none', `${label}: no glow`);
   }
-  for (const theme of themes) for (const width of [1440, 390]) {
+  for (const theme of themes) for (const width of widths) {
     const paint = Object.fromEntries(readerStates.filter((state) => state.theme === theme && state.width === width).map((state) => [state.state, state.background]));
     assert.equal(new Set([paint.rest, paint.hover, paint.selected]).size, 3, `${theme} ${width}: rest, hover, and selected reader rows paint differently`);
   }
   await writeFile(join(evidence, 'reader-rows.json'), JSON.stringify(readerStates, null, 1));
-  checks.push('a reader row is 55px in both themes at 1440 and 390; rest, hover, and selected paint differently, only the selected row carries the 3px indicator over its whole height, and none has a glow; the pending pane header offers Anterior, Compartir, Detalle, Abrir publicación, Publicar rev. 2, and fullscreen');
-  for (const shell of shells) {
-    const label = `${shell.theme} ${shell.width}${shell.scrolled ? ' scrolled' : ''}`;
-    const { rail, bar, status, tokens, current, viewport } = shell;
+  checks.push('a reader row is 55px in both themes at 1440, 1024, and 390; rest, hover, and selected paint differently, only the selected row carries the 3px indicator over its whole height, and none has a glow; for the pending artifact the bar offers Anterior, Siguiente, Compartir, and Publicar rev. 2 above 760px and Publicar rev. 2 below, and its ⋯ menu offers Ver detalle, Abrir publicación, Pantalla completa, Mover a proyecto…, and Eliminar…');
+  for (const shell of bars) {
+    const label = `${shell.theme} ${shell.width} ${shell.page}${shell.scrolled ? ' scrolled' : ''}`;
+    const { bar, tokens, title, global, viewport } = shell;
+    const tier = tiers[shell.width];
     assert.equal(viewport.overflow, false, `${label}: no horizontal overflow`);
-    assert.equal(rail.background, tokens.chrome, `${label}: the rail sits on --bg-chrome`);
-    assert.equal(status.background, tokens.chrome, `${label}: the status bar sits on --bg-chrome`);
+    assert.deepEqual([bar.position, bar.top, bar.left, bar.width, bar.height], ['fixed', 0, 0, viewport.width, tier.height], `${label}: the top bar is fixed at the top, spans the viewport, and is ${tier.height}px tall`);
     assert.equal(bar.background, tokens.bg, `${label}: the top bar sits on --bg`);
-    assert.deepEqual([current.href, current.name, current.background, current.color], ['/', 'Modo lectura', tokens.accentA2, tokens.accent], `${label}: Modo lectura is the current rail item on --accent-a2 in --accent`);
-    assert.equal(current.indicator.background, tokens.accent, `${label}: the current item carries the accent indicator`);
-    if (shell.width === 1440) {
-      assert.deepEqual([rail.left, rail.top, rail.width, rail.height], [0, 0, 56, viewport.height], `${label}: the rail is 56px wide and fills the viewport height`);
-      assert.deepEqual([bar.left, bar.top, bar.height], [56, 0, 52], `${label}: the top bar is 52px tall beside the rail`);
-      assert.deepEqual([status.left, status.height, status.bottom], [56, 30, viewport.height], `${label}: the status bar is 30px tall at the bottom of the viewport`);
-      assert.deepEqual([current.size, current.indicator.width, current.indicator.left], [[36, 36], '3px', -10], `${label}: a 36px item with a 3px indicator on the rail edge`);
-      assert.equal(shell.keys, 'flex', `${label}: the status bar keeps a slot for shortcut hints`);
-    } else {
-      assert.deepEqual([rail.left, rail.width, rail.height, rail.bottom, rail.position], [0, viewport.width, 56, viewport.height, 'fixed'], `${label}: the rail becomes a 56px bottom bar`);
-      assert.deepEqual([bar.position, current.indicator.height], ['static', '3px'], `${label}: the top bar scrolls away and the indicator sits on the top edge`);
-      assert.equal(shell.keys, 'none', `${label}: the status bar drops the shortcut hints`);
-    }
+    assert.equal(tokens.themeColor, tokens.bg, `${label}: theme-color matches the bar`);
+    assert(title.width > 0 && title.inside && title.reachable, `${label}: the bar shows its title: ${JSON.stringify(title)}`);
+    assert.equal(title.overflow, 'ellipsis', `${label}: the title truncates with an ellipsis`);
+    if (shell.page.endsWith('-long')) assert.equal(title.truncated, true, `${label}: a long title is cut with an ellipsis rather than pushing the controls out`);
+    else if (shell.width > 760) assert.equal(title.truncated, false, `${label}: a short title is not cut above 760px`);
+    assert.deepEqual(global, tier.global, `${label}: the bar's global controls`);
   }
-  await writeFile(join(evidence, 'shell.json'), JSON.stringify(shells, null, 1));
-  checks.push('the rail, top bar, and status bar keep their size, position, and tokens in both themes at 1440 and 390, before and after scrolling; the tools and account panels open inside the viewport, measure every text node, and close on Escape');
+  await writeFile(join(evidence, 'bar.json'), JSON.stringify(bars, null, 1));
+  checks.push('the top bar is fixed at the top, spans the viewport, and is 56px at 1440 and 1024 and 52px at 390 in both themes, before and after scrolling, on --bg that equals theme-color; its title stays visible and cuts a long title with an ellipsis; it shows search, theme, tools, and account above 1180px and a search icon and account below, where Mi cuenta holds the theme and tools help; the tools and account panels open inside the viewport, measure every text node, and close on Escape');
   assert.deepEqual(previews.light, previews.dark, 'The sandboxed preview keeps its own document background in both panel themes');
   assert.equal((previews.dark as { iframe: string }).iframe, 'rgb(255, 255, 255)');
   checks.push(`the preview iframe keeps a white background and its own document in both themes: ${JSON.stringify(previews.dark)}`);
@@ -489,7 +526,7 @@ try {
     console.table(summary[theme]!.lowest.map(({ ratio, fg, bg, width, page, state, element, text }) => ({ ratio, fg, bg, width, page, state, element: element.split('>').at(-1), text: text.slice(0, 28) })));
   }
   assert.deepEqual(failing.map(({ theme, width, page, state, ratio, fg, bg, element, text }) => `${theme} ${width} ${page} ${state} ${ratio} ${fg} on ${bg} ${element} "${text}"`), [], `every text node measures at least ${minimum}`);
-  checks.push(`every text node measures at least ${minimum} in both themes at 1440 and 390, static, hover, focus, selection, placeholder, disabled, menu, dialog, and selected rows`);
+  checks.push(`every text node measures at least ${minimum} in both themes at 1440, 1024, and 390, static, hover, focus, selection, placeholder, disabled, menu, dialog, and selected rows`);
 
   const owned = await context(undefined, { storageState: owner });
   const page = active = await owned.newPage();
@@ -508,6 +545,8 @@ try {
   assert.deepEqual(await theme(), ['light', '#eff1f5']);
   assert.equal(await stored(), 'light');
   assert.equal(await page.evaluate(() => (window as Window & { samePage?: boolean }).samePage), true, 'The toggle flips the theme without a navigation');
+  const lit = await page.evaluate(barGeometry);
+  assert.deepEqual([lit.bar.background, lit.tokens.themeColor], [lit.tokens.bg, lit.tokens.bg], 'The flip in place repaints the bar and theme-color with the light --bg');
   assert.equal(await selected(), 'Alpha notes', 'The page keeps its read mode selection');
   await page.reload();
   assert.deepEqual(await theme(), ['light', '#eff1f5']);

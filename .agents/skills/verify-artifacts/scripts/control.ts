@@ -21,7 +21,7 @@ import { driveSearch } from './search.ts';
 import { driveLinks } from './links.ts';
 import { driveBatch } from './batch.ts';
 import { observeMoveReadiness, waitForMoveReadiness } from './move-readiness.ts';
-import { readRow, readRows, readingList } from './read-mode.ts';
+import { openArtifactMenu, readRow, readRows, readingList } from './read-mode.ts';
 import { fixture, grant } from '../../../../tests/helpers.ts';
 import { createArtifactStore } from '../../../../packages/artifacts/src/index.ts';
 import { createPublicationApp } from '../../../../apps/publication/src/http.ts';
@@ -665,21 +665,20 @@ async function drive(feature: Feature) {
               await page.setViewportSize(viewport);
               await page.goto(instance.panel);
               await readRow(page, 'Guía de revisión de entregas').click();
-              const pane = page.locator('[data-reader-pane]');
-              await pane.getByRole('heading', { level: 2, name: 'Guía de revisión de entregas', exact: true }).waitFor();
-              assert.equal(await pane.getByRole('link', { name: 'Abrir publicación', exact: true }).getAttribute('href'), readDemo.publication.url, 'The pane links the stable publication');
-              assert.equal(await pane.getByRole('button', { name: `Publicar rev. ${readDemo.artifact.revision.sequence}`, exact: true }).count(), 1, 'The pane offers to publish the pending head');
-              assert.equal(await pane.getByRole('link', { name: 'Detalle', exact: true }).getAttribute('href'), `/artifacts/${readDemo.artifact.artifactId}`, 'The pane links the detail');
+              const menu = await openArtifactMenu(page, 'Guía de revisión de entregas');
+              assert.equal(await menu.getByRole('menuitem', { name: 'Abrir publicación', exact: true }).getAttribute('href'), readDemo.publication.url, 'The bar ⋯ links the stable publication');
+              assert.equal(await menu.getByRole('menuitem', { name: 'Ver detalle', exact: true }).getAttribute('href'), `/artifacts/${readDemo.artifact.artifactId}`, 'The bar ⋯ links the detail');
+              await page.keyboard.press('Escape');
+              assert.equal(await page.getByRole('banner').getByRole('button', { name: `Publicar rev. ${readDemo.artifact.revision.sequence}`, exact: true }).count(), 1, 'The bar offers to publish the pending head');
               assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Read mode does not overflow at ${viewport.width}px`);
               await capture(page, `read-pending-${name}`);
             }
             await page.setViewportSize({ width: 1440, height: 900 });
             await page.goto(instance.panel);
           }
-          await record('Choose Verification artifact from read mode and open Detalle', {});
+          await record('Choose Verification artifact from read mode and open Ver detalle', {});
           await readRow(page, 'Verification artifact').click();
-          await page.locator('[data-reader-pane]').getByRole('heading', { level: 2, name: 'Verification artifact', exact: true }).waitFor();
-          await page.locator('[data-reader-pane]').getByRole('link', { name: 'Detalle', exact: true }).click();
+          await (await openArtifactMenu(page, 'Verification artifact')).getByRole('menuitem', { name: 'Ver detalle', exact: true }).click();
           await page.getByRole('heading', { name: 'Historial', exact: true }).waitFor();
           assert.equal(await page.locator('.revision-list li').count(), 2);
           await page.frameLocator('.preview').getByRole('heading', { name: 'Verification revision 2', exact: true }).waitFor();
@@ -747,7 +746,7 @@ async function drive(feature: Feature) {
                 assert.equal(new URL(page.url()).origin, instance.panel);
                 assert.equal(await readingList(page).locator('[data-reader-item]').count(), 4, 'The publication home returns to read mode with four rows');
               }
-              checks.push('Real MCP drafts, publication and pending state in read mode', 'Reader pane stable publication, pending publish and detail links at desktop and 390px', 'Detail menu downloads the exact head revision', 'Publication home returns to authenticated read mode at both viewports');
+              checks.push('Real MCP drafts, publication and pending state in read mode', 'Top bar pending publish and ⋯ stable publication and detail links at desktop and 390px', 'Detail menu downloads the exact head revision', 'Publication home returns to authenticated read mode at both viewports');
             }
             checks.push('Real MCP creates two retained revisions', 'Panel list and history select each revision', 'Interaction inside actual sandbox iframe', 'Desktop and 390px mobile without page overflow');
           }
