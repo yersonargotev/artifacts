@@ -1,66 +1,27 @@
 ---
+import type { ArtifactCard } from '@artifacts/artifacts/panel/model';
+import type { PanelIdentity } from '../identity.ts';
 import { getRuntime } from '../runtime.ts';
 import { artifactErrorResponse, panelActor } from '../publication.ts';
-import { libraryHref, pageOffset, projectColumnCookie, projectSortCookie, readLibraryUrl, readListGroup, readListOffset, readListView, readProjectColumn, readerHref, viewCookie } from '../urls.ts';
-import { projectTones } from '@artifacts/palette';
-import { locationOf, searchFor } from '../presentation.ts';
-import Panel from '../layouts/Panel.astro';
-import LibraryHeading from '../components/library/LibraryHeading.astro';
-import LibraryFilters from '../components/library/LibraryFilters.astro';
-import ProjectColumn from '../components/library/ProjectColumn.astro';
-import PendingBanner from '../components/library/PendingBanner.astro';
-import ArtifactGrid from '../components/library/ArtifactGrid.astro';
-import SharedWithMe from '../components/library/SharedWithMe.astro';
-import Icon from '../components/Icon.astro';
+import { readReaderUrl } from '../urls.ts';
+import ReadMode from '../components/reader/ReadMode.astro';
+import Welcome from '../components/shell/Welcome.astro';
 const identity = Astro.locals.identity;
-const { panel, artifacts } = await getRuntime();
-const failed = Astro.url.searchParams.get('login') === 'failed';
-const revoked = Astro.url.searchParams.has('revoked');
-let query;
-try { query = readLibraryUrl(Astro.url); }
-catch (error) { return artifactErrorResponse(error); }
-const { view, named: namedView } = readListView(Astro.url, Astro.cookies.get(viewCookie)?.value);
-const column = readProjectColumn({ sort: Astro.cookies.get(projectSortCookie)?.value, column: Astro.cookies.get(projectColumnCookie)?.value });
-const actor = identity && panelActor(identity);
-const snapshot = actor ? await panel.library(actor, query).catch(artifactErrorResponse) : undefined;
-if (snapshot instanceof Response) return snapshot;
-const shared = actor && query.scope.kind === 'all' && !query.q && query.status === 'all' && !query.cursor ? await artifacts.listSharedWithMe(actor).catch(artifactErrorResponse) : { items: [] };
-if (shared instanceof Response) return shared;
-const scope = snapshot?.page.scope;
-const pendingTally = !snapshot || !scope ? 0 : scope.kind === 'all' ? snapshot.workspace.total.pending : scope.kind === 'project' ? scope.project.pending : scope.kind === 'unfiled' ? scope.tally.pending : 0;
-// The banner reads the scope's most recently updated pending artifact, whatever the page's own filters are.
-const pending = actor && pendingTally > 0 ? await panel.library(actor, { scope: query.scope, status: 'pending', q: '' }).catch(artifactErrorResponse) : undefined;
-if (pending instanceof Response) return pending;
-const link = snapshot && searchFor(snapshot.page, { view: namedView, group: readListGroup(Astro.url) });
-const project = scope?.kind === 'project' ? scope.project.name : scope?.kind === 'vanishedProject' ? scope.name : undefined;
-const title = scope?.kind === 'unfiled' ? 'Sin proyecto' : project ?? 'Biblioteca';
-const offset = snapshot && pageOffset(readListOffset(Astro.url), snapshot.page);
-const tone = projectTones(snapshot?.workspace.projects ?? []);
-const paletteArtifacts = snapshot && link ? snapshot.page.cards.map((card) => ({ title: card.title, project: card.project, tone: card.project ? tone(card.project) : undefined, href: readerHref(link, { cursor: query.cursor, offset, artifactId: card.artifactId }) })) : [];
+const read = async (identity: PanelIdentity) => {
+  const { artifactId, at, offset, ...query } = readReaderUrl(Astro.url);
+  const { panel } = await getRuntime();
+  const actor = panelActor(identity);
+  const snapshot = await panel.library(actor, query);
+  const reading = { snapshot, cursor: query.cursor, artifactId, at, offset, detached: undefined };
+  if (!artifactId || snapshot.page.cards.some((card) => card.artifactId === artifactId)) return reading;
+  // A shared link can name an artifact on another page of the list, so its head comes from the detail read.
+  const { detail } = await panel.artifact(actor, { artifactId, includeComparison: false });
+  const { revision } = detail.selected;
+  const publication: ArtifactCard['publication'] = !detail.publication ? { state: 'unpublished' } : { ...detail.publication, state: detail.publication.revision.revisionId === detail.head.revisionId ? 'published' : 'pending' };
+  const detached: ArtifactCard = { artifactId, title: revision.snapshot.metadata.title, description: revision.snapshot.metadata.description, kind: revision.snapshot.content.kind, project: detail.project, slug: detail.slug, head: detail.head, publication };
+  return { ...reading, detached };
+};
+const reading = identity && await read(identity).catch(artifactErrorResponse);
+if (reading instanceof Response) return reading;
 ---
-<Panel share move flush={Boolean(snapshot)} title={title} workspace={snapshot?.workspace} location={scope ? locationOf(scope) : undefined} search={link} artifacts={paletteArtifacts} readerKey={Boolean(link)}>
-  {link && <a slot="bar" class="button secondary reader-link" href={readerHref(link)}><Icon name="book" size={16} /><span>Modo lectura</span><kbd class="kbd" data-key-hint="reader" aria-hidden="true" hidden>r</kbd></a>}
-  {snapshot && <Fragment slot="status">
-    <span data-key-hint="move" hidden><kbd class="kbd">j</kbd> <kbd class="kbd">k</kbd> mover</span>
-    <span data-key-hint="project" hidden><kbd class="kbd">g</kbd> proyecto</span>
-    <span data-key-hint="read" hidden><kbd class="kbd">↵</kbd> leer</span>
-    <span data-key-hint="publish" hidden><kbd class="kbd">p</kbd> publicar</span>
-    <span data-key-hint="theme" hidden><kbd class="kbd">t</kbd> tema</span>
-  </Fragment>}
-  {snapshot && link ? <div class="library-layout">
-    {snapshot.workspace.total.count > 0 && <ProjectColumn workspace={snapshot.workspace} query={link} sort={column.sort} collapsed={column.collapsed} />}
-    <div class="library-body">
-    <LibraryHeading scope={snapshot.page.scope} tone={tone} />
-    <SharedWithMe items={shared.items} />
-    {snapshot.workspace.total.count === 0 && shared.items.length > 0 && <p class="library-note">Aún no tienes artefactos propios. <a href="#connect-tools" data-open-tools>Conectar herramientas</a></p>}
-    {(snapshot.workspace.total.count > 0 || shared.items.length === 0) && <>
-      <LibraryFilters page={snapshot.page} query={link} view={view} />
-      {pending?.page.cards[0] && <PendingBanner card={pending.page.cards[0]} count={pending.page.counts.pending} pendingHref={libraryHref(link, { status: 'pending' })} />}
-      <ArtifactGrid page={snapshot.page} workspace={snapshot.workspace} query={link} cursor={query.cursor} offset={offset} now={new Date()} view={view} />
-    </>}
-    </div>
-  </div> : <section class="welcome logged-out"><div class="welcome-mark" aria-hidden="true"><Icon name="layers-intersect" size={48} /></div><h1>Un espacio propio<br />para lo que creas.</h1><p>Entra a tu cuenta para ver tus artefactos y conectar tus herramientas.</p>{failed && <p role="alert">No se pudo completar el inicio de sesión. Vuelve a intentarlo.</p>}{revoked && <p role="status">Se cerraron todas tus sesiones.</p>}<a class="button" data-variant="primary" href="/auth/login">Iniciar sesión</a></section>}
-</Panel>
-<script>
-  import '../components/library/keys.ts';
-</script>
+{reading ? <ReadMode {...reading} /> : <Welcome />}

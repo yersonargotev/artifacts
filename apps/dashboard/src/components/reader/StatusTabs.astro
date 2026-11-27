@@ -1,0 +1,14 @@
+---
+import type { LibraryPage, LibraryQuery } from '@artifacts/artifacts/panel/model';
+import { statusTabs } from '../../presentation.ts';
+import { readerHref } from '../../urls.ts';
+interface Props { page: LibraryPage; query: LibraryQuery }
+const { page, query } = Astro.props;
+---
+<nav class="status-tabs" aria-label="Filtrar por publicación">
+  {statusTabs.map((tab) => {
+    // The narrow list uses the short label, and the full one stays as the tooltip.
+    const label = 'short' in tab ? tab.short : tab.label;
+    return <a href={readerHref(query, { status: tab.value })} aria-current={page.status === tab.value ? 'page' : undefined} aria-label={`${label} (${page.counts[tab.value]})`} title={label === tab.label ? undefined : tab.label}>{label}<span>{page.counts[tab.value]}</span></a>;
+  })}
+</nav>

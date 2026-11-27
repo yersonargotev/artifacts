@@ -75,7 +75,7 @@ test('publication navigation follows current project membership and encodes proj
   assert(filed.includes('href="https://panel.example.test/?project=Dise%C3%B1o+%26+%22QA%22+%2B+50%25%2F%CE%B2"'));
   assert(filed.includes('aria-label="Volver al proyecto Diseño &amp; &quot;QA&quot; + 50%/β"'));
   assert(filed.includes('<span>Diseño &amp; &quot;QA&quot; + 50%/β</span>'));
-  assert(filed.includes('href="https://panel.example.test/" rel="noreferrer" aria-label="Volver a la biblioteca"'));
+  assert(filed.includes('href="https://panel.example.test/" rel="noreferrer" aria-label="Volver al panel"'));
   project = 'Next project';
   const moved = await read();
   assert(moved.includes('href="https://panel.example.test/?project=Next+project"'));
@@ -123,7 +123,7 @@ test('encrypted publication handoff binds state and artifact, clears the callbac
   assert.equal(document.headers.get('referrer-policy'), 'no-referrer');
   assert.equal(document.headers.get('cross-origin-opener-policy'), 'same-origin');
   const body = await document.text();
-  assert.match(body, /<a class="home" href="https:\/\/panel\.example\.test\/" rel="noreferrer" aria-label="Volver a la biblioteca"/);
+  assert.match(body, /<a class="home" href="https:\/\/panel\.example\.test\/" rel="noreferrer" aria-label="Volver al panel"/);
   assert(body.includes('sandbox="allow-scripts"'));
   assert(body.includes('src="/a/artifact-a/r/revision-1/content"'));
   assert(!body.includes('srcdoc='));

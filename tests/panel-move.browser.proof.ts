@@ -49,7 +49,7 @@ try {
   await login.getByLabel('Correo electrónico').fill('owner@example.test');
   await login.getByLabel('Contraseña').fill(app.password);
   await login.getByRole('button', { name: 'Iniciar sesión', exact: true }).press('Enter');
-  await login.getByRole('heading', { level: 1, name: 'Biblioteca', exact: true }).waitFor();
+  await login.waitForURL(`${app.dashboard}/`);
   const state = await setup.storageState();
   await setup.close();
   const context = await browser.newContext({ storageState: state, javaScriptEnabled: false, viewport: { width: 1440, height: 900 } });
@@ -75,7 +75,9 @@ try {
   const moveResponse = page.waitForResponse((response) => response.request().method() === 'POST');
   await page.getByLabel('Proyecto', { exact: true }).press('Enter');
   assert.equal((await moveResponse).status(), 303);
-  await page.getByRole('heading', { level: 1, name: 'Gamma', exact: true }).waitFor();
+  await page.waitForURL(`${app.dashboard}/?project=Gamma`);
+  const rows = () => page.getByRole('navigation', { name: 'Artefactos', exact: true }).locator('.reader-item-title').allTextContents();
+  assert.deepEqual(await rows(), ['Plan de entrega'], 'the move lands on the destination reading list');
   await capture('create-by-move');
   const readbacks = async (project: string | null) => {
     const cliProjects = await cli('projects');
@@ -96,7 +98,7 @@ try {
   await page.goto(href([item.artifactId]));
   await page.getByRole('button', { name: 'Quitar del proyecto', exact: true }).press('Enter');
   await page.waitForURL(`${app.dashboard}/?unfiled=1`);
-  await page.getByRole('heading', { level: 1, name: 'Sin proyecto', exact: true }).waitFor();
+  assert.deepEqual(await rows(), ['Plan de entrega'], 'removal lands on the Sin proyecto reading list');
   await capture('remove-readback');
   const removedReadback = await readbacks(null);
   await json('remove-readback.json', removedReadback);
@@ -266,6 +268,39 @@ try {
   assert.equal(artifactReadSchema.parse(await mcp('artifacts_read', { project: 'Wiki', slug: 'index' })).artifactId, holder.artifactId);
   checks.push('bulk and single panel moves into a taken slug answer 409 with the conflicting titles and slugs at 390, move nothing, and keep the request ID usable');
   await native.close();
+  const interactive = await browser.newContext({ storageState: state, viewport: { width: 1440, height: 900 } });
+  const detail = await interactive.newPage();
+  const dialogErrors: string[] = [];
+  detail.on('pageerror', (error) => dialogErrors.push(error.message));
+  const posts: string[][][] = [];
+  detail.on('request', (request) => { if (request.method() === 'POST' && new URL(request.url()).pathname === '/move') posts.push([...new URLSearchParams(request.postData()!)]); });
+  const report = await create('Informe trimestral', 'Origen');
+  const beforeDialog = await immutable();
+  await detail.goto(`${app.dashboard}/artifacts/${report.artifactId}`);
+  const projectFact = detail.locator('dd').filter({ has: detail.locator('.project-chip') });
+  assert.equal(await projectFact.locator('.project-chip').textContent(), 'Origen');
+  await projectFact.getByRole('link', { name: 'Mover', exact: true }).click();
+  const dialog = detail.getByRole('dialog', { name: 'Mover 1 artefacto', exact: true });
+  await dialog.waitFor();
+  assert.equal(detail.url(), `${app.dashboard}/artifacts/${report.artifactId}`, 'Mover opens the dialog on the detail page');
+  assert.deepEqual(await dialog.locator('.move-subjects li').allTextContents(), ['Informe trimestralOrigen']);
+  assert.equal(await dialog.getByLabel('Proyecto', { exact: true }).inputValue(), 'Origen', 'the dialog starts from the current project');
+  await dialog.getByLabel('Proyecto', { exact: true }).fill('Destino del informe');
+  await dialog.getByLabel('Proyecto', { exact: true }).press('Tab');
+  await detail.screenshot({ path: join(evidence, 'detail-move-dialog.png'), fullPage: true });
+  await Promise.all([detail.waitForURL(`${app.dashboard}/?project=Destino+del+informe`), dialog.getByRole('button', { name: 'Mover', exact: true }).click()]);
+  const reading = detail.getByRole('navigation', { name: 'Artefactos', exact: true });
+  assert.deepEqual([await reading.locator('.reader-item-title').allTextContents(), await reading.locator('[aria-current=page] .reader-item-title').allTextContents()], [['Informe trimestral'], ['Informe trimestral']], 'the move redirects to the destination reading list with the artifact selected');
+  assert.equal(await detail.locator('#reader-title').textContent(), 'Informe trimestral');
+  await detail.screenshot({ path: join(evidence, 'detail-move-destination.png'), fullPage: true });
+  assert.deepEqual(posts.map((fields) => fields.filter(([name]) => name !== 'requestId')), [[['artifactId', report.artifactId], ['project', 'Destino del informe'], ['intent', 'move']]], 'the dialog posts one move for this artifact');
+  const moved = artifactReadSchema.parse(await mcp('artifacts_read', { artifactId: report.artifactId }));
+  assert.equal(moved.project, 'Destino del informe', 'MCP reads the new project');
+  assert.deepEqual((await cli('list', '--project', 'Destino del informe')).items.map((row: { artifactId: string }) => row.artifactId), [report.artifactId], 'REST lists the artifact in its new project');
+  assert.deepEqual(await immutable(), beforeDialog, 'the move creates no revision and leaves the publication alone');
+  assert.deepEqual(dialogErrors, [], 'the detail page and the reading list raise no page errors');
+  await interactive.close();
+  checks.push('the detail page Mover link opens the move dialog for that artifact, moving it redirects to the destination reading list with the artifact selected, and MCP and the REST CLI read it back in its new project with revisions unchanged');
   await json('result.json', { status: 'passed', sourceHead: (await exec('git', ['rev-parse', 'HEAD'])).stdout.trim(), browser: browser.version(), checks, actions, errors });
   console.log(JSON.stringify({ status: 'passed', evidence, checks: checks.length }));
 } catch (error) {

@@ -38,7 +38,8 @@ const paletteInput = (page: Page) => palette(page).getByRole('combobox', { name:
 const options = (page: Page) => palette(page).getByRole('option');
 const optionTexts = (page: Page) => palette(page).locator('[role=option] .palette-label').allTextContents();
 const highlighted = (page: Page) => palette(page).locator('[role=option][data-highlighted] .palette-label').textContent();
-const selectedRow = (page: Page) => page.locator('[data-library-item][data-selected] .artifact-table-name > a').textContent();
+const current = (page: Page) => page.locator('.reader-item[aria-current] .reader-item-title').textContent();
+const rowLink = (page: Page, title: string) => page.getByRole('navigation', { name: 'Artefactos', exact: true }).getByRole('link', { name: new RegExp(`^${title}`) });
 const visibleHints = (page: Page) => page.locator('.status-keys > [data-key-hint]').evaluateAll((hints) => hints.filter((hint) => (hint as HTMLElement).checkVisibility()).map((hint) => hint.textContent!.replace(/\s+/g, ' ').trim()));
 const focused = (page: Page) => page.evaluate(async () => { await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))); const element = document.activeElement; return element ? `${element.tagName.toLowerCase()}${element.hasAttribute('data-floating-ui-focus-guard') ? '[guard]' : ''}${element.getAttribute('aria-label') ? `[${element.getAttribute('aria-label')}]` : ''}${element.closest('[data-palette]') ? ' in palette' : ''}` : null; });
 const openPalette = async (page: Page) => {
@@ -58,7 +59,7 @@ try {
   await login.getByLabel('Correo electrónico').fill('owner@example.test');
   await login.getByLabel('Contraseña').fill(app.password);
   await login.getByRole('button', { name: 'Iniciar sesión', exact: true }).press('Enter');
-  await login.getByRole('heading', { level: 1, name: 'Biblioteca', exact: true }).waitFor();
+  await login.getByRole('region', { name: 'Lista de lectura', exact: true }).waitFor();
   const state = await setup.storageState();
   await setup.close();
 
@@ -76,32 +77,34 @@ try {
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
 
   const csp: Record<string, string> = {};
-  for (const [label, path] of [['library', '/?project=Lectura'], ['read', '/read?project=Lectura'], ['projects', '/projects'], ['detail', `/artifacts/${draft.artifactId}`]] as const) {
+  for (const [label, path] of [['read', '/?project=Lectura'], ['projects', '/projects'], ['detail', `/artifacts/${draft.artifactId}`]] as const) {
     const header = (await page.goto(`${app.dashboard}${path}`))!.headers()['content-security-policy']!;
     csp[label] = header;
     assert.equal(maskCsp(header), parentCsp, `${label}: the CSP keeps the parent's directives and sources; only script hashes differ`);
   }
   await json('csp.json', csp);
-  checks.push('the CSP of the library, read mode, projects, and detail keeps the parent branch directives and sources, with script-src-attr none; only the script hashes differ');
+  checks.push('the CSP of read mode, projects, and detail keeps the parent branch directives and sources, with script-src-attr none; only the script hashes differ');
 
   await page.goto(`${app.dashboard}/?project=Lectura`);
   await hydrated(page);
-  assert.deepEqual(await visibleHints(page), ['j k mover', 'g proyecto', '↵ leer', 'p publicar', 't tema'], 'the library lists the prototype hints for the keys that work on it');
+  const rows = await page.locator('.reader-item-title').allTextContents();
+  assert.equal(await current(page), rows[0], 'read mode starts on the first row');
+  assert.equal(rows[0], 'Borrador con cambios', 'the most recently changed artifact comes first');
+  assert.deepEqual(await visibleHints(page), ['j k siguiente y anterior', 'g proyecto', 'f pantalla completa', 'p publicar'], 'read mode lists the hints for the keys that work on it, with p for a pending selection');
   const trigger = page.getByRole('button', { name: 'Abrir la paleta de comandos', exact: true });
   const mac = process.platform === 'darwin';
   assert.equal(await trigger.textContent(), mac ? '⌘K' : 'Ctrl K');
   assert.equal(await trigger.getAttribute('aria-keyshortcuts'), mac ? 'Meta+K' : 'Control+K');
-  assert.equal(await page.locator('a.reader-link .kbd').textContent(), 'r');
-  assert.equal(await page.locator('a.reader-link .kbd').isVisible(), true, 'Modo lectura shows its r key');
-  checks.push('with JavaScript the library shows j k mover, ↵ leer, p publicar, t tema, the ⌘K trigger in the search field, and r on Modo lectura');
+  checks.push('with JavaScript read mode shows j k siguiente y anterior, g proyecto, f pantalla completa, p publicar for a pending selection, and the ⌘K trigger in the search field');
 
-  const opener = page.getByRole('link', { name: 'Guía publicada', exact: true });
+  const opener = rowLink(page, 'Guía publicada');
   await opener.focus();
   await openPalette(page);
   const input = paletteInput(page);
   assert.equal(await input.getAttribute('placeholder'), 'Buscar artefactos, proyectos o acciones…');
   assert.deepEqual(await palette(page).locator('.palette-eyebrow').allTextContents(), ['Artefactos', 'Proyectos', 'Acciones']);
-  assert.equal(await options(page).count(), 3 + 2 + 5, 'the palette lists the page artifacts, the workspace projects, and five actions');
+  assert.equal(await options(page).count(), 3 + 2 + 3, 'the palette lists the page artifacts, the workspace projects, and three actions');
+  assert.deepEqual(await palette(page).locator('[role=option] .palette-label').evaluateAll((labels) => labels.slice(-3).map((label) => label.textContent)), ['Ir a Proyectos', 'Cambiar a tema claro', 'Conectar herramientas'], 'read mode offers no Abrir Modo lectura');
   assert.equal(await highlighted(page), await options(page).first().locator('.palette-label').textContent(), 'the first option starts highlighted');
   const activeId = await input.getAttribute('aria-activedescendant');
   assert(activeId, 'the input names the highlighted option through aria-activedescendant');
@@ -125,25 +128,27 @@ try {
   await page.keyboard.press('ControlOrMeta+k');
   await palette(page).waitFor({ state: 'detached' });
   assert.equal(await opener.evaluate((element) => element === document.activeElement), true, 'the same chord closes it and returns focus');
-  checks.push('⌘K opens the palette as a modal dialog named Paleta de comandos with focus in its combobox, aria-activedescendant follows ArrowDown and ArrowUp, Tab and Shift+Tab stay inside, and Escape or ⌘K close it and return focus to the opener');
+  checks.push('⌘K opens the palette as a modal dialog named Paleta de comandos with focus in its combobox, read mode lists Ir a Proyectos, the theme toggle, and Conectar herramientas without Abrir Modo lectura, aria-activedescendant follows ArrowDown and ArrowUp, Tab and Shift+Tab stay inside, and Escape or ⌘K close it and return focus to the opener');
 
   await openPalette(page);
   await input.fill('nota');
-  assert.deepEqual(await optionTexts(page), ['Notas sin publicar', 'Buscar «nota» en toda la biblioteca'], 'the filter matches only what the page holds and always offers the full search');
+  assert.deepEqual(await optionTexts(page), ['Notas sin publicar', 'Buscar «nota» en todos tus artefactos'], 'the filter matches only what the page holds and always offers the full search');
   assert.deepEqual(await palette(page).locator('.palette-eyebrow').allTextContents(), ['Artefactos', 'Buscar']);
   await input.fill('lect');
-  assert.deepEqual(await optionTexts(page), ['Lectura', 'Abrir Modo lectura', 'Buscar «lect» en toda la biblioteca'], 'projects and actions filter too');
-  assert.deepEqual(await palette(page).locator('.palette-eyebrow').allTextContents(), ['Proyectos', 'Acciones', 'Buscar']);
+  assert.deepEqual(await optionTexts(page), ['Lectura', 'Buscar «lect» en todos tus artefactos'], 'projects filter too, and read mode has no Abrir Modo lectura to match');
+  assert.deepEqual(await palette(page).locator('.palette-eyebrow').allTextContents(), ['Proyectos', 'Buscar']);
+  await input.fill('herra');
+  assert.deepEqual(await optionTexts(page), ['Conectar herramientas', 'Buscar «herra» en todos tus artefactos'], 'actions filter too');
   await input.fill('nota');
   assert.equal(await palette(page).locator('[role=option] .palette-label b').first().textContent(), 'Nota', 'the match is marked');
   await input.fill('GUIA');
-  assert.deepEqual(await optionTexts(page), ['Guía publicada', 'Buscar «GUIA» en toda la biblioteca'], 'matching ignores case and accents');
+  assert.deepEqual(await optionTexts(page), ['Guía publicada', 'Buscar «GUIA» en todos tus artefactos'], 'matching ignores case and accents');
   await input.fill('zzz inexistente');
-  assert.deepEqual(await optionTexts(page), ['Buscar «zzz inexistente» en toda la biblioteca']);
+  assert.deepEqual(await optionTexts(page), ['Buscar «zzz inexistente» en todos tus artefactos']);
   assert.equal(await palette(page).getByRole('status').textContent(), 'Nada en esta página coincide con «zzz inexistente».', 'an empty filter says so and keeps the full search');
   await Promise.all([page.waitForURL(`${app.dashboard}/?q=zzz+inexistente`), input.press('Enter')]);
-  assert.equal(await page.getByRole('searchbox', { name: 'Buscar artefactos', exact: true }).inputValue(), 'zzz inexistente', 'the full search lands on the library GET search');
-  checks.push('typing filters the page artifacts, projects, and actions ignoring case and accents, marks the match, says when nothing on the page matches, and always offers Buscar «q» en toda la biblioteca, which opens the GET search');
+  assert.equal(await page.getByRole('searchbox', { name: 'Buscar artefactos', exact: true }).inputValue(), 'zzz inexistente', 'the full search lands on the read mode GET search');
+  checks.push('typing filters the page artifacts, projects, and actions ignoring case and accents, marks the match, says when nothing on the page matches, and always offers Buscar «q» en todos tus artefactos, which opens the read mode GET search');
 
   const go = async (from: string, query: string, label: string, url: string) => {
     await record('Palette result', { from, query, label, url });
@@ -155,23 +160,23 @@ try {
     assert.equal(await highlighted(page), label, `hover highlights ${label}`);
     await Promise.all([page.waitForURL(`${app.dashboard}${url}`), options(page).filter({ hasText: label }).first().click()]);
   };
-  await go('/?project=Lectura', 'borrador', 'Borrador con cambios', `/read?project=Lectura&artifact=${pending.artifactId}`);
-  assert.equal(await page.locator('.reader-item[aria-current] .reader-item-title').textContent(), 'Borrador con cambios', 'an artifact opens in read mode');
-  await go('/read?project=Lectura', 'notas', 'Notas sin publicar', `/read?project=Lectura&artifact=${draft.artifactId}`);
+  await go('/?project=Lectura', 'notas', 'Notas sin publicar', `/?project=Lectura&artifact=${draft.artifactId}`);
+  assert.equal(await current(page), 'Notas sin publicar', 'an artifact opens in read mode');
   await go('/projects', 'otro', 'Otro', '/?project=Otro');
-  await go('/projects', 'biblio', 'Ir a Biblioteca', '/');
-  await go('/', 'proyectos', 'Ir a Proyectos', '/projects');
-  await go('/?project=Otro', 'lectura', 'Abrir Modo lectura', '/read?project=Otro');
+  assert.equal(await current(page), 'Otra nota', 'a project opens its read mode list');
+  await go('/?project=Lectura', 'proyectos', 'Ir a Proyectos', '/projects');
+  await go('/projects', 'modo', 'Abrir Modo lectura', '/');
+  await go(`/artifacts/${draft.artifactId}`, 'modo', 'Abrir Modo lectura', '/?project=Lectura');
   await page.goto(`${app.dashboard}/?project=Lectura`);
   await hydrated(page);
   await openPalette(page);
   await paletteInput(page).fill('tema');
-  assert.deepEqual(await optionTexts(page), ['Cambiar a tema claro', 'Buscar «tema» en toda la biblioteca']);
+  assert.deepEqual(await optionTexts(page), ['Cambiar a tema claro', 'Buscar «tema» en todos tus artefactos']);
   await paletteInput(page).press('Enter');
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
   await openPalette(page);
   await paletteInput(page).fill('tema');
-  assert.deepEqual(await optionTexts(page), ['Cambiar a tema oscuro', 'Buscar «tema» en toda la biblioteca'], 'the theme action names the theme it switches to');
+  assert.deepEqual(await optionTexts(page), ['Cambiar a tema oscuro', 'Buscar «tema» en todos tus artefactos'], 'the theme action names the theme it switches to');
   await paletteInput(page).press('Enter');
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
   await openPalette(page);
@@ -181,31 +186,26 @@ try {
   assert.equal(await page.locator('#connect-tools > summary').evaluate((element) => element === document.activeElement), true, 'Conectar herramientas opens the tools panel and focuses its rail button');
   await page.keyboard.press('Escape');
   await page.locator('#connect-tools .rail-panel').waitFor({ state: 'hidden' });
-  checks.push('each result kind goes where it says: an artifact to read mode on that artifact, a project to its library, Biblioteca, Proyectos, and Modo lectura to their pages, the theme action flips the theme in place, and Conectar herramientas opens the tools panel');
+  checks.push('each result kind goes where it says: an artifact to read mode on that artifact, a project to its read mode list, Ir a Proyectos to Proyectos, Abrir Modo lectura from Proyectos and from a detail page to read mode for that scope, the theme action flips the theme in place, and Conectar herramientas opens the tools panel');
 
   await page.goto(`${app.dashboard}/?project=Lectura`);
   await hydrated(page);
-  const rows = await page.locator('[data-library-item] .artifact-table-name > a').allTextContents();
-  assert.equal(await page.locator('[data-library-item][data-selected]').count(), 0, 'no row starts selected');
+  const moved = (title: string) => page.waitForFunction((title) => document.querySelector('.reader-item[aria-current] .reader-item-title')?.textContent === title, title);
   await page.keyboard.press('j');
-  assert.equal(await selectedRow(page), rows[0], 'j selects the first row');
-  assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-selected')), true, 'the selected row takes focus');
-  await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-library-item][data-selected] .artifact-actions')!).opacity === '1', undefined, { timeout: 2_000 }).catch(() => assert.fail('the selected row shows its actions'));
-  await page.keyboard.press('j');
-  assert.equal(await selectedRow(page), rows[1], 'j moves down');
+  await moved(rows[1]!);
   await page.keyboard.press('k');
-  assert.equal(await selectedRow(page), rows[0], 'k moves up');
+  await moved(rows[0]!);
   await page.keyboard.press('k');
-  assert.equal(await selectedRow(page), rows[0], 'k stops at the first row');
+  assert.equal(await current(page), rows[0], 'k stops at the first row');
   for (const chord of ['Alt+j', 'Control+j', 'Meta+j', 'Shift+j']) {
     await page.keyboard.press(chord);
-    assert.equal(await selectedRow(page), rows[0], `${chord} does not move the selection`);
+    assert.equal(await current(page), rows[0], `${chord} does not move the selection`);
   }
   const search = page.getByRole('searchbox', { name: 'Buscar artefactos', exact: true });
   await search.focus();
-  await page.keyboard.type('jkptr');
-  assert.equal(await search.inputValue(), 'jkptr', 'keys typed in the search field stay text');
-  assert.equal(await selectedRow(page), rows[0], 'typing does not move the selection');
+  await page.keyboard.type('jkpt');
+  assert.equal(await search.inputValue(), 'jkpt', 'keys typed in the search field stay text');
+  assert.equal(await current(page), rows[0], 'typing does not move the selection');
   assert.equal(await page.locator('dialog[open]').count(), 0, 'typing p does not open the publish confirmation');
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark', 'typing t does not change the theme');
   await search.fill('');
@@ -213,28 +213,25 @@ try {
   await page.keyboard.type('j');
   assert.equal(await paletteInput(page).inputValue(), 'j', 'j goes to the palette input while the palette is open');
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: `Menú de ${rows[0]}`, exact: true }).click();
-  await page.getByRole('menu').waitFor();
-  await page.keyboard.press('j');
-  assert.equal(await selectedRow(page), rows[0], 'j does nothing while a menu is open');
-  await page.keyboard.press('Escape');
-  await page.getByRole('menu').waitFor({ state: 'detached' });
-  checks.push('j and k move the library row selection, which takes focus and shows the row actions, and stop at the edges; nothing fires with Alt, Control, Meta, or Shift, while typing in the search field, while the palette is open, or while a menu is open');
+  await palette(page).waitFor({ state: 'detached' });
+  assert.equal(await current(page), rows[0], 'j typed in the palette does not move the selection');
+  checks.push('j and k move the read mode selection and stop at the first row; nothing fires with Alt, Control, Meta, or Shift, while typing in the search field, or while the palette is open');
 
-  while (await selectedRow(page) !== 'Guía publicada') await page.keyboard.press('j');
+  await page.locator('body').click({ position: { x: 700, y: 10 } });
+  while (await current(page) !== 'Guía publicada') { const before = await current(page); await page.keyboard.press('j'); await page.waitForFunction((before) => document.querySelector('.reader-item[aria-current] .reader-item-title')?.textContent !== before, before); }
+  assert.deepEqual(await visibleHints(page), ['j k siguiente y anterior', 'g proyecto', 'f pantalla completa'], 'the p hint leaves with a selection that has nothing to publish');
   await page.keyboard.press('p');
   assert.equal(await page.locator('dialog[open]').count(), 0, 'p does nothing on an artifact without pending changes');
-  while (await selectedRow(page) !== 'Borrador con cambios') await page.keyboard.press(rows.indexOf('Borrador con cambios') > rows.indexOf('Guía publicada') ? 'j' : 'k');
+  while (await current(page) !== 'Borrador con cambios') { const before = await current(page); await page.keyboard.press('k'); await page.waitForFunction((before) => document.querySelector('.reader-item[aria-current] .reader-item-title')?.textContent !== before, before); }
   await page.keyboard.press('p');
   const confirm = page.getByRole('dialog', { name: 'Publicar rev. 2', exact: true });
   await confirm.waitFor();
   assert.match((await confirm.textContent())!, /Borrador con cambios\. Quien abra su publicación verá la revisión 2\. Hoy ve la revisión 1\./);
   assert.equal(await confirm.getByRole('button', { name: 'Publicar rev. 2', exact: true }).evaluate((button) => button === document.activeElement), true, 'focus starts on Publicar');
   await page.keyboard.press('j');
-  assert.equal(await selectedRow(page), 'Borrador con cambios', 'shortcuts do not fire while the confirmation is open');
+  assert.equal(await current(page), 'Borrador con cambios', 'shortcuts do not fire while the confirmation is open');
   await page.keyboard.press('Escape');
   await confirm.waitFor({ state: 'hidden' });
-  assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-selected')), true, 'Escape returns focus to the selected row');
   assert.equal((await publicationOf(pending.artifactId))!.revisionId, pendingFirst.headRevisionId, 'cancelling publishes nothing');
   await page.keyboard.press('p');
   await confirm.getByRole('button', { name: 'Cancelar', exact: true }).click();
@@ -242,37 +239,25 @@ try {
   assert.equal((await publicationOf(pending.artifactId))!.revisionId, pendingFirst.headRevisionId, 'Cancelar publishes nothing');
   checks.push('p does nothing on an artifact without pending changes; on a pending one it opens a confirmation that names the revision, starts on Publicar, blocks other shortcuts, and Escape or Cancelar close it without publishing');
 
-  await page.keyboard.press('Enter');
-  await page.waitForURL(`${app.dashboard}/read?project=Lectura&artifact=${pending.artifactId}`);
-  checks.push('Enter on the selected library row opens read mode on it');
-  assert.deepEqual(await visibleHints(page), ['j k siguiente y anterior', 'g proyecto', 'f pantalla completa', 'p publicar', 'Esc volver'], 'read mode lists the prototype hints, with p for a pending selection');
-  assert.deepEqual(await page.locator('.reader-item[aria-current] .reader-item-title').allTextContents(), ['Borrador con cambios']);
   await page.keyboard.press('f');
   await page.waitForFunction(() => document.fullscreenElement?.matches('iframe.reader-preview'));
   await page.evaluate(() => document.exitFullscreen());
   await page.waitForFunction(() => !document.fullscreenElement);
-  await page.keyboard.press('j');
-  await page.waitForFunction(() => document.querySelector('.reader-item[aria-current] .reader-item-title')?.textContent !== 'Borrador con cambios');
-  assert.deepEqual(await visibleHints(page), ['j k siguiente y anterior', 'g proyecto', 'f pantalla completa', 'Esc volver'], 'the p hint leaves with a selection that has nothing to publish');
-  await page.keyboard.press('p');
-  assert.equal(await page.locator('dialog[open]').count(), 0, 'p does nothing in read mode on an artifact without pending changes');
-  await page.keyboard.press('k');
-  await page.waitForFunction(() => document.querySelector('.reader-item[aria-current] .reader-item-title')?.textContent === 'Borrador con cambios');
   await page.keyboard.press('p');
   await confirm.waitFor();
-  await page.keyboard.press('Escape');
-  await confirm.waitFor({ state: 'hidden' });
-  assert.equal(new URL(page.url()).pathname, '/read', 'Escape closes the confirmation before it leaves read mode');
-  await page.keyboard.press('p');
-  await confirm.waitFor();
-  await Promise.all([page.waitForURL(`${app.dashboard}/read?project=Lectura&artifact=${pending.artifactId}`), page.keyboard.press('Enter')]);
+  await Promise.all([page.waitForURL(`${app.dashboard}/?project=Lectura&artifact=${pending.artifactId}`), page.keyboard.press('Enter')]);
   await page.locator('.reader-head-meta .artifact-status').filter({ hasText: 'Publicado' }).waitFor();
   assert.equal((await publicationOf(pending.artifactId))!.revisionId, pending.headRevisionId, 'confirming publishes the head revision through the publish form');
+  await hydrated(page);
+  const published_ = page.url();
   await page.locator('#connect-tools > summary').click();
+  await page.locator('#connect-tools[open] .rail-panel').waitFor();
   await page.keyboard.press('Escape');
-  assert.equal(new URL(page.url()).pathname, '/read', 'Escape closes an open panel before it leaves read mode');
-  await Promise.all([page.waitForURL(`${app.dashboard}/?project=Lectura`), page.keyboard.press('Escape')]);
-  checks.push('in read mode f opens the existing fullscreen, j and k keep moving the selection, p confirms and publishes only a pending selection and then returns to it, and Escape first closes a dialog or panel and then leaves read mode for the library');
+  await page.locator('#connect-tools .rail-panel').waitFor({ state: 'hidden' });
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  assert.equal(page.url(), published_, 'Escape closes an open panel and never leaves read mode');
+  checks.push('f opens the existing fullscreen, p confirms and publishes only a pending selection and then returns to it, and Escape closes a panel without leaving read mode');
 
   await page.keyboard.press('t');
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
@@ -280,65 +265,30 @@ try {
   await page.keyboard.press('t');
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
   await page.keyboard.press('r');
-  await page.waitForURL(`${app.dashboard}/read?project=Lectura`);
-  checks.push('t toggles the theme through the existing toggle, and r opens Modo lectura');
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  assert.equal(page.url(), published_, 'r opens nothing');
+  checks.push('t toggles the theme through the existing toggle, and r does nothing');
 
-  await page.goto(`${app.dashboard}/?project=Lectura`);
-  await hydrated(page);
-  await page.getByRole('checkbox', { name: 'Seleccionar Notas sin publicar', exact: true }).check();
-  await page.keyboard.press('Escape');
-  await page.locator('body').click({ position: { x: 700, y: 10 } });
-  await page.keyboard.press('j');
-  await page.keyboard.press('j');
-  assert.equal(await page.getByRole('checkbox', { name: 'Seleccionar Notas sin publicar', exact: true }).isChecked(), true, 'j and k leave the checkbox selection alone');
-  assert.equal(await page.locator('[data-selection-count]').textContent(), '1 seleccionados');
-  checks.push('the checkbox selection survives j and k');
-
-  await mcp('artifacts_update', { requestId: randomUUID(), artifactId: published.artifactId, expectedRevisionId: published.headRevisionId, snapshot: snapshot('Guía publicada', 'Guía revisada') });
   const reduced = await browser.newContext({ storageState: state, viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   const moving = await browser.newContext({ storageState: state, viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' });
   contexts.push(reduced, moving);
   const motion: Record<string, unknown> = {};
   for (const [label, target] of [['reduce', reduced], ['no-preference', moving]] as const) {
-    await target.addInitScript(() => { if (window === top && location.protocol.startsWith('http')) addEventListener('pagereveal', (event) => sessionStorage.setItem('reveal', String(Boolean((event as PageRevealEvent).viewTransition)))); });
     const probe = await target.newPage();
     probe.on('pageerror', (error) => errors.push(error.message));
     await probe.goto(`${app.dashboard}/?project=Lectura`);
     await hydrated(probe);
-    const banner = await probe.locator('.pending-banner').evaluate((element) => getComputedStyle(element).animationName);
+    const document_ = await probe.locator('.reader-document').evaluate((element) => getComputedStyle(element).animationName);
     await openPalette(probe);
     const paletteAnimations = await probe.evaluate(() => [...document.querySelectorAll('.palette, .palette-backdrop')].flatMap((element) => element.getAnimations().map((animation) => (animation as CSSAnimation).animationName)).sort());
     await probe.keyboard.press('Escape');
     await palette(probe).waitFor({ state: 'detached' });
-    await probe.keyboard.press('j');
-    const rowActions = await probe.locator('[data-library-item]').nth(1).locator('.artifact-actions').evaluate((element) => getComputedStyle(element).transitionDuration);
-    await Promise.all([probe.waitForURL(/\/read\?/), probe.keyboard.press('Enter')]);
-    await probe.waitForLoadState('load');
-    const toRead = await probe.evaluate(() => sessionStorage.getItem('reveal'));
-    const document_ = await probe.locator('.reader-document').evaluate((element) => getComputedStyle(element).animationName);
-    await Promise.all([probe.waitForURL(`${app.dashboard}/?project=Lectura`), probe.keyboard.press('Escape')]);
-    const toLibrary = await probe.evaluate(() => sessionStorage.getItem('reveal'));
-    await Promise.all([probe.waitForURL(/status=published/), probe.getByRole('navigation', { name: 'Filtrar por publicación', exact: true }).getByRole('link', { name: /^Publicados/ }).click()]);
-    const filter = await probe.evaluate(() => sessionStorage.getItem('reveal'));
-    motion[label] = { banner, palette: paletteAnimations, rowActions, readerDocument: document_, viewTransition: { libraryToRead: toRead, readToLibrary: toLibrary, libraryFilter: filter } };
+    motion[label] = { palette: paletteAnimations, readerDocument: document_ };
   }
-  const late = await moving.newPage();
-  late.on('pageerror', (error) => errors.push(error.message));
-  await late.goto(`${app.dashboard}/?project=Lectura`);
-  await hydrated(late);
-  let held = 0;
-  await late.route('**/*.css', async (route) => { held += 1; await new Promise((done) => setTimeout(done, 300)); await route.continue(); });
-  await Promise.all([late.waitForURL(/\/read\?/), late.keyboard.press('r')]);
-  await late.waitForLoadState('load');
-  await late.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-  assert(held > 0, 'the stylesheet of read mode arrived after its body');
-  assert.deepEqual([...errors], [], 'a transition that Chrome drops before pagereveal reaches the page as no error');
-  motion.lateStylesheet = { held, viewTransition: await late.evaluate(() => sessionStorage.getItem('reveal')) };
-  await late.close();
   await json('motion.json', motion);
-  assert.deepEqual(motion.reduce, { banner: 'none', palette: [], rowActions: '0s', readerDocument: 'none', viewTransition: { libraryToRead: 'false', readToLibrary: 'false', libraryFilter: 'false' } }, 'with reduced motion nothing animates or transitions, view transitions included');
-  assert.deepEqual(motion['no-preference'], { banner: 'drop', palette: ['fade', 'pop'], rowActions: '0.16s, 0.16s', readerDocument: 'rise', viewTransition: { libraryToRead: 'true', readToLibrary: 'true', libraryFilter: 'false' } }, 'without a preference the banner drops, the palette pops, row actions ease in, the document rises, and library and read mode cross-fade');
-  checks.push(`with reduced motion the banner, palette, row actions, reader document, and view transitions do not move; without a preference they do, and only library and read mode cross-fade into each other: ${JSON.stringify(motion)}`);
+  assert.deepEqual(motion.reduce, { palette: [], readerDocument: 'none' }, 'with reduced motion the palette and the reader document do not animate');
+  assert.deepEqual(motion['no-preference'], { palette: ['fade', 'pop'], readerDocument: 'rise' }, 'without a preference the palette pops and the document rises');
+  checks.push(`with reduced motion the palette and the reader document do not move; without a preference they do: ${JSON.stringify(motion)}`);
 
   const phone = await browser.newContext({ storageState: state, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   contexts.push(phone);
@@ -364,17 +314,13 @@ try {
   const plain = await browser.newContext({ storageState: state, viewport: { width: 1440, height: 900 }, javaScriptEnabled: false });
   contexts.push(plain);
   const noScript = active = await plain.newPage();
-  for (const path of ['/?project=Lectura', '/read?project=Lectura']) {
-    await noScript.goto(`${app.dashboard}${path}`);
-    assert.deepEqual(await visibleHints(noScript), [], `${path}: without JavaScript no shortcut hint shows`);
-    assert.equal(await noScript.locator('.palette-trigger').isVisible(), false, `${path}: without JavaScript the palette trigger stays hidden`);
-    assert.equal(await noScript.locator('a.reader-link .kbd').isVisible().catch(() => false), false, `${path}: without JavaScript Modo lectura shows no key`);
-  }
   await noScript.goto(`${app.dashboard}/?project=Lectura`);
+  assert.deepEqual(await visibleHints(noScript), [], 'without JavaScript no shortcut hint shows');
+  assert.equal(await noScript.locator('.palette-trigger').isVisible(), false, 'without JavaScript the palette trigger stays hidden');
   await noScript.getByRole('searchbox', { name: 'Buscar artefactos', exact: true }).fill('Notas');
   await Promise.all([noScript.waitForURL(`${app.dashboard}/?q=Notas&project=Lectura`), noScript.getByRole('searchbox', { name: 'Buscar artefactos', exact: true }).press('Enter')]);
-  assert.deepEqual(await noScript.locator('[data-library-item] .artifact-table-name > a').allTextContents(), ['Notas sin publicar'], 'without JavaScript the search field is a working GET form');
-  checks.push('without JavaScript no hint, key, or palette trigger shows, and the search field still submits its GET search');
+  assert.deepEqual(await noScript.locator('.reader-item-title').allTextContents(), ['Notas sin publicar'], 'without JavaScript the search field is a working GET form');
+  checks.push('without JavaScript no hint or palette trigger shows, and the search field still submits its GET search');
 
   assert.deepEqual(errors, []);
   await json('result.json', { status: 'passed', browser: browser.version(), checks, errors });

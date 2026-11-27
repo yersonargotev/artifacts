@@ -75,7 +75,7 @@ Choose a drive from the [feature map](features/README.md#features). The helper e
 
 `design` follows the [design recipe](features/design.md) to create four retained boards across two pages, exercise nested-board focus interaction, publish, export, recreate by digest, and run complete retained verification.
 
-`screens` seeds ten artifacts across four projects and two unfiled artifacts, then captures the welcome, library, project, detail, move, and delete confirmation pages at both widths. It checks overflow, browser errors, and the visible primary-action count. See [Panel screen captures](features/screens.md) for the exact fixture, selectors, evidence, and `--headed` video option.
+`screens` seeds ten artifacts across four projects and two unfiled artifacts, then captures the welcome, read mode, projects index, project read mode, detail, move dialog, move, and delete confirmation pages at both widths. It checks overflow, browser errors, and the visible primary-action count. See [Panel screen captures](features/screens.md) for the exact fixture, selectors, evidence, and `--headed` video option.
 
 The primary visual route is the authenticated panel. `preview` creates two revisions via MCP, signs in through `Correo electrónico`, `Contraseña`, and `Iniciar sesión`, opens `Verification artifact`, selects `Ver revisión 1` and `Ver revisión 2`, and clicks `Try interaction` inside `frameLocator('.preview')`. It waits for `Interaction verified` and checks the 390px mobile layout. Opening extracted HTML in a generic server does not establish preview behavior.
 

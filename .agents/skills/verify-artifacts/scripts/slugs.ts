@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { Page } from 'playwright';
 import { artifactReadSchema } from '../../../../packages/contracts/src/index.ts';
 import { waitForMoveReadiness } from './move-readiness.ts';
+import { readRow, readingList } from './read-mode.ts';
 
 type Snapshot = ReturnType<typeof artifactReadSchema.parse>['revision']['snapshot'];
 type CliResult = { code: number | null; stdout: string; stderr: string };
@@ -46,10 +47,13 @@ export async function driveSlugs({ page, panel, directory, firstSnapshot, checks
   assert.equal(artifactReadSchema.parse(await ok('read', '--slug', 'concepts/rag')).artifactId, unfiled.artifactId, 'The same slug without a project reads the unfiled page');
 
   await login(page);
-  await page.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
-  const card = page.locator('.artifact-card').filter({ has: page.getByRole('link', { name: 'RAG', exact: true }) }).filter({ hasText: 'Mi-Wiki' });
-  assert.equal(await card.locator('.artifact-slug').textContent(), 'concepts/rag', 'The library card shows the slug');
-  await capture(page, 'library-slug');
+  await readingList(page).waitFor();
+  await page.goto(`${panel}/?project=Mi-Wiki`);
+  await readRow(page, 'RAG').click();
+  const pane = page.locator('[data-reader-pane]');
+  await pane.getByRole('heading', { level: 2, name: 'RAG', exact: true }).waitFor();
+  assert.equal(await pane.locator('.reader-head-meta code').textContent(), 'concepts/rag', 'The reader pane shows the slug');
+  await capture(page, 'read-slug');
   await record('Open artifact detail Información', { artifactId: rag.artifactId });
   await page.goto(`${panel}/artifacts/${encodeURIComponent(rag.artifactId)}?tab=information`);
   await page.locator('#information').waitFor();
@@ -82,28 +86,27 @@ export async function driveSlugs({ page, panel, directory, firstSnapshot, checks
   await create('Bitácora', 'Mi-Wiki', 'log');
   const drafts = [await create('Índice borrador', 'Borradores', 'index'), await create('Registro borrador', 'Borradores', 'log')];
   await page.setViewportSize({ width: 1440, height: 900 });
-  await record('Open Borradores, select both drafts, and move them to Mi-Wiki', { artifactIds: drafts.map(({ artifactId }) => artifactId) });
-  await page.goto(`${panel}/?project=Borradores`);
-  for (const draft of drafts) await page.getByRole('checkbox', { name: `Seleccionar ${draft.revision.snapshot.metadata.title}`, exact: true }).check();
+  await record('Open Índice borrador and move it to Mi-Wiki from Información', { artifactId: drafts[0]!.artifactId });
+  await page.goto(`${panel}/artifacts/${encodeURIComponent(drafts[0]!.artifactId)}`);
   await waitForMoveReadiness(page);
-  await page.getByRole('button', { name: 'Mover a otro proyecto', exact: true }).press('Enter');
-  await page.getByRole('dialog').waitFor();
+  await page.locator('.facts-card').getByRole('link', { name: 'Mover', exact: true }).click();
+  await page.getByRole('dialog').getByRole('heading', { name: 'Mover 1 artefacto', exact: true }).waitFor();
   await page.getByLabel('Proyecto', { exact: true }).fill('mi-wiki');
   await page.getByLabel('Proyecto', { exact: true }).press('Tab');
   const response = page.waitForResponse((candidate) => candidate.request().method() === 'POST' && new URL(candidate.url()).pathname === '/move');
   await page.getByRole('dialog').getByRole('button', { name: 'Mover', exact: true }).press('Enter');
-  assert.equal((await response).status(), 409, 'The bulk move answers 409');
+  assert.equal((await response).status(), 409, 'The move answers 409');
   await page.getByRole('heading', { level: 1, name: 'Hay slugs en conflicto', exact: true }).waitFor();
   const alert = page.getByRole('alert');
   assert.match(await alert.innerText(), /No se movió ningún artefacto\. Estos slugs chocarían en Mi-Wiki/, 'The alert names the destination');
   const listed = (await alert.locator('.move-conflicts li').allTextContents()).map((text) => text.replace(/\s+/g, ' ').trim()).sort();
-  assert.deepEqual(listed, ['Registro borrador log', 'Índice borrador index'].sort(), 'The alert lists each conflicting artifact with its slug');
-  await capture(page, 'bulk-slug-conflict');
+  assert.deepEqual(listed, ['Índice borrador index'], 'The alert lists the conflicting artifact with its slug');
+  await capture(page, 'move-slug-conflict');
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'The 390px conflict page does not overflow');
-  await capture(page, 'bulk-slug-conflict-390');
+  await capture(page, 'move-slug-conflict-390');
   const after = await Promise.all(drafts.map(async ({ artifactId }) => artifactReadSchema.parse(await call('artifacts_read', { artifactId }))));
   assert.deepEqual(after, drafts, 'Nothing moved');
 
-  checks.push('HTTP MCP create with project and slug', 'HTTP MCP read by { project, slug } with a case-variant project', 'Source CLI read --project --slug over REST equals the MCP create result', 'MCP slug_conflict for a case-variant project with the holder artifactId', 'CLI create slug_conflict with 409', 'CLI not_found for an unknown slug', 'Unfiled namespace holds the same slug', 'Library card and detail Información show the slug at 1440 and 390', 'CLI move --slug renames in place and read --slug finds the new slug with the same head revision', 'CLI move into a used slug reports slug_conflict with 409 and changes nothing', 'CLI move --no-slug clears the slug without a revision', 'Panel bulk move into a project that holds both slugs answers 409, lists both drafts with their slugs at 1440 and 390, and moves nothing');
+  checks.push('HTTP MCP create with project and slug', 'HTTP MCP read by { project, slug } with a case-variant project', 'Source CLI read --project --slug over REST equals the MCP create result', 'MCP slug_conflict for a case-variant project with the holder artifactId', 'CLI create slug_conflict with 409', 'CLI not_found for an unknown slug', 'Unfiled namespace holds the same slug', 'The read mode pane and detail Información show the slug at 1440 and 390', 'CLI move --slug renames in place and read --slug finds the new slug with the same head revision', 'CLI move into a used slug reports slug_conflict with 409 and changes nothing', 'CLI move --no-slug clears the slug without a revision', 'Panel move from Información into a project that holds the slug answers 409, lists the draft with its slug at 1440 and 390, and moves nothing');
 }

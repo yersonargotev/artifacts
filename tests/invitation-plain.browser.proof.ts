@@ -26,7 +26,7 @@ try {
   await page.getByLabel('Correo electrónico', { exact: true }).fill('owner@example.test');
   await page.getByLabel('Contraseña', { exact: true }).fill(app.password);
   await page.getByRole('button', { name: 'Iniciar sesión', exact: true }).click();
-  await page.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
+  await page.getByRole('region', { name: 'Lista de lectura', exact: true }).waitFor();
   await page.goto(`${app.dashboard}/artifacts/${created.artifactId}/share`);
   await page.getByText('plain@example.test', { exact: true }).waitFor();
   await page.screenshot({ path: resolve(directory, `share-${label}.png`) });

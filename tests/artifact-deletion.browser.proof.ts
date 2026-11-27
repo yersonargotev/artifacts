@@ -80,9 +80,10 @@ try {
   const pending = await store.issuePublicationGrant(actor, { artifactId: created.artifactId, state: pendingState });
   const page = await context.newPage();
   await page.goto(dashboard);
-  await page.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
+  await page.getByRole('region', { name: 'Lista de lectura', exact: true }).waitFor();
   await page.getByRole('link', { name: 'Todos (1)', exact: true }).waitFor();
   const openConfirmation = async () => {
+    await page.goto(`${dashboard}/artifacts/${created.artifactId}`);
     const trigger = page.getByRole('button', { name: `Menú de ${title}`, exact: true });
     await trigger.focus();
     await trigger.press('Enter');
@@ -96,9 +97,9 @@ try {
   assert.match(await page.locator('.deletion-card').innerText(), /permanentemente.*todas sus revisiones.*archivos.*publicación/);
   await page.screenshot({ path: `${evidence}/confirmation-desktop.png`, fullPage: true });
   await page.getByRole('link', { name: 'Cancelar', exact: true }).click();
-  await page.getByRole('link', { name: title, exact: true }).waitFor();
+  await page.getByRole('navigation', { name: 'Artefactos', exact: true }).getByRole('link', { name: new RegExp(`^${title}`) }).waitFor();
   assert.equal((await store.read(actor, { artifactId: created.artifactId })).headRevisionId, created.headRevisionId);
-  record('Keyboard card menu opens a read-only confirmation; Cancelar preserves all data.');
+  record('Keyboard detail menu opens a read-only confirmation; Cancelar preserves all data.');
   await openConfirmation();
   const staleHead = await commandFrom(page);
   const updated = await store.update(actor, { requestId: randomUUID(), artifactId: created.artifactId, expectedRevisionId: created.headRevisionId, snapshot });
@@ -146,10 +147,10 @@ try {
   assert.equal((await deletionResponse).status(), 303);
   await page.waitForURL(`${dashboard}/`);
   await page.getByRole('link', { name: 'Todos (0)', exact: true }).waitFor();
-  assert.equal(await page.getByRole('link', { name: title, exact: true }).count(), 0);
+  assert.equal(await page.locator('[data-reader-item]').count(), 0, 'the reading list no longer holds the deleted artifact');
   await page.reload();
   await page.getByRole('link', { name: 'Todos (0)', exact: true }).waitFor();
-  await page.screenshot({ path: `${evidence}/deleted-library-mobile.png`, fullPage: true });
+  await page.screenshot({ path: `${evidence}/deleted-read-mode-mobile.png`, fullPage: true });
   const retry = await context.request.post(deleteUrl, { headers: { origin: dashboard }, form: form(confirmed), maxRedirects: 0 });
   assert.equal(retry.status(), 303);
   record('Keyboard confirmation returns 303, removes the row and refreshes counts across reload; exact retry succeeds.');

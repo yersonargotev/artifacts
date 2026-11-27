@@ -83,19 +83,16 @@ if (reader?.querySelector('[data-reader-pane]')) {
     if (inList) item.focus();
   });
 
-  const back = document.querySelector<HTMLAnchorElement>('a.top-bar-back');
   bindKeys({
     f: () => { const button = pane().querySelector<HTMLButtonElement>('[data-reader-fullscreen]'); if (!button || button.hidden) return false; button.click(); },
     p: () => confirmPublish(publishable()),
-    Escape: () => { if (!back) return false; location.assign(back.href); },
   });
   revealHint('move', items.length > 0);
   revealHint('fullscreen', document.fullscreenEnabled);
-  revealHint('back', Boolean(back));
 
   // A link in the artifact to a page of this list opens it in place and keeps the list's filters; any other panel link loads its page.
   followFrameLinks(() => reader.querySelectorAll<HTMLIFrameElement>('[data-reader-frame]'), (url) => {
-    const artifactId = url.pathname === '/read' ? url.searchParams.get('artifact') : null;
+    const artifactId = url.pathname === '/' || url.pathname === '/read' ? url.searchParams.get('artifact') : null;
     const item = artifactId ? items.find((candidate) => candidate.dataset.artifactId === artifactId) : undefined;
     if (item) select(item, url.hash);
     else location.assign(url.href);

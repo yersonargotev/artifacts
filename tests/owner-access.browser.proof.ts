@@ -77,7 +77,7 @@ async function codeSignIn(page: Page, email: string) {
   assert(otp, 'private disposable mail sink contains the requested code');
   await page.getByLabel('Código de acceso', { exact: true }).fill(otp);
   await page.locator('#code-fields').getByRole('button', { name: 'Iniciar sesión', exact: true }).click();
-  await page.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
+  await page.getByRole('region', { name: 'Lista de lectura', exact: true }).waitFor();
 }
 try {
   await mode(true);
@@ -98,7 +98,7 @@ try {
   await owner.getByLabel('Correo electrónico', { exact: true }).fill('owner@example.test');
   await owner.getByLabel('Contraseña', { exact: true }).fill(app.password);
   await owner.getByRole('button', { name: 'Iniciar sesión', exact: true }).first().click();
-  await owner.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
+  await owner.getByRole('region', { name: 'Lista de lectura', exact: true }).waitFor();
   await capture(owner, 'open-owner-password');
   await codeSignIn(guest, 'guest@example.test');
   await capture(guest, 'open-guest-panel');
@@ -132,7 +132,7 @@ try {
   await capture(guest, 'closed-old-guest-panel');
   assert.equal((await callWhoami(app.config.resource, guestTokens.access_token)).status, 401);
   await owner.goto(dashboard);
-  await owner.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
+  await owner.getByRole('region', { name: 'Lista de lectura', exact: true }).waitFor();
   await owner.goto(publicationUrl);
   await owner.frameLocator('iframe').getByRole('heading', { name: 'Protected access proof', exact: true }).waitFor();
   await capture(owner, 'closed-owner-publication');
@@ -148,7 +148,7 @@ try {
   const restored = await browser.newContext({ storageState: savedState });
   const restoredPage = await restored.newPage();
   await restoredPage.goto(dashboard);
-  await restoredPage.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
+  await restoredPage.getByRole('region', { name: 'Lista de lectura', exact: true }).waitFor();
   await restoredPage.goto(publicationUrl);
   await restoredPage.frameLocator('iframe').getByRole('heading', { name: 'Protected access proof', exact: true }).waitFor();
   await capture(restoredPage, 'reopened-old-guest-cookies');

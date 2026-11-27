@@ -15,7 +15,7 @@ An owner shares a published artifact with an exact email address through the MCP
 
 ## How to get to it (user POV)
 
-- The owner publishes an artifact and shares it by calling the MCP tool `artifacts_share` with the guest's email. The owner can also manage shares through REST or the typed client's `share`, `listShares`, and `unshare` methods. The guest lists what was shared with them through `GET /v1/shared` or the typed client's `listSharedWithMe`. The CLI provides `share ID --email EMAIL`, `shares ID`, and `unshare ID SHARE_ID`. The panel exposes **Compartir** from each library card menu and the detail header. The native `/artifacts/:artifactId/share` page supports the same add, list, and revoke forms without JavaScript. Granting access does not send an invitation email.
+- The owner publishes an artifact and shares it by calling the MCP tool `artifacts_share` with the guest's email. The owner can also manage shares through REST or the typed client's `share`, `listShares`, and `unshare` methods. The guest lists what was shared with them through `GET /v1/shared` or the typed client's `listSharedWithMe`. The CLI provides `share ID --email EMAIL`, `shares ID`, and `unshare ID SHARE_ID`. The panel exposes **Compartir** in the read mode reader pane and the detail header. The native `/artifacts/:artifactId/share` page supports the same add, list, and revoke forms without JavaScript. Granting access does not send an invitation email.
 - The guest opens the owner's publication URL and signs in with `Correo electrónico` and `Contraseña`.
 - The guest page shows the frame titled `Contenido del artefacto` and the title menu with `Información` and `Archivos`. It shows no `Volver al proyecto` link, no `Revisión N` label, and no `Cliente autor` row.
 
@@ -82,13 +82,11 @@ The proof covers both entry points, focused Spanish validation, lowercase email,
 
 The proof writes screenshots, accessible snapshots, request bodies without authentication data, and `result.json` under `<run>/panel-share/`. Required review captures are copied to `.test-artifacts/review/`. The original `control.ts drive sharing` recipe above still verifies MCP sharing and publication authorization. It does not exercise these panel forms.
 
-## Invited person's library
+## Invited person's panel
 
-The unfiltered root library shows **Compartidos conmigo** above owned controls. Each native card contains the current published title, **Compartido por** with the owner's display name, and the protected publication link. Search, project, status, and cursor views apply to owned artifacts and omit this section. Shared cards expose no owner actions. A guest publication's home link returns to `/#shared-with-me`. Empty accounts keep the existing welcome.
+The panel root is read mode over the signed-in person's own artifacts; it no longer lists artifacts shared with them. A guest reaches a shared artifact through its protected publication URL, and lists shares through `GET /v1/shared` or the typed client's `listSharedWithMe`. A guest publication's home link still targets `/#shared-with-me`, which now opens read mode without a shared section.
 
-Run `pnpm build && node --import tsx tests/panel-share.browser.proof.ts --shared-with-me` for all ten S9 lanes. The default proof runs the inherited S8 checks, cleans up, then runs S9 in a fresh disposable instance, so `pnpm test:browser` covers both without carrying account state or authentication quotas between recipes. The S9 path uses the actual public HTTP MCP endpoint, real guest credentials, built panel, installed Chrome, and native links with JavaScript disabled. It checks published versus private draft titles, attribution, revocation, publish after invitation, empty welcome without published shares, filters, current verification, 390px overflow, focus, and guest authoring with a separately issued guest token.
-
-Add `--headed` to the focused S9 command to record the real guest library and publication. It retains chronological cuts at original speed and writes `.test-artifacts/review/S9-review.mp4`, four review PNGs plus the separate mobile publication PNG, and private provenance below the run's `panel-share/` directory. The video shows actual guest navigation. Cleanup removes fixture services and runtime credentials after success or failure.
+`tests/panel-share.browser.proof.ts` no longer has a guest lane, because the panel has no shared section to discover. `tests/artifact-browser.proof.ts` still opens an invited reader's publication, and the `sharing` drive above proves publication authorization and revocation over MCP.
 
 ## Invitation proof
 

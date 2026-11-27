@@ -13,7 +13,7 @@ import { createArtifactStore } from '../packages/artifacts/src/index.ts';
 import { artifactCommand, session } from '../packages/db/src/schema.ts';
 import { createPublicationApp } from '../apps/publication/src/http.ts';
 import { publishSelectedRevision } from '../apps/dashboard/src/publish.ts';
-import { cardsViewCookie, fixture } from './helpers.ts';
+import { fixture } from './helpers.ts';
 
 async function assertPreviewInViewport(page: Page) {
   await page.evaluate(() => scrollTo(0, 0));
@@ -119,7 +119,6 @@ try {
   assert.equal(authenticatedWithoutOrigin.status, 400);
   browser = await chromium.launch(process.env.CHROME_EXECUTABLE ? { executablePath: process.env.CHROME_EXECUTABLE } : { channel: 'chrome' });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  await context.addCookies([cardsViewCookie(dashboard)]);
   const page = await context.newPage();
   const callbackRequest = page.waitForRequest((request) => new URL(request.url()).origin === publish && new URL(request.url()).pathname === '/callback');
   await page.goto(firstPublication.url);
@@ -150,12 +149,12 @@ try {
     await assertViewerBounds(page);
   }
   await page.setViewportSize({ width: 1280, height: 900 });
-  const home = page.getByRole('link', { name: 'Volver a la biblioteca', exact: true });
+  const home = page.getByRole('link', { name: 'Volver al panel', exact: true });
   assert.equal(await home.getAttribute('href'), `${dashboard}/`);
   await home.click();
   await page.waitForURL(`${dashboard}/`);
-  await page.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
-  await page.getByRole('link', { name: 'Browser proof artifact', exact: true }).waitFor();
+  await page.getByRole('region', { name: 'Lista de lectura', exact: true }).waitFor();
+  await page.getByRole('navigation', { name: 'Artefactos', exact: true }).getByRole('link', { name: /^Browser proof artifact/ }).waitFor();
   await page.goto(firstPublication.url);
   await page.frameLocator('iframe').getByRole('heading', { name: 'Original document', exact: true }).waitFor();
   for (const project of ['Diseño & "QA" + 50%/β', 'Next project']) {
@@ -170,9 +169,9 @@ try {
     assert.equal(destination.pathname, '/');
     assert.equal(destination.searchParams.get('project'), project);
     await projectLink.click();
-    await page.getByRole('heading', { name: project, exact: true }).waitFor();
+    await page.locator('.reader-list').getByRole('button', { name: `Proyecto: ${project}. Cambiar de proyecto`, exact: true }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('project'), project);
-    await page.getByRole('link', { name: 'Browser proof artifact', exact: true }).waitFor();
+    await page.getByRole('navigation', { name: 'Artefactos', exact: true }).getByRole('link', { name: /^Browser proof artifact/ }).waitFor();
     await page.goto(firstPublication.url);
     await page.frameLocator('iframe').getByRole('heading', { name: 'Original document', exact: true }).waitFor();
   }
@@ -268,7 +267,9 @@ try {
   assert.equal(currentDownload.headers.get('x-content-type-options'), 'nosniff');
   const panel = await context.newPage();
   await panel.goto(dashboard);
-  await panel.getByRole('link', { name: 'Browser proof artifact', exact: true }).click();
+  await panel.getByRole('navigation', { name: 'Artefactos', exact: true }).getByRole('link', { name: /^Browser proof artifact/ }).click();
+  await panel.getByRole('heading', { level: 2, name: 'Browser proof artifact', exact: true }).waitFor();
+  await panel.locator('[data-reader-pane]').getByRole('link', { name: 'Detalle', exact: true }).click();
   await panel.getByRole('heading', { name: 'Historial', exact: true }).waitFor();
   const panelResponse = await context.request.get(panel.url());
   assert.equal(panelResponse.headers()['cross-origin-opener-policy'], 'same-origin');
@@ -444,8 +445,8 @@ try {
   let reviewHead = reviewTwo;
   for (let sequence = 3; sequence <= 7; sequence++) reviewHead = await store.update(actor, { requestId: randomBytes(16).toString('hex'), artifactId: reviewOne.artifactId, expectedRevisionId: reviewHead.revision.id, snapshot: reviewTwo.revision.snapshot });
   await panel.goto(dashboard);
-  const reviewCard = panel.locator('.artifact-card').filter({ has: panel.getByRole('link', { name: 'Browser workflow review', exact: true }) });
-  assert.equal(await reviewCard.locator('.artifact-status').innerText(), 'Cambios pendientes');
+  const reviewRow = panel.locator('[data-reader-item]').filter({ has: panel.locator('.reader-item-title', { hasText: /^Browser workflow review$/ }) });
+  assert.equal(await reviewRow.locator('.artifact-status').innerText(), 'Cambios pendientes', 'the reading list marks the review as pending');
   await panel.goto(`${reviewUrl}?revisionId=${reviewTwo.revision.id}&compareTo=${reviewOne.revision.id}`);
   assert.equal(await panel.locator('.artifact-detail').getAttribute('data-artifact-id'), reviewOne.artifactId);
   assert.equal(await panel.locator('.artifact-detail').getAttribute('data-revision-id'), reviewTwo.revision.id);
@@ -647,9 +648,9 @@ try {
     assert(projectBounds && projectBounds.height >= 44 && projectBounds.x >= 0 && projectBounds.x + projectBounds.width <= viewport.width, 'The project link must remain a visible 44px target within the viewport');
     assert.equal(await projectLink.locator('span').innerText(), longProject);
     await projectLink.click();
-    await page.getByRole('heading', { name: longProject, exact: true }).waitFor();
+    await page.locator('.reader-list').getByRole('button', { name: `Proyecto: ${longProject}. Cambiar de proyecto`, exact: true }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('project'), longProject);
-    await page.getByRole('link', { name: longTitle.trim(), exact: true }).waitFor();
+    await page.locator('.reader-item-title', { hasText: longTitle.trim() }).waitFor();
     await page.goto(longPublication.url);
     await page.frameLocator('main > iframe').getByRole('heading', { name: 'Revisar una entrega', exact: true }).waitFor();
     await page.locator('.title-menu > summary').press('Enter');
@@ -684,7 +685,7 @@ try {
   assert.equal((await anonymous.request.get(`${dashboard}/artifacts/${created.artifactId}/export?revisionId=${created.revision.id}`)).status(), 401);
   await anonymous.close();
   await panel.goto(dashboard);
-  await panel.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
+  await panel.getByRole('region', { name: 'Lista de lectura', exact: true }).waitFor();
   await panel.locator('summary[aria-label="Mi cuenta"]').click();
   await panel.getByRole('link', { name: 'Cerrar todas las sesiones', exact: true }).click();
   await panel.getByRole('button', { name: 'Cerrar todas las sesiones', exact: true }).click();

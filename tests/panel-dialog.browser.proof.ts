@@ -47,9 +47,6 @@ async function cli(...args: string[]) {
 const snapshot = (title: string, text = title) => ({ metadata: { title, description: 'Native bulk selection verification' }, content: { kind: 'text' as const, text }, files: [] });
 const create = async (title: string, project?: string) => artifactReadSchema.parse(await mcp('artifacts_create', { requestId: randomUUID(), snapshot: snapshot(title), ...(project ? { project } : {}) }));
 const immutable = async () => ({ revisions: await app.db.select().from(artifactRevision), publications: await app.db.select().from(artifactPublication), heads: (await app.db.select().from(artifact)).map(({ project: _, ...row }) => row) });
-const idsOf = (items: { artifactId: string }[]) => items.map(({ artifactId }) => artifactId).sort();
-const checkbox = (page: Page, title: string) => page.getByRole('checkbox', { name: `Seleccionar ${title}`, exact: true });
-const formIds = (page: Page) => page.locator('#selection').evaluate((form) => new FormData(form as HTMLFormElement).getAll('artifactId').map(String));
 const capture = async (page: Page, name: string) => {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${name} has no horizontal overflow`);
   await page.screenshot({ path: join(evidence, `${name}.png`), animations: 'disabled' });
@@ -75,12 +72,11 @@ try {
   await login.getByLabel('Correo electrónico').fill('owner@example.test');
   await login.getByLabel('Contraseña').fill(app.password);
   await login.getByRole('button', { name: 'Iniciar sesión', exact: true }).press('Enter');
-  await login.getByRole('heading', { level: 1, name: 'Biblioteca', exact: true }).waitFor();
+  await login.getByRole('region', { name: 'Lista de lectura', exact: true }).waitFor();
   const state = await setup.storageState();
   await inventory();
   await setup.close();
   const single = await create('Plan de entrega');
-  const three = [await create('Entrega uno', 'Alpha'), await create('Entrega dos', 'Alpha'), await create('Entrega tres', 'Alpha')];
   await create('Checkout record', 'Checkout · pagos');
   await create('Accented record', 'Café');
   const html = artifactReadSchema.parse(await mcp('artifacts_create', { requestId: randomUUID(), project: 'Alpha', snapshot: { metadata: { title: 'Retained dialog', description: 'Dialog above an interactive retained iframe' }, content: { kind: 'html', text: '<h1>Retained dialog content</h1><button id="change">Change</button><output id="total">5</output><script>document.querySelector("#change").onclick=()=>document.querySelector("#total").textContent="8"</script>' }, files: [] } }));
@@ -102,10 +98,10 @@ try {
     await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'combobox');
   };
   const successful = () => dialog.locator('form').evaluate((form) => [...new FormData(form as HTMLFormElement)]);
-  await page.goto(app.dashboard);
+  await page.goto(`${app.dashboard}/artifacts/${single.artifactId}`);
   await openMenu('Plan de entrega');
   await dialog.getByRole('heading', { name: 'Mover 1 artefacto', exact: true }).waitFor();
-  assert.equal(page.url(), `${app.dashboard}/`);
+  assert.equal(page.url(), `${app.dashboard}/artifacts/${single.artifactId}`, 'the dialog opens over the detail page');
   assert.deepEqual(await dialog.locator('[data-variant="primary"]').allTextContents(), ['Mover']);
   assert.equal(await dialog.getByRole('button', { name: 'Quitar del proyecto', exact: true }).count(), 0);
   await field.fill('pag');
@@ -124,31 +120,9 @@ try {
   assert.deepEqual(createReadback.cli.items.find((item: { name: string }) => item.name === 'Gamma'), { name: 'Gamma', artifactCount: 1 });
   assert.equal(createReadback.read.project, 'Gamma');
   await json('create-readback.json', createReadback);
-  checks.push('Card keyboard trigger, pag highlight and create option, typed-name Enter, native 303 and CLI/MCP readback');
-  await page.goto(`${app.dashboard}/?project=Alpha`);
-  await hydrated();
-  for (const item of three) await checkbox(page, item.revision.snapshot.metadata.title).check();
-  const nativeIds = await formIds(page);
-  const selectionTrigger = page.getByRole('button', { name: 'Mover a otro proyecto', exact: true });
-  await selectionTrigger.press('Enter');
-  await dialog.getByRole('heading', { name: 'Mover 3 artefactos', exact: true }).waitFor();
-  await dialog.getByRole('button', { name: 'Cancelar', exact: true }).press('Enter');
-  await page.waitForFunction(() => document.activeElement?.matches('#selection [data-move-trigger]'));
-  await selectionTrigger.press('Enter');
-  await dialog.getByRole('heading', { name: 'Mover 3 artefactos', exact: true }).waitFor();
-  assert.deepEqual((await successful()).filter(([name]) => name === 'artifactId').map(([, value]) => value).sort(), nativeIds.sort());
-  await field.fill('Entrega final');
-  await field.press('Tab');
-  await capture(page, 'dialog-many-1440');
-  await dialog.getByRole('button', { name: 'Mover', exact: true }).press('Enter');
-  await page.waitForURL(`${app.dashboard}/?project=Entrega+final`);
-  const batchReadback = { cli: await cli('list', '--project', 'Entrega final'), mcp: await mcp('artifacts_list', { project: 'Entrega final' }), projects: await cli('projects') };
-  assert.deepEqual(idsOf(batchReadback.cli.items), idsOf(three));
-  assert.deepEqual(idsOf(batchReadback.mcp.items), idsOf(three));
-  await json('batch-readback.json', batchReadback);
+  checks.push('Detail menu keyboard trigger, pag highlight and create option, typed-name Enter, native 303 and CLI/MCP readback, landing on the destination project read mode');
   await inventory();
   await context.close();
-  checks.push('Three selected IDs match native FormData and public readers after one native move');
   const live = await browser.newContext({ storageState: state, viewport: { width: 1440, height: 900 } });
   await observeMoveReadiness(live);
   const next = await live.newPage(); active = next; observe(next);
@@ -161,7 +135,7 @@ try {
     await modal.waitFor();
     await next.waitForFunction(() => document.activeElement?.getAttribute('role') === 'combobox');
   };
-  await next.goto(app.dashboard);
+  await next.goto(`${app.dashboard}/artifacts/${single.artifactId}`);
   await open('Plan de entrega');
   const firstRequest = await modal.locator('input[name="requestId"]').inputValue();
   await project.fill('checkout');
@@ -270,13 +244,9 @@ try {
   checks.push('Invalid trigger metadata keeps native navigation after the actual dialog listener is registered');
   const native = await browser.newContext({ storageState: state, javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
   const nojs = await native.newPage(); active = nojs;
-  for (const entry of ['card', 'header', 'facts', 'selection']) {
-    await nojs.goto(entry === 'card' || entry === 'selection' ? `${app.dashboard}/?project=Gamma` : `${app.dashboard}/artifacts/${single.artifactId}`);
-    if (entry === 'selection') { await checkbox(nojs, 'Plan de entrega').check(); await nojs.getByRole('button', { name: 'Mover a otro proyecto', exact: true }).press('Enter'); }
-    else {
-      if (entry === 'card') await nojs.locator('summary[aria-label="Menú de Plan de entrega"]').press('Enter');
-      await nojs.getByRole('link', { name: entry === 'facts' ? 'Mover' : 'Mover a proyecto', exact: true }).press('Enter');
-    }
+  for (const entry of ['header', 'facts']) {
+    await nojs.goto(`${app.dashboard}/artifacts/${single.artifactId}`);
+    await nojs.getByRole('link', { name: entry === 'facts' ? 'Mover' : 'Mover a proyecto', exact: true }).press('Enter');
     await nojs.getByRole('heading', { name: 'Mover a proyecto', exact: true }).waitFor();
     assert.equal(new URL(nojs.url()).pathname, '/move');
     await nojs.getByLabel('Proyecto', { exact: true }).fill('Gamma');
@@ -287,7 +257,7 @@ try {
   await capture(nojs, 'dialog-nojs');
   await inventory();
   await native.close();
-  checks.push('All card, header, FactsCard and selection entry points complete native movement without JavaScript');
+  checks.push('The header and FactsCard entry points complete native movement without JavaScript');
   for (const post of posts) { assert.equal(post.fields.filter(([name]) => name === 'intent').length, 1); assert.equal(post.fields.filter(([name]) => name === 'project').length, 1); }
   assert.deepEqual(errors, []);
   await json('result.json', { status: 'passed', time: new Date().toISOString(), head: (await exec('git', ['rev-parse', 'HEAD'])).stdout.trim(), browser: browser.version(), checks, posts, errors });

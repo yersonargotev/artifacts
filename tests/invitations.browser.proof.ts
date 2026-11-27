@@ -47,7 +47,7 @@ async function login(page: Page) {
   await page.getByLabel('Correo electrónico', { exact: true }).fill('owner@example.test');
   await page.getByLabel('Contraseña', { exact: true }).fill(app.password);
   await page.getByRole('button', { name: 'Iniciar sesión', exact: true }).click();
-  await page.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
+  await page.getByRole('region', { name: 'Lista de lectura', exact: true }).waitFor();
 }
 let status = 'ISSUES';
 try {

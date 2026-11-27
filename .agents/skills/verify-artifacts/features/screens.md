@@ -32,18 +32,17 @@ The drive captures these pages at both widths:
 | Screen | Panel entry point | Evidence prefix |
 | --- | --- | --- |
 | Signed-out welcome | `/` before login | `screens-welcome` |
-| Library | `/` after login | `screens-library` |
+| Read mode | `/` after login | `screens-read` |
 | Projects index | `/projects` | `screens-projects` |
-| Project library | `/?project=Alpha` | `screens-project` |
-| Project with two selected artifacts | `/?project=Alpha` after native checkbox selection | `screens-selection` |
-| Move dialog with two selected artifacts | `/?project=Alpha` after the move trigger and a new name | `screens-dialog` |
+| Project read mode | `/?project=Alpha` | `screens-project` |
 | Artifact detail | `/artifacts/<Alpha overview ID>` | `screens-detail` |
+| Move dialog for one artifact | `/artifacts/<Alpha overview ID>` after `Mover` in `Información` and a new name | `screens-dialog` |
 | Move page | `/move?artifactId=<Alpha overview ID>` | `screens-move` |
 | Delete confirmation | `/artifacts/<Alpha overview ID>/delete` | `screens-delete` |
 
-Login uses `Correo electrónico`, `Contraseña`, and `Iniciar sesión`. The detail waits for `Verification revision 2` inside the real `.preview` iframe. Move and delete confirmations are inspected without submitting them. Publication results require a POST and are outside this capture drive. The `publication` recipe covers the protected viewer separately.
+Login uses `Correo electrónico`, `Contraseña`, and `Iniciar sesión`. Read mode waits for the `Lista de lectura` region; `/` must list all 12 rows and `/?project=Alpha` only the three Alpha titles. The detail waits for `Verification revision 2` inside the real `.preview` iframe. Move and delete confirmations are inspected without submitting them. Publication results require a POST and are outside this capture drive. The `publication` recipe covers the protected viewer separately.
 
-After each project capture, the drive checks `Seleccionar Alpha overview` and `Seleccionar Alpha delivery`. It waits for `2 seleccionados`, compares `FormData` from the selection form with those two seeded IDs, and captures the selected state at both widths. The checkboxes are associated through `form="selection"` outside the form element. The create instruction never becomes selectable. This drive captures the controls without submitting a mutation.
+After each detail capture, the drive chooses `Mover` beside the project in `Información`, waits for `Mover 1 artefacto`, types `New project`, and captures the dialog with its `Crear proyecto «New project»` option at both widths. It closes the dialog with `Cancelar` without submitting a mutation.
 
 Each page writes `screens-<screen>-1440.png` and `screens-<screen>-390.png`, with matching `.aria.yml` snapshots. `actions.jsonl` records the MCP requests, reads, navigation, and capture paths. A successful `result.json` has `"status": "passed"` and names every completed capture. A failed check retains captures already written, a failure capture, and a failed result.
 

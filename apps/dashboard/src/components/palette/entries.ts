@@ -1,13 +1,11 @@
 import type { IconName } from '../icons.ts';
 import { themeToggle, type Theme } from '../../theme.ts';
 
-/** What the page already holds: its own artifacts, the workspace projects, and where Modo lectura opens from here. */
+/** What the page already holds: its own artifacts, the workspace projects, and where Modo lectura opens from here, unless this page is read mode. */
 export type PaletteData = {
   readonly artifacts: readonly { readonly title: string; readonly project: string | null; readonly tone: string | undefined; readonly href: string }[];
   readonly projects: readonly { readonly name: string; readonly tone: string; readonly count: number; readonly href: string }[];
-  readonly reader: string;
-  /** Whether `r` opens read mode on this page, so the palette shows the key only where it works. */
-  readonly readerKey: boolean;
+  readonly reader?: string;
 };
 
 export type PaletteRun = { readonly kind: 'go'; readonly href: string } | { readonly kind: 'theme' } | { readonly kind: 'tools' };
@@ -45,14 +43,13 @@ export function paletteGroups(data: PaletteData, query: string, theme: Theme): P
     { value: 'Artefactos', items: data.artifacts.map((artifact, index) => ({ id: `artifact-${index}`, label: artifact.title, icon: 'book', meta: artifact.project ?? 'Sin proyecto', tone: artifact.tone, run: { kind: 'go', href: artifact.href } })) },
     { value: 'Proyectos', items: data.projects.map((project) => ({ id: `project-${project.name}`, label: project.name, icon: 'folder', meta: `${project.count} ${project.count === 1 ? 'artefacto' : 'artefactos'}`, tone: project.tone, run: { kind: 'go', href: project.href } })) },
     { value: 'Acciones', items: [
-      { id: 'library', label: 'Ir a Biblioteca', icon: 'layout-grid', run: { kind: 'go', href: '/' } },
+      ...(data.reader ? [{ id: 'reader', label: 'Abrir Modo lectura', icon: 'book', run: { kind: 'go', href: data.reader } } as const] : []),
       { id: 'projects', label: 'Ir a Proyectos', icon: 'folder', run: { kind: 'go', href: '/projects' } },
-      { id: 'reader', label: 'Abrir Modo lectura', icon: 'book', ...(data.readerKey ? { key: 'r' } : {}), run: { kind: 'go', href: data.reader } },
       { id: 'theme', label: toggle.label, icon: toggle.icon, key: 't', run: { kind: 'theme' } },
       { id: 'tools', label: 'Conectar herramientas', icon: 'plug-connected', run: { kind: 'tools' } },
     ] },
   ];
   const matching = groups.map((group) => ({ ...group, items: q ? group.items.filter((item) => matchRange(item.label, q)) : group.items })).filter((group) => group.items.length);
-  // The page holds at most one page of artifacts, so the palette always offers the library's own search over everything.
-  return q ? [...matching, { value: 'Buscar', items: [{ id: 'search', label: `Buscar «${q}» en toda la biblioteca`, icon: 'search', run: { kind: 'go', href: `/?${new URLSearchParams({ q })}` } }] }] : matching;
+  // The page holds at most one page of artifacts, so the palette always offers read mode's own search over everything.
+  return q ? [...matching, { value: 'Buscar', items: [{ id: 'search', label: `Buscar «${q}» en todos tus artefactos`, icon: 'search', run: { kind: 'go', href: `/?${new URLSearchParams({ q })}` } }] }] : matching;
 }

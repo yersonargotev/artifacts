@@ -78,11 +78,11 @@ try {
     const panel = await context.newPage();
     await panel.goto(dashboard);
     if (await panel.getByRole('link', { name: 'Iniciar sesión', exact: true }).count()) await panel.getByRole('link', { name: 'Iniciar sesión', exact: true }).click();
-    await panel.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
+    await panel.getByRole('region', { name: 'Lista de lectura', exact: true }).waitFor();
     await panel.locator('summary[aria-label="Mi cuenta"]').click();
     await panel.getByTestId('user-id').waitFor();
     assert.equal(await panel.getByTestId('user-id').textContent(), original.ownerId);
-    await panel.getByRole('link', { name: original.revision.snapshot.metadata.title, exact: true }).click();
+    await panel.goto(new URL(`/artifacts/${encodeURIComponent(original.artifactId)}`, dashboard).href);
     await panel.getByRole('link', { name: 'Ver revisión 1', exact: true }).waitFor();
     await panel.getByRole('link', { name: 'Ver revisión 2', exact: true }).waitFor();
     await Promise.all([panel.waitForURL((url) => url.searchParams.get('revisionId') === original.revision.id), panel.getByRole('link', { name: 'Ver revisión 1', exact: true }).press('Enter')]);

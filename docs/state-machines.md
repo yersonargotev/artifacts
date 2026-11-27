@@ -215,7 +215,6 @@ Every panel mutation is a server-rendered POST followed by a redirect, so the pa
 | Publish | at render | published, conflict (409, observed state), uncertain (503) |
 | Delete | at the confirmation page | redirect, conflict (409), uncertain (503) |
 | Move dialog and page | when it opens | moved, partial, invalid, conflict, slug conflict (form kept), uncertain |
-| Selection bar removal | on each submit | as move |
 | Share dialog | per loaded view | confirmed, invalid, conflict, share limit, uncertain, denied |
 
 The share dialog moves `Loading → Ready → Submitting → Ready | Uncertain | Denied`. `Uncertain` disables the inputs and allows only a retry of the same command. A generation counter discards a load that lands while a submit is in flight. Removing a share that another tab already removed confirms and reloads the list. `Denied` comes only from an artifact the owner cannot read.
@@ -331,5 +330,5 @@ Ranked by impact. Each confirmed finding has a runtime repro.
 | 5 | Expired `oidc_transaction` rows and unconsumed `publication_grant` rows are never deleted, and anonymous `GET /auth/login` creates the former. | Unbounded table growth from an unthrottled endpoint. | Fixed in [#192](https://github.com/yersonargotev/artifacts/pull/192) |
 | 6 | A second "Quitar" on a share another tab already removed returns `not_found`. The share dialog maps it to `denied`. | The owner sees "No se puede abrir este artefacto." for an artifact that is fine. | Fixed in [#191](https://github.com/yersonargotev/artifacts/pull/191) |
 | 7 | Removing a guest's last share leaves their sessions and refresh tokens inert. Sharing again revives them. | A guest whose access was removed regained every old session and token when shared again. | Fixed in [#195](https://github.com/yersonargotev/artifacts/pull/195) |
-| 8 | The selection bar mints a request ID per submit, so a double click sends two commands. | An extra receipt. The command is absolute, so nothing changes twice. | Suspected, harmless |
+| 8 | The selection bar mints a request ID per submit, so a double click sends two commands. | An extra receipt. The command is absolute, so nothing changes twice. | Gone: the panel no longer has a selection bar ([#271](https://github.com/yersonargotev/artifacts/issues/271)) |
 | 9 | A batch that exhausts its constraint retries throws a raw constraint error, which REST reports as 503 and Sentry. | Noise under heavy contention. A retry with the same request ID is safe. | Suspected |

@@ -19,8 +19,8 @@ _Avoid_: Report, standalone artifact
 ## Reading
 
 **Read mode**:
-The way of reading artifacts one after another: a reading list beside a reader, shown in the panel as "Modo lectura" and in the mobile app as its main screen.
-_Avoid_: Reader page, reading view
+The way of reading artifacts one after another: a reading list beside a reader. It is the panel's home page, named "Modo lectura", and the mobile app's main screen.
+_Avoid_: Library, reader page, reading view
 
 **Reading list**:
 The artifacts that read mode steps through, narrowed by status, project scope and a search.

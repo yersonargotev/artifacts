@@ -15,15 +15,12 @@ const proofs: { file: string; seconds: number; test?: true }[] = [
   { file: 'tests/retained-verification.browser.proof.ts', seconds: 28, test: true },
   { file: 'tests/retained-browser.proof.ts', seconds: 19 },
   { file: 'tests/panel-detail.browser.proof.ts', seconds: 22 },
-  { file: 'tests/panel-library.browser.proof.ts', seconds: 14 },
-  { file: 'tests/panel-table.browser.proof.ts', seconds: 12 },
-  { file: 'tests/panel-read-mode.browser.proof.ts', seconds: 19 },
+  { file: 'tests/panel-read-mode.browser.proof.ts', seconds: 22 },
   { file: 'tests/panel-palette.browser.proof.ts', seconds: 20 },
   { file: 'tests/panel-move.browser.proof.ts', seconds: 10 },
-  { file: 'tests/panel-selection.browser.proof.ts', seconds: 11 },
   { file: 'tests/panel-dialog.browser.proof.ts', seconds: 26 },
-  { file: 'tests/panel-share.browser.proof.ts', seconds: 66 },
-  { file: 'tests/panel-theme.browser.proof.ts', seconds: 81 },
+  { file: 'tests/panel-share.browser.proof.ts', seconds: 32 },
+  { file: 'tests/panel-theme.browser.proof.ts', seconds: 62 },
   { file: 'tests/invitations.browser.proof.ts', seconds: 17 },
 ];
 

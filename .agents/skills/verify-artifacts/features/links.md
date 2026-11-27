@@ -19,7 +19,7 @@ Unslugged and outside-the-project links, the renderer's scheme and image rules, 
 ## How to get to it (user POV)
 
 - MCP: call `artifacts_create` with a Markdown snapshot, `project`, and `slug` for each page.
-- Panel: open the library, then the page. The rendered page is the `Vista previa` iframe. `Enlaces` sits under it when a link is broken.
+- Panel: in read mode, choose the page's row and then `Detalle`. The rendered page is the `Vista previa` iframe. `Enlaces` sits under it when a link is broken.
 
 ## Driving it with control.ts
 

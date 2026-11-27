@@ -69,7 +69,7 @@ try {
   }
   await loginPage.goto(app.dashboard);
   await loginPage.getByRole('link', { name: 'Iniciar sesión', exact: true }).press('Enter');
-  await loginPage.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
+  await loginPage.getByRole('region', { name: 'Lista de lectura', exact: true }).waitFor();
   const context = await browser.newContext({ storageState: await setup.storageState(), viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
   await setup.close();
   const page = await context.newPage();
