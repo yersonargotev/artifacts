@@ -215,6 +215,8 @@ try {
   await sort.locator('summary').click();
   assert.deepEqual(await sorts.getByRole('link').allTextContents(), ['Más recientes primero', 'Más antiguos primero', 'Título A–Z', 'Título Z–A', 'Cambios pendientes primero', 'Publicados primero', 'Más revisiones primero', 'Menos revisiones primero']);
   assert.equal(await sorts.locator('[aria-current]').textContent(), 'Más recientes primero', 'the menu marks the current order');
+  const [menuBox, listBox] = await Promise.all([sorts.boundingBox(), page.locator('.reader-list').boundingBox()]);
+  assert.ok(menuBox && listBox && menuBox.x >= listBox.x, 'the Orden menu opens rightward inside the reading list instead of past its left edge');
   await Promise.all([page.waitForURL(`${app.dashboard}/?project=Lectura&sort=title`), sorts.getByRole('link', { name: 'Título A–Z', exact: true }).click()]);
   assert.deepEqual([await titles(page), await current(page), await position(page)], [['Borrador con cambios', 'Guía publicada', 'Notas sin publicar'], ['Borrador con cambios'], '1 de 3']);
   assert.equal(await sort.locator('summary').textContent(), 'Orden: Título, Título A–Z');
@@ -225,7 +227,7 @@ try {
   await page.keyboard.press('j');
   await showsPreview(page, published, 'Cuerpo de Guía publicada');
   assert.deepEqual([await current(page), await position(page), new URL(await page.evaluate(() => location.href)).search], [['Guía publicada'], '2 de 3', `?project=Lectura&sort=title&dir=desc&artifact=${published.artifactId}`], 'j walks the sorted order and keeps the sort in the URL');
-  checks.push('the Orden menu lists the four sorts in both directions, marks the current one, and each GET link reorders the list, restarts the selection and N de M, and keeps the sort for j');
+  checks.push('the Orden menu opens inside the reading list, lists the four sorts in both directions, marks the current one, and each GET link reorders the list, restarts the selection and N de M, and keeps the sort for j');
 
   await page.goto(`${app.dashboard}/?project=Lectura`);
   await page.keyboard.press('Tab');

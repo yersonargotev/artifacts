@@ -524,6 +524,8 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-
 .reader-filters .status-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
 .reader-filters .status-tabs a { gap: 4px; height: 24px; padding: 0 8px; border-radius: var(--r-full); font-size: var(--text-xs); }
 .reader-sort { justify-self: start; }
+/* The sort button sits at the list's left edge, so its menu opens rightward and stays inside the list. */
+.reader-sort .choice-list { right: auto; left: 0; }
 .reader-sort > summary { height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-raised); }
 
 /* Read mode's project picker: a combobox button that opens a searchable popover, or a bottom sheet on a phone. */
