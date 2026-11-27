@@ -47,7 +47,7 @@ const picker: PickerData = {
 };
 ---
 <Panel share move title={selected?.card.title} workspace={workspace} location={{ kind: 'read', scope: query.scope }} search={query} artifacts={rows.map(({ card, href }) => ({ title: card.title, project: card.project, tone: card.project ? tone(card.project) : undefined, href }))}>
-  <Fragment slot="trail"><ProjectPicker data={JSON.stringify(picker)} client:load />{selected && <ReaderBar part="title" row={selected} list={list} />}</Fragment>
+  <Fragment slot="trail"><ProjectPicker data={JSON.stringify(picker)} client:load />{selected ? <ReaderBar part="title" row={selected} list={list} /> : <h1 class="sr-only">Modo lectura</h1>}</Fragment>
   {selected && <ReaderBar slot="walk" part="walk" row={selected} list={list} />}
   {selected && <ReaderBar slot="actions" part="actions" row={selected} list={list} />}
   <div class="reader" data-reader>
