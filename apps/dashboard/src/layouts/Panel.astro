@@ -33,7 +33,7 @@ const palette: PaletteData = { artifacts, projects: (workspace?.projects ?? []).
 ---
 <!doctype html>
 <html lang="es" data-theme={theme}>
-  <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><meta name="theme-color" content={themeColors[theme]} /><link rel="icon" type="image/svg+xml" href="/favicon.svg" /><title>{title ? `${title} · Artifacts` : 'Artifacts'}</title></head>
+  <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" /><meta name="theme-color" content={themeColors[theme]} /><link rel="icon" type="image/svg+xml" href="/favicon.svg" /><title>{title ? `${title} · Artifacts` : 'Artifacts'}</title></head>
   <body class:list={['panel', { 'app-shell': Boolean(identity), 'reader-shell': location.kind === 'read' }]}>
     <a class="skip-link" href={skip.href}>{skip.label}</a>
     {identity ? <header class="top-bar">

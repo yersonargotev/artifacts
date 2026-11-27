@@ -651,6 +651,7 @@ try {
     await projectLink.click();
     await page.locator('header.top-bar').getByRole('button', { name: `Proyecto: ${longProject}. Cambiar de proyecto`, exact: true }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('project'), longProject);
+    if (viewport.width <= 760) await page.getByRole('button', { name: /^Lista/ }).click();
     await page.locator('.reader-item-title', { hasText: longTitle.trim() }).waitFor();
     await page.goto(longPublication.url);
     await page.frameLocator('main > iframe').getByRole('heading', { name: 'Revisar una entrega', exact: true }).waitFor();
@@ -686,7 +687,7 @@ try {
   assert.equal((await anonymous.request.get(`${dashboard}/artifacts/${created.artifactId}/export?revisionId=${created.revision.id}`)).status(), 401);
   await anonymous.close();
   await panel.goto(dashboard);
-  await panel.getByRole('region', { name: 'Lista de lectura', exact: true }).waitFor();
+  await panel.locator('#reader-list').waitFor({ state: 'attached' });
   await panel.locator('summary[aria-label="Mi cuenta"]').click();
   await panel.getByRole('link', { name: 'Cerrar todas las sesiones', exact: true }).click();
   await panel.getByRole('button', { name: 'Cerrar todas las sesiones', exact: true }).click();

@@ -4,7 +4,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Page } from 'playwright';
 import { artifactReadSchema, batchResultSchema, searchResultSchema } from '../../../../packages/contracts/src/index.ts';
-import { readRows, readingList } from './read-mode.ts';
+import { readRows, showReadingList } from './read-mode.ts';
 
 type CliResult = { code: number | null; stdout: string; stderr: string };
 interface BatchDrive {
@@ -109,7 +109,7 @@ export async function driveBatch({ page, panel, directory, checks, call, cli, ok
   assert.deepEqual(editedLog.revision.snapshot, markdown('Log', '# Log\n\n- Ingesta de la charla de Karpathy.\n- Ingesta del taller de Sabaneta.\n'), 'The edit changes the log text and keeps its title, description, and kind');
 
   await login(page);
-  await readingList(page).waitFor();
+  await showReadingList(page);
   const rows = await readRows(page);
   for (const title of ['Karpathy', 'RAG', 'Agents']) assert.equal(rows.filter(([row, project]) => row === title && project === 'Mi-Wiki').length, 1, `Read mode lists the batch page ${title} under Mi-Wiki`);
   await capture(page, 'batch-read');

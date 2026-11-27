@@ -18,10 +18,38 @@ if (reader && button && edge && list) {
     button.title = `${label} (l)`;
     document.cookie = `${listCookie}=${state}; path=/; max-age=31536000; samesite=lax${location.protocol === 'https:' ? '; secure' : ''}`;
   };
+
+  // The phone's sheet is never stored, so the server always renders it closed. A swap replaces the dock with one that says so.
+  const lista = () => reader.querySelector<HTMLButtonElement>('[data-list-sheet]');
+  const sheetOpen = () => reader.hasAttribute('data-sheet');
+  const sheet = (open: boolean, focusLista = false) => {
+    if (sheetOpen() === open) return;
+    const hadFocus = list.contains(document.activeElement);
+    reader.toggleAttribute('data-sheet', open);
+    lista()?.setAttribute('aria-expanded', String(open));
+    if (open) (list.querySelector<HTMLElement>('[data-reader-item][aria-current]') ?? list.querySelector<HTMLElement>('[data-reader-item]'))?.focus();
+    else if (focusLista || hadFocus) lista()?.focus();
+  };
+  document.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element)) return;
+    if (event.target.closest('[data-list-sheet]')) sheet(!sheetOpen());
+    else if (event.target.closest('[data-reader-scrim]')) sheet(false);
+  });
+  reader.addEventListener('reader:swap', () => sheet(false));
+  phone.addEventListener('change', () => sheet(false));
+
   button.addEventListener('click', toggle);
   bindKeys({
-    l: () => { if (phone.matches) return false; toggle(); },
-    Escape: () => { if (!reader.hasAttribute('data-peek')) return false; peek(false); },
+    l: () => {
+      if (!phone.matches) return toggle();
+      if (!lista()) return false;
+      sheet(!sheetOpen());
+    },
+    Escape: () => {
+      if (sheetOpen()) return sheet(false, true);
+      if (!reader.hasAttribute('data-peek')) return false;
+      peek(false);
+    },
   });
 
   // A pass of the pointer over the edge on its way to the browser chrome should not open the list.
@@ -33,5 +61,9 @@ if (reader && button && edge && list) {
     if (!(event.relatedTarget instanceof Node && list.contains(event.relatedTarget))) peek(false);
   });
   list.addEventListener('mouseleave', () => peek(false));
-  list.addEventListener('click', (event) => { if (event.target instanceof Element && event.target.closest('[data-reader-item]')) peek(false); });
+  list.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element && event.target.closest('[data-reader-item]'))) return;
+    peek(false);
+    sheet(false);
+  });
 }

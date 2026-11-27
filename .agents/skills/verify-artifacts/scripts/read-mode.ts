@@ -2,6 +2,14 @@ import type { Page } from 'playwright';
 
 export const readingList = (page: Page) => page.getByRole('region', { name: 'Lista de lectura', exact: true });
 
+/** Waits for the reading list to show. On a phone with an artifact selected the list is a sheet, so this opens it with the dock's Lista. */
+export async function showReadingList(page: Page) {
+  await page.locator('#reader-list').waitFor({ state: 'attached' });
+  const lista = page.locator('[data-reader-part=dock]').getByRole('button', { name: /^Lista/ });
+  if (await lista.isVisible() && await lista.getAttribute('aria-expanded') === 'false') await lista.click();
+  await readingList(page).waitFor();
+}
+
 /** Each row's title and the project group it sits under; only Todos los proyectos groups rows, so inside a scope the group is null. */
 export const readRows = (page: Page) => readingList(page).locator('[data-reader-item]').evaluateAll((items) => items.map((item) => [item.querySelector('.reader-item-title')?.textContent ?? '', item.closest('.reader-group')?.querySelector('h2 > span:nth-of-type(2)')?.textContent ?? null] as const));
 
