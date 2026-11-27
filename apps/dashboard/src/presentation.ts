@@ -19,6 +19,14 @@ export function searchFor(page: LibraryPage): LibraryQuery {
   return { scope: scopeRequestOf(page.scope), status: page.status, q: page.q, sort: page.sort, direction: page.direction };
 }
 
+export function shellQuote(value: string): string {
+  return "'" + value.replaceAll("'", "'\\''") + "'";
+}
+
+export function createCommand(project: string): string {
+  return 'artifacts create --snapshot snapshot.json --project ' + shellQuote(project);
+}
+
 export const sortLabels: Readonly<Record<LibrarySort, Readonly<Record<SortDirection, string>>>> = {
   updated: { desc: 'Más recientes primero', asc: 'Más antiguos primero' },
   title: { asc: 'Título A–Z', desc: 'Título Z–A' },
