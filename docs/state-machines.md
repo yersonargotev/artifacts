@@ -219,6 +219,20 @@ Every panel mutation is a server-rendered POST followed by a redirect, so the pa
 
 The share dialog moves `Loading → Ready → Submitting → Ready | Uncertain | Denied`. `Uncertain` disables the inputs and allows only a retry of the same command. A generation counter discards a load that lands while a submit is in flight. Removing a share that another tab already removed confirms and reloads the list. `Denied` comes only from an artifact the owner cannot read.
 
+## Panel reading list
+
+On a desktop width the reading list at `/` is `open` or `closed` (`apps/dashboard/src/components/reader/list-toggle.ts`). The `panel_list` cookie holds the state, and `ReadMode.astro` reads it, so the first HTML already has it as `data-list` on `.reader`; any value other than `closed` renders `open`. While `closed`, the list can peek: a `data-peek` attribute that floats it over the document and is never stored (`list-toggle-client.ts`).
+
+Invariants: `data-peek` is present only while `data-list="closed"`. A closed list without the peek is hidden from sight and focus. The toggle's `aria-pressed`, name, and tooltip derive from `data-list`. At 760 px or less the state has no effect, the toggle is hidden, and `l` does nothing. Without JavaScript the list shows open whatever the cookie says.
+
+| From | Event | Guard | To |
+| --- | --- | --- | --- |
+| `open` | the toggle, or `l` outside a text field and an open overlay | width over 760 px for `l` | `closed`; writes the cookie |
+| `closed`, peeking or not | the toggle, or `l` | same | `open`; writes the cookie |
+| `closed` | the pointer rests 120 ms on the 8 px left edge | — | `closed` peeking |
+| `closed` | the pointer leaves the edge before 120 ms | — | unchanged |
+| `closed` peeking | the pointer leaves the list, Escape, or a row chosen | — | `closed` |
+
 ## Mobile session
 
 The app keeps its tokens and client registration in the platform secure store, and its status in memory (`apps/mobile/src/session.ts`, `session-store.ts`, `session-state.ts`). States: `Checking`, `SignedIn`, `SignedOut(notice?)`. The root layout routes `SignedIn` to the two tabs, Leer and Compartidos conmigo, and `SignedOut` to the sign-in screen. The account menu in the tab header signs out.
