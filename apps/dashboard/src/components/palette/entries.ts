@@ -44,7 +44,6 @@ export function paletteGroups(data: PaletteData, query: string, theme: Theme): P
     { value: 'Proyectos', items: data.projects.map((project) => ({ id: `project-${project.name}`, label: project.name, icon: 'folder', meta: `${project.count} ${project.count === 1 ? 'artefacto' : 'artefactos'}`, tone: project.tone, run: { kind: 'go', href: project.href } })) },
     { value: 'Acciones', items: [
       ...(data.reader ? [{ id: 'reader', label: 'Abrir Modo lectura', icon: 'book', run: { kind: 'go', href: data.reader } } as const] : []),
-      { id: 'projects', label: 'Ir a Proyectos', icon: 'folder', run: { kind: 'go', href: '/projects' } },
       { id: 'theme', label: toggle.label, icon: toggle.icon, key: 't', run: { kind: 'theme' } },
       { id: 'tools', label: 'Conectar herramientas', icon: 'plug-connected', run: { kind: 'tools' } },
     ] },

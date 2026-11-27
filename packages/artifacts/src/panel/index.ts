@@ -6,7 +6,7 @@ import type { Database } from '@artifacts/db';
 import { artifact, artifactPublication, artifactRevision, oauthClient } from '@artifacts/db/schema';
 import { ArtifactError, exportSchema, historySchema, moveSchema, projectNameSchema, readByIdSchema, type Actor, type Revision } from '@yargote/artifacts-contracts';
 import { createAccess, projectOrder, type Connection } from '../access.ts';
-import { defaultDirections, libraryPageSize, librarySorts, libraryStatuses, projectKey, type LibrarySort, type ArtifactCard, type ArtifactDetail, type DetailSnapshot, type RevisionRef, type ContentKind, type LibraryScope, type LibrarySnapshot, type ProjectName, type ProjectsSnapshot, type RecentArtifact, type ScopeRequest, type Tally, type Workspace, type PanelMoveInput, type PanelMoveResult, type MoveSubject, type SlugConflict, type PageLink, type PreviewSnapshot } from './model.ts';
+import { defaultDirections, libraryPageSize, librarySorts, libraryStatuses, projectKey, type LibrarySort, type ArtifactCard, type ArtifactDetail, type DetailSnapshot, type RevisionRef, type ContentKind, type LibraryScope, type LibrarySnapshot, type ProjectName, type ScopeRequest, type Tally, type Workspace, type PanelMoveInput, type PanelMoveResult, type MoveSubject, type SlugConflict, type PageLink, type PreviewSnapshot } from './model.ts';
 import { pageLinks } from './links.ts';
 import { revision } from '../revision.ts';
 import { compareRevisions } from '@yargote/artifacts-contracts/workflow';
@@ -135,28 +135,6 @@ export function createPanel(db: Database, options: { publishOrigin: string; acce
         const items = await connection.select({ artifactId: artifact.id, title: artifactRevision.title, project: artifact.project }).from(artifact).innerJoin(artifactRevision, headJoin)
           .where(and(eq(artifact.ownerId, actor.userId), inArray(artifact.id, ids))).orderBy(artifact.id);
         return { workspace: await readWorkspace(connection, actor.userId), items: items.map((item) => ({ ...item, project: item.project as ProjectName | null })) };
-      });
-    },
-    async projectsIndex(actor: Actor): Promise<ProjectsSnapshot> {
-      return access.read(async (connection) => {
-        await access.authorize(connection, actor, 'artifacts:read');
-        const workspace = await readWorkspace(connection, actor.userId);
-        const ranked = connection.select({ artifactId: artifact.id, project: artifact.project, title: artifactRevision.title, createdAt: artifactRevision.createdAt,
-          rank: sql<number>`row_number() over (partition by ${artifact.project} order by ${artifactRevision.createdAt} desc, ${artifact.id} desc)`.as('rank'),
-        }).from(artifact).innerJoin(artifactRevision, headJoin).where(eq(artifact.ownerId, actor.userId)).as('ranked');
-        const rows = await connection.select({ artifactId: ranked.artifactId, project: ranked.project, title: ranked.title }).from(ranked)
-          .where(sql`${ranked.rank} <= 3`).orderBy(desc(ranked.createdAt), desc(ranked.artifactId));
-        const recent = new Map<string | null, RecentArtifact[]>();
-        for (const { project, ...reference } of rows) {
-          const group = recent.get(project) ?? [];
-          group.push(reference);
-          recent.set(project, group);
-        }
-        return { workspace, overview: {
-          projects: [...workspace.projects].sort((left, right) => right.updatedAt.getTime() - left.updatedAt.getTime() || projectOrder(left.name, right.name))
-            .map((project) => ({ project, recent: recent.get(project.name) ?? [] })),
-          unfiled: { tally: workspace.unfiled, recent: recent.get(null) ?? [] },
-        } };
       });
     },
     async artifact(actor: Actor, value: z.input<typeof panelDetailQuerySchema>): Promise<DetailSnapshot> {

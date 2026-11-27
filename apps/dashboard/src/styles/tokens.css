@@ -104,7 +104,3 @@
 [data-tone="flamingo"] { --tone: var(--flamingo); }
 [data-tone="sapphire"] { --tone: var(--sapphire); }
 [data-tone="maroon"] { --tone: var(--maroon); }
-
-[data-tone] {
-  --cover-wash: linear-gradient(120deg, color-mix(in srgb, var(--tone, var(--accent)) 18%, transparent), color-mix(in srgb, var(--tone, var(--accent)) 3%, transparent));
-}

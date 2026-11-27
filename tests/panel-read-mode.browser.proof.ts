@@ -436,14 +436,14 @@ try {
   const legacy = active = await redirects.newPage();
   legacy.on('pageerror', (error) => errors.push(error.message));
   const query = `?project=Lectura&artifact=${published.artifactId}`;
-  const moved = [await redirects.request.get(`${app.dashboard}/read${query}`, { maxRedirects: 0 }), await redirects.request.get(`${app.dashboard}/read`, { maxRedirects: 0 })].map((response) => [response.status(), response.headers().location]);
-  assert.deepEqual(moved, [[301, `/${query}`], [301, '/']], '/read answers 301 to / with the same query');
+  const moved = await Promise.all(['/read', '/projects'].flatMap((path) => [`${path}${query}`, path]).map(async (path) => { const response = await redirects.request.get(`${app.dashboard}${path}`, { maxRedirects: 0 }); return [path, response.status(), response.headers().location]; }));
+  assert.deepEqual(moved, [[`/read${query}`, 301, `/${query}`], ['/read', 301, '/'], [`/projects${query}`, 301, `/${query}`], ['/projects', 301, '/']], '/read and /projects answer 301 to / with the same query');
   await legacy.goto(`${app.dashboard}/read${query}`);
   assert.equal(legacy.url(), `${app.dashboard}/${query}`);
   assert.deepEqual(await current(legacy), ['Guía publicada'], 'following the redirect lands on the same row as the / URL');
   await showsPreview(legacy, published, 'Cuerpo de Guía publicada');
   await redirects.close();
-  checks.push('/read with a query and bare /read answer 301 to / with the same query, and following it selects the same row');
+  checks.push('/read and /projects, with a query or bare, answer 301 to / with the same query, and following /read selects the same row');
 
   assert.deepEqual(errors, []);
   await json('result.json', { status: 'passed', browser: browser.version(), checks, errors });

@@ -33,7 +33,6 @@ The drive captures these pages at both widths:
 | --- | --- | --- |
 | Signed-out welcome | `/` before login | `screens-welcome` |
 | Read mode | `/` after login | `screens-read` |
-| Projects index | `/projects` | `screens-projects` |
 | Project read mode | `/?project=Alpha` | `screens-project` |
 | Artifact detail | `/artifacts/<Alpha overview ID>` | `screens-detail` |
 | Move dialog for one artifact | `/artifacts/<Alpha overview ID>` after `Mover` in `Información` and a new name | `screens-dialog` |
