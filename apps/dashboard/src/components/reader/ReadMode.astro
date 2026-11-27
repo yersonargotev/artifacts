@@ -5,7 +5,7 @@ import { projectTones } from '@artifacts/palette';
 import { absoluteTime, contentLabels, publicationStates, relativeTime, searchFor } from '../../presentation.ts';
 import { nextOffset, pageOffset, readerHref } from '../../urls.ts';
 import { groupCards } from './groups.ts';
-import { detachedRow, readerRows } from './rows.ts';
+import { detachedRow, readerRows, readingStrip } from './rows.ts';
 import Panel from '../../layouts/Panel.astro';
 import StatusTabs from './StatusTabs.astro';
 import SortMenu from './SortMenu.astro';
@@ -34,6 +34,7 @@ const rows = readerRows(groups.flatMap((item) => item.cards), page, offset, {
   after: page.next ? readerHref(query, { cursor: page.next, offset: nextOffset(offset, page) }) : undefined,
 });
 const selected = detached ? detachedRow(detached, readerHref(query, { cursor, offset, artifactId })) : artifactId ? rows.find((row) => row.card.artifactId === artifactId) : at === 'last' ? rows.at(-1) : rows[0];
+const strip = readingStrip(rows, tone);
 const rowsOf = (cards: readonly ArtifactCard[]) => cards.map((card) => rows.find((row) => row.card === card)!);
 const list = readerHref(query);
 const empty = emptyList(page, workspace);
@@ -63,6 +64,10 @@ const picker: PickerData = {
     }
   </style></noscript>
   <div class="reader" data-reader data-list={listState}>
+    {strip.length > 0 && <nav class="reader-strip" aria-label="Tira de lectura" data-reader-strip>
+      {strip.map((segment) => <a tabindex="-1" href={segment.href} aria-label={segment.title} aria-current={selected?.card.artifactId === segment.artifactId ? 'page' : undefined} data-artifact-id={segment.artifactId} data-tone={segment.tone} data-gap={segment.gap ? '' : undefined}></a>)}
+      <span class="reader-strip-tip" role="tooltip" hidden data-strip-tip></span>
+    </nav>}
     <div class="reader-edge" data-reader-edge aria-hidden="true"></div>
     <section class="reader-list" id="reader-list" aria-label="Lista de lectura">
       <div class="reader-filters">
@@ -107,4 +112,5 @@ const picker: PickerData = {
   import './reader.ts';
   import './copy.ts';
   import './list-toggle-client.ts';
+  import './strip-client.ts';
 </script>

@@ -500,6 +500,25 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-
 .reader-shell .panel-main { display: flex; height: calc(100dvh - var(--bar)); max-width: none; min-height: 0; padding: 0; }
 .reader { --list-width: 388px; position: relative; display: grid; flex: 1; grid-template-columns: var(--list-width) minmax(0, 1fr); min-width: 0; min-height: 0; }
 .reader-edge, .reader-scrim, .reader-dock { display: none; }
+/* The reading strip reserves only its resting height. On hover it grows over the list and the document instead of pushing them down, above the peeked list and below the phone's sheet. */
+.reader:has(> .reader-strip) { --strip: 4px; padding-top: var(--strip); }
+.reader-strip { position: absolute; inset: 0 0 auto; z-index: 4; display: flex; gap: 1px; height: var(--strip); background: var(--bg); }
+.reader-strip > a { flex: 1; min-width: 0; background: var(--tone, var(--text-3)); opacity: .35; }
+.reader-strip > a[data-gap] { margin-left: 4px; }
+.reader-strip > a[aria-current] { opacity: 1; }
+.reader-strip-tip { position: absolute; top: calc(100% + 6px); max-width: 360px; padding: 4px 8px; overflow: hidden; border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--bg-chrome); color: var(--text); font-size: var(--text-xs); text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+@media (hover: hover) and (min-width: 761px) {
+  .reader-strip:hover { height: 12px; }
+  /* Like the peek, a pointer that jumps from the strip into the sandboxed frame leaves no pointerleave here, so the frame ignores the pointer while the strip is hovered. */
+  .reader:has(> .reader-strip:hover) .reader-preview { pointer-events: none; }
+  .reader-strip > a:not([aria-current]):hover { opacity: .7; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reader-strip { transition: height var(--dur-2) var(--ease-out); }
+}
+@media print {
+  .reader-strip { display: none; }
+}
 .reader-list { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--border-subtle); }
 .reader-filters { display: grid; flex: none; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--border-subtle); }
 .reader-filters .status-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
@@ -592,8 +611,8 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-
   .reader-pane { grid-column: 2; grid-row: 1; }
   .reader[data-list="closed"] { grid-template-columns: 0 minmax(0, 1fr); }
   .reader[data-list="closed"] .reader-list { overflow: hidden; visibility: hidden; }
-  .reader[data-list="closed"] .reader-edge { position: absolute; inset: 0 auto 0 0; z-index: 2; display: block; width: 8px; }
-  .reader[data-list="closed"][data-peek] .reader-list { position: absolute; inset: 0 auto 0 0; z-index: 3; width: var(--list-width); visibility: visible; background: var(--bg-raised); box-shadow: var(--shadow-2); }
+  .reader[data-list="closed"] .reader-edge { position: absolute; inset: var(--strip, 0) auto 0 0; z-index: 2; display: block; width: 8px; }
+  .reader[data-list="closed"][data-peek] .reader-list { position: absolute; inset: var(--strip, 0) auto 0 0; z-index: 3; width: var(--list-width); visibility: visible; background: var(--bg-raised); box-shadow: var(--shadow-2); }
   /* A pointer that moves straight from the list into the sandboxed frame leaves no mouseleave in this document, so the frame ignores the pointer while the list floats. */
   .reader[data-list="closed"][data-peek] .reader-preview { pointer-events: none; }
 }
@@ -601,6 +620,9 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-
   .reader-shell .panel-main { display: block; height: auto; }
   .reader { grid-template-columns: minmax(0, 1fr); }
   .reader-list-toggle { display: none; }
+  /* On a phone the strip only shows where the reader is, so it never takes a touch meant for scrolling or the document. */
+  .reader:has(> .reader-strip) { --strip: 3px; }
+  .reader-strip { pointer-events: none; }
   .reader-list { border-right: 0; border-bottom: 1px solid var(--border-subtle); }
   .reader-filters { padding-inline: 0; }
   .reader-sort { margin-left: var(--gutter); }

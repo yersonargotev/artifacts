@@ -9,7 +9,8 @@ import type { Actor, Snapshot } from '../packages/contracts/src/index.ts';
 import { createPanel, panelLibraryQuerySchema } from '../packages/artifacts/src/panel/index.ts';
 import { revisionMetadata } from '../packages/artifacts/src/revision.ts';
 import { readDetailUrl, detailQuery, detailHref, previewHref, exportHref, scopeHref, readReaderUrl, readerHref, pageOffset, nextOffset, loginHref, deleteHref } from '../apps/dashboard/src/urls.ts';
-import { detachedRow, readerRows } from '../apps/dashboard/src/components/reader/rows.ts';
+import { detachedRow, readerRows, readingStrip } from '../apps/dashboard/src/components/reader/rows.ts';
+import { projectTones } from '../packages/palette/src/index.ts';
 import { artifact, artifactShare, session } from '../packages/db/src/schema.ts';
 import { groupCards } from '../apps/dashboard/src/components/reader/groups.ts';
 import { emptyList } from '../apps/dashboard/src/components/reader/list-state.ts';
@@ -240,6 +241,19 @@ test('read mode numbers rows from an offset that the page counts confirm and lin
   assert.deepEqual(rows.map(({ href, position, previous, next }) => [href, position, previous, next]), [['/c0', '26 de 60', '/before', '/c1'], ['/c1', '27 de 60', '/c0', '/c2'], ['/c2', '28 de 60', '/c1', '/after']]);
   assert.deepEqual(readerRows([card('c0')], middle, undefined, { row: (item) => `/${item.artifactId}`, before: undefined, after: undefined }).map(({ position, previous, next }) => [position, previous, next]), [[undefined, undefined, undefined]]);
   assert.deepEqual(detachedRow(card('far'), '/far'), { card: card('far'), href: '/far', position: undefined, previous: undefined, next: undefined });
+});
+
+test('the reading strip has one segment per row in display order, toned by project, with a gap where the project changes', () => {
+  const card = (title: string, project: string | null) => ({ artifactId: `id-${title}`, title, project: project as ProjectName | null }) as ArtifactCard;
+  const projects: Workspace['projects'] = ['Alpha', 'Beta'].map((name) => ({ name: name as ProjectName, updatedAt: new Date(0), count: 0, published: 0, pending: 0 }));
+  const tone = projectTones(projects);
+  const page = { status: 'all', counts: { all: 5, published: 0, unpublished: 5, pending: 0 }, cards: [], continued: false, next: null, scope: { kind: 'all' }, q: '', sort: 'updated', direction: 'desc' } satisfies LibraryPage;
+  const cards = groupCards([card('b1', 'beta'), card('u1', null), card('a1', 'Alpha'), card('b2', 'Beta'), card('u2', null)], projects).flatMap((group) => group.cards);
+  const rows = readerRows(cards, page, 0, { row: (item) => `/?artifact=${item.artifactId}`, before: undefined, after: undefined });
+  const strip = readingStrip(rows, tone);
+  assert.deepEqual(strip.map(({ artifactId, href }) => [artifactId, href]), rows.map(({ card: { artifactId }, href }) => [artifactId, href]), 'segments follow the rows and link where they link');
+  assert.deepEqual(strip.map(({ title, tone: segmentTone, gap }) => [title, segmentTone, gap]), [['a1', tone('Alpha'), false], ['b1', tone('Beta'), true], ['b2', tone('Beta'), false], ['u1', undefined, true], ['u2', undefined, false]], 'Sin proyecto has no tone, and project spelling does not open a gap');
+  assert.deepEqual(readingStrip([], tone), []);
 });
 
 test('the workspace counts every publication state and dates each project by its newest head revision', async (t) => {

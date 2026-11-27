@@ -1,4 +1,5 @@
-import type { ArtifactCard, LibraryPage } from '@artifacts/artifacts/panel/model';
+import { projectKey, type ArtifactCard, type LibraryPage } from '@artifacts/artifacts/panel/model';
+import type { ProjectTone } from '@artifacts/palette';
 
 /** One artifact as read mode shows it: its own reader URL, its place in the whole filtered list, and the links to the artifacts before and after it. */
 export type ReaderRow = { readonly card: ArtifactCard; readonly href: string; readonly position: string | undefined; readonly previous: string | undefined; readonly next: string | undefined };
@@ -21,3 +22,16 @@ export function readerRows(cards: readonly ArtifactCard[], page: LibraryPage, of
 
 /** A selection from another page keeps its own URL but has no place on this page, so it shows no position and no neighbors. */
 export const detachedRow = (card: ArtifactCard, href: string): ReaderRow => ({ card, href, position: undefined, previous: undefined, next: undefined });
+
+/** One row of the page in the reading strip. `tone` is undefined for Sin proyecto, and `gap` marks a row whose project differs from the row before it. */
+export type StripSegment = { readonly artifactId: string; readonly title: string; readonly href: string; readonly tone: ProjectTone | undefined; readonly gap: boolean };
+
+const sameProject = (a: string | null, b: string | null) => a === null || b === null ? a === b : projectKey(a) === projectKey(b);
+
+export const readingStrip = (rows: readonly ReaderRow[], tone: (project: string) => ProjectTone): StripSegment[] => rows.map(({ card, href }, index) => ({
+  artifactId: card.artifactId,
+  title: card.title,
+  href,
+  tone: card.project === null ? undefined : tone(card.project),
+  gap: index > 0 && !sameProject(rows[index - 1]!.card.project, card.project),
+}));

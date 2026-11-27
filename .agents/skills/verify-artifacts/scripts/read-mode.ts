@@ -13,6 +13,9 @@ export async function showReadingList(page: Page) {
 /** Each row's title and the project group it sits under; only Todos los proyectos groups rows, so inside a scope the group is null. */
 export const readRows = (page: Page) => readingList(page).locator('[data-reader-item]').evaluateAll((items) => items.map((item) => [item.querySelector('.reader-item-title')?.textContent ?? '', item.closest('.reader-group')?.querySelector('h2 > span:nth-of-type(2)')?.textContent ?? null] as const));
 
+/** The reading strip's segment titles in order, and the title of the current one. */
+export const readStrip = (page: Page) => page.getByRole('navigation', { name: 'Tira de lectura', exact: true }).locator('a').evaluateAll((links) => ({ titles: links.map((link) => link.getAttribute('aria-label')), current: links.find((link) => link.getAttribute('aria-current') === 'page')?.getAttribute('aria-label') ?? null }));
+
 export const readRow = (page: Page, title: string) => readingList(page).locator('[data-reader-item]').filter({ has: page.locator(`.reader-item-title[title=${JSON.stringify(title)}]`) });
 
 /** Opens the ⋯ menu of the artifact that read mode shows in the top bar. A row click swaps in a fresh copy of the menu's island, so the click waits for it to hydrate. */

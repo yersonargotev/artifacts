@@ -21,7 +21,7 @@ import { driveSearch } from './search.ts';
 import { driveLinks } from './links.ts';
 import { driveBatch } from './batch.ts';
 import { observeMoveReadiness, waitForMoveReadiness } from './move-readiness.ts';
-import { openArtifactMenu, readingList, readRow, readRows, showReadingList } from './read-mode.ts';
+import { openArtifactMenu, readingList, readRow, readRows, readStrip, showReadingList } from './read-mode.ts';
 import { fixture, grant } from '../../../../tests/helpers.ts';
 import { createArtifactStore } from '../../../../packages/artifacts/src/index.ts';
 import { createPublicationApp } from '../../../../apps/publication/src/http.ts';
@@ -671,6 +671,8 @@ async function drive(feature: Feature) {
               await page.goto(instance.panel);
               await showReadingList(page);
               await readRow(page, 'Guía de revisión de entregas').click();
+              const strip = await readStrip(page);
+              assert.deepEqual([strip.titles, strip.current], [(await readRows(page)).map(([title]) => title), 'Guía de revisión de entregas'], 'The reading strip has one segment per row and marks the chosen one');
               const menu = await openArtifactMenu(page, 'Guía de revisión de entregas');
               assert.equal(await menu.getByRole('menuitem', { name: 'Abrir publicación', exact: true }).getAttribute('href'), readDemo.publication.url, 'The bar ⋯ links the stable publication');
               assert.equal(await menu.getByRole('menuitem', { name: 'Ver detalle', exact: true }).getAttribute('href'), `/artifacts/${readDemo.artifact.artifactId}`, 'The bar ⋯ links the detail');
@@ -752,7 +754,7 @@ async function drive(feature: Feature) {
                 assert.equal(new URL(page.url()).origin, instance.panel);
                 assert.equal(await readingList(page).locator('[data-reader-item]').count(), 4, 'The publication home returns to read mode with four rows');
               }
-              checks.push('Real MCP drafts, publication and pending state in read mode', 'Top bar pending publish and ⋯ stable publication and detail links at desktop and 390px', 'Detail menu downloads the exact head revision', 'Publication home returns to authenticated read mode at both viewports');
+              checks.push('Real MCP drafts, publication and pending state in read mode', 'Reading strip segment per row marks the chosen one, and top bar pending publish and ⋯ stable publication and detail links at desktop and 390px', 'Detail menu downloads the exact head revision', 'Publication home returns to authenticated read mode at both viewports');
             }
             checks.push('Real MCP creates two retained revisions', 'Panel list and history select each revision', 'Interaction inside actual sandbox iframe', 'Desktop and 390px mobile without page overflow');
           }
