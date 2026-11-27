@@ -41,9 +41,9 @@ try {
   await page.getByLabel('Correo electrónico').fill('owner@example.test');
   await page.getByLabel('Contraseña').fill(app.password);
   await page.getByRole('button', { name: 'Iniciar sesión', exact: true }).click();
-  await page.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
+  await page.getByRole('region', { name: 'Lista de lectura', exact: true }).waitFor();
   await mkdir('.test-artifacts', { recursive: true });
-  await page.screenshot({ path: '.test-artifacts/library-desktop.png' });
+  await page.screenshot({ path: '.test-artifacts/read-mode-desktop.png' });
   await page.locator('summary[aria-label="Mi cuenta"]').click();
   await page.getByTestId('user-id').waitFor();
   assert.equal(await page.getByTestId('user-id').textContent(), app.ownerId);
@@ -56,7 +56,7 @@ try {
   await page.getByRole('link', { name: 'Iniciar sesión', exact: true }).waitFor();
   assert.equal((await callWhoami(app.config.resource, token.access_token)).status, 200);
   await page.getByRole('link', { name: 'Iniciar sesión', exact: true }).click();
-  await page.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
+  await page.getByRole('region', { name: 'Lista de lectura', exact: true }).waitFor();
   await page.locator('summary[aria-label="Mi cuenta"]').click();
   await page.getByTestId('user-id').waitFor();
   await mkdir('.test-artifacts', { recursive: true });
@@ -64,8 +64,8 @@ try {
   const mobile = await context.newPage();
   await mobile.setViewportSize({ width: 390, height: 844 });
   await mobile.goto(dashboard);
-  await mobile.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
-  await mobile.screenshot({ path: '.test-artifacts/library-mobile.png' });
+  await mobile.getByRole('region', { name: 'Lista de lectura', exact: true }).waitFor();
+  await mobile.screenshot({ path: '.test-artifacts/read-mode-mobile.png' });
   await mobile.locator('summary[aria-label="Mi cuenta"]').click();
   await mobile.getByTestId('user-id').waitFor();
   await mobile.evaluate(async () => {
@@ -73,8 +73,9 @@ try {
     await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   });
   assert.equal(await mobile.locator('header.top-bar').count(), 1);
-  assert.equal(await mobile.locator('main .library-body > .library-bar').count(), 1);
+  assert.equal(await mobile.locator('main .reader-list').count(), 1, 'the signed-in owner lands on the reading list at 390px');
   assert.equal(await mobile.locator('h1').count(), 1);
+  assert.equal(await mobile.locator('header.top-bar h1').textContent(), 'Modo lectura');
   assert.equal(await mobile.locator('.identity').count(), 1);
   assert.equal(await mobile.locator('.identity footer').count(), 1);
   assert.equal(await mobile.locator('footer.status-bar').count(), 1);

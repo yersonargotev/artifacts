@@ -118,5 +118,3 @@ export function designSnapshot(boardCount = 3): Snapshot {
   };
 }
 
-/** Pins the panel's card view for proofs that check card markup; the table is the default view. */
-export const cardsViewCookie = (origin: string) => ({ name: 'panel_view', value: 'cards', domain: new URL(origin).hostname, path: '/', expires: -1, httpOnly: false, secure: false, sameSite: 'Lax' as const });

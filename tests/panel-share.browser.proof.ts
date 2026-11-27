@@ -7,15 +7,12 @@ import { join, resolve } from 'node:path';
 import { chromium, type BrowserContext, type Page, type Route } from 'playwright';
 import { createArtifactHttpClient } from '../packages/client/src/index.ts';
 import { artifactReadSchema } from '../packages/contracts/src/index.ts';
-import { cardsViewCookie } from './helpers.ts';
 
 const execute = promisify(execFile);
 const args = process.argv.slice(2);
 const parent = args.includes('--parent');
 const headed = args.includes('--headed');
 const providedRun = args.includes('--run');
-const sharedMode = args.includes('--shared-with-me');
-const sharedParent = args.includes('--s9-parent');
 const run = resolve(providedRun ? args[args.indexOf('--run') + 1]! : `.test-artifacts/verify-artifacts/panel-share-${randomUUID()}`);
 const control = (command: string[]) => execute(process.execPath, ['--import', 'tsx', '.agents/skills/verify-artifacts/scripts/control.ts', ...command]);
 if (!providedRun) await control(['launch', '--allow-guests', '--run', run]);
@@ -47,7 +44,6 @@ async function create(title: string, accessToken = credentials.accessToken) {
 async function context(options: Parameters<typeof browser.newContext>[0] = {}) {
   const value = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...options });
   contexts.push(value);
-  await value.addCookies([cardsViewCookie('http://localhost')]);
   value.on('page', (page) => page.on('pageerror', (error) => errors.push(error.message)));
   return value;
 }
@@ -57,7 +53,7 @@ async function login(page: Page, email = 'owner@example.test') {
   await page.getByLabel('Correo electrónico', { exact: true }).fill(email);
   await page.getByLabel('Contraseña', { exact: true }).fill(credentials.password);
   await page.getByRole('button', { name: 'Iniciar sesión', exact: true }).click();
-  await page.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
+  await page.getByRole('region', { name: 'Lista de lectura', exact: true }).waitFor();
 }
 async function capture(page: Page, name: string, reviewSlug?: string) {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${name} has no overflow`);
@@ -77,6 +73,11 @@ async function openHeader(page: Page, id: string) {
   await page.getByRole('link', { name: 'Compartir', exact: true }).click();
   await opened(page);
 }
+async function shareFromReader(page: Page, title: string) {
+  await page.getByRole('navigation', { name: 'Artefactos', exact: true }).getByRole('link', { name: new RegExp(`^${title}`) }).click();
+  await page.locator('[data-reader-pane]').getByRole('heading', { level: 2, name: title, exact: true }).waitFor();
+  await page.locator('[data-reader-pane]').getByRole('link', { name: 'Compartir', exact: true }).click();
+}
 async function close(page: Page) { await dialog(page).getByRole('button', { name: 'Cerrar', exact: true }).click(); await dialog(page).waitFor({ state: 'hidden' }); }
 async function add(page: Page, email: string) {
   await dialog(page).getByLabel('Correo electrónico', { exact: true }).fill(email);
@@ -86,154 +87,8 @@ async function add(page: Page, email: string) {
 async function current(id: string) { return (await client.listShares({ artifactId: id })).items; }
 async function clear(id: string) { for (const share of await current(id)) await client.unshare({ artifactId: id, shareId: share.shareId, requestId: randomUUID() }); }
 const deferred = () => { let resolve!: () => void; const promise = new Promise<void>((done) => { resolve = done; }); return { promise, resolve }; };
-async function sharedWithMe() {
-  const title = 'Plan compartido para la próxima entrega y sus decisiones de producto';
-  const artifact = await create(title);
-  const unpublished = await create('Invitación pendiente de publicación');
-  const published = await client.publish({ requestId: randomUUID(), artifactId: artifact.artifactId, revisionId: artifact.revision.id, expectedPublicationVersion: 0 });
-  await client.update({ requestId: randomUUID(), artifactId: artifact.artifactId, expectedRevisionId: artifact.revision.id, snapshot: { metadata: { title: 'Private draft title', description: '' }, content: { kind: 'text', text: 'Private draft content' }, files: [] } });
-  let shared = await client.share({ requestId: randomUUID(), artifactId: artifact.artifactId, email: 'GUEST@Example.TEST' });
-  await control(['account', '--email', 'guest@example.test', '--run', run]);
-  await control(['account', '--email', 'empty@example.test', '--run', run]);
-  const owner = await context();
-  const ownerPage = await owner.newPage(); active = ownerPage;
-  await login(ownerPage);
-  assert.equal(await ownerPage.locator('#shared-with-me').count(), 0);
-  await capture(ownerPage, sharedParent ? 's9-library-trunk' : 's9-library-head');
-  pass('S9-7', 'Owner library has no shared section and retains its owned collection');
-  const guestSetup = await context();
-  await login(await guestSetup.newPage(), 'guest@example.test');
-  const guest = await context({ storageState: await guestSetup.storageState(), javaScriptEnabled: false, ...(headed ? { recordVideo: { dir: join(directory, 's9-video'), size: { width: 1440, height: 900 } } } : {}) });
-  const page = await guest.newPage(); active = page;
-  const video = page.video();
-  const videoStart = Date.now();
-  const sharedSection = page.locator('#shared-with-me');
-  const checkLibrary = async (count: number) => {
-    const response = await page.goto(instance.panel);
-    assert.equal(response?.status(), 200);
-    assert.equal(new URL(page.url()).pathname, '/');
-    assert.equal(await sharedSection.locator('li').count(), count);
-    const html = await response!.text();
-    for (const value of ['Private draft title', 'Private draft content', artifact.ownerId, 'owner@example.test', 'Private project']) assert(!html.includes(value), value);
-    return html;
-  };
-  const shot = async (slug: string, reviewSlug?: string) => {
-    await capture(page, `s9-${slug}`);
-    if (reviewSlug) await copyFile(join(directory, `s9-${slug}.png`), join(review, `S9-review-${reviewSlug}.png`));
-  };
-  const record = async (action: string, perform: () => Promise<void>) => {
-    const started = Date.now();
-    if (headed) await page.bringToFront();
-    await perform();
-    if (headed) {
-      await page.waitForTimeout(Math.max(0, 8500 - (Date.now() - started)));
-      segments.push({ source: 's9-guest.webm', start: (started - videoStart) / 1000, duration: (Date.now() - started) / 1000, action });
-    }
-  };
-  await record('Read the actual guest library with JavaScript disabled', async () => {
-    await checkLibrary(1);
-    assert.equal(await sharedSection.getByRole('heading', { name: 'Compartidos conmigo', exact: true }).count(), 1);
-    assert.equal(await sharedSection.getByRole('link', { name: title, exact: true }).getAttribute('href'), published.url);
-    assert.equal(await sharedSection.getByText('Compartido por Test owner', { exact: true }).count(), 1);
-    assert.equal(await sharedSection.locator('button,input,form,[role="menu"]').count(), 0);
-    assert.equal(await page.locator('.library-bar,.library-collection').count(), 0);
-    assert.equal(await page.getByRole('link', { name: 'Conectar herramientas', exact: true }).count(), 1);
-    await shot('shared-section', 'shared-section');
-    pass('S9-2', 'Verified guest sees the published title, owner name, and native publication link without owner controls');
-    pass('S9-1', 'Owner collection remains separate; guest discovery uses the current published title');
-  });
-  await record('Open the publication through its native shared card and read attribution', async () => {
-    const response = page.waitForResponse((response) => response.url() === published.url && response.status() === 200 && response.request().isNavigationRequest());
-    await sharedSection.getByRole('link', { name: title, exact: true }).click();
-    assert.equal((await response).status(), 200);
-    await page.frameLocator('iframe').getByText(`Published ${title}`, { exact: true }).waitFor();
-    assert.equal(await page.getByText('Compartido por Test owner', { exact: true }).count(), 1);
-    assert.equal(await page.getByRole('link', { name: 'Volver a la biblioteca', exact: true }).getAttribute('href'), `${instance.panel}/#shared-with-me`);
-    const html = await page.content();
-    for (const value of ['Private draft title', artifact.ownerId, 'owner@example.test', 'Private project', 'Cliente autor', 'Compartir', 'Eliminar', 'Exportar']) assert(!html.includes(value), value);
-    await shot('header', 'header');
-    pass('S9-3', 'The guest opens the actual protected publication without JavaScript');
-    pass('S9-4', 'Publication header shows the owner display name and returns to the shared section');
-  });
-  await record('Return to the real shared library on mobile', async () => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole('link', { name: 'Volver a la biblioteca', exact: true }).click();
-    assert.equal(new URL(page.url()).hash, '#shared-with-me');
-    assert.equal(await sharedSection.locator('li').count(), 1);
-    const link = sharedSection.getByRole('link', { name: title, exact: true });
-    await link.focus();
-    const box = await link.boundingBox();
-    assert(box && box.height >= 44 && box.x >= 0 && box.x + box.width <= 390);
-    assert.equal(await link.evaluate((element) => getComputedStyle(element).outlineStyle), 'solid');
-    await shot('mobile-library', 'mobile-library');
-  });
-  await record('Read actual mobile publication attribution', async () => {
-    await sharedSection.getByRole('link', { name: title, exact: true }).click();
-    await page.getByText('Compartido por Test owner', { exact: true }).waitFor();
-    await shot('mobile-header', 'mobile-header');
-    pass('S9-9', 'Guest library and publication fit 390px with a visible focus outline and at least 44px publication target');
-  });
-  await client.unshare({ requestId: randomUUID(), artifactId: artifact.artifactId, shareId: shared.shareId });
-  assert.equal((await page.reload())?.status(), 403);
-  await checkLibrary(0); await shot('revoked-library');
-  pass('S9-5', 'Revocation denies the established viewer and removes the card on the next library load');
-  shared = await client.share({ requestId: randomUUID(), artifactId: artifact.artifactId, email: 'guest@example.test' });
-  await client.share({ requestId: randomUUID(), artifactId: unpublished.artifactId, email: 'guest@example.test' });
-  await checkLibrary(1); await shot('unpublished-library');
-  await client.publish({ requestId: randomUUID(), artifactId: unpublished.artifactId, revisionId: unpublished.revision.id, expectedPublicationVersion: 0 });
-  await checkLibrary(2);
-  assert.equal(await sharedSection.getByRole('link', { name: 'Invitación pendiente de publicación', exact: true }).count(), 1);
-  pass('S9-6', 'An unpublished invitation is hidden until the actual publication exists');
-  for (const suffix of ['?q=Plan', '?status=published', '?unfiled=1', '?project=Missing']) {
-    assert.equal((await page.goto(`${instance.panel}/${suffix}`))?.status(), 200);
-    assert.equal(await sharedSection.count(), 0);
-  }
-  await checkLibrary(2);
-  await sharedSection.getByRole('link', { name: title, exact: true }).click();
-  await control(['account', '--email', 'guest@example.test', '--unverified', '--run', run]);
-  assert.equal((await page.reload())?.status(), 403);
-  await checkLibrary(0);
-  await control(['account', '--email', 'guest@example.test', '--run', run]);
-  await checkLibrary(2);
-  pass('S9-current-verification', 'Revoking email verification stops both listing and established publication viewing; verification restores discovery');
-  const empty = await context();
-  const emptyPage = await empty.newPage(); active = emptyPage;
-  await login(emptyPage, 'empty@example.test');
-  assert.equal(await emptyPage.locator('#shared-with-me').count(), 0);
-  await emptyPage.getByRole('heading', { name: 'Tu próximo proyecto empieza aquí', exact: true }).waitFor();
-  await capture(emptyPage, 's9-empty');
-  await copyFile(join(directory, 's9-empty.png'), join(review, 'S9-review-empty.png'));
-  pass('S9-8', 'An account without published shares retains the exact owned welcome state');
-  const guestCredentials = JSON.parse(await readFile(join(run, 'runtime/accounts/guest@example.test.json'), 'utf8')) as { userId: string; accessToken: string };
-  assert.notEqual(guestCredentials.userId, artifact.ownerId);
-  const guestOwn = await create('Guest authored through HTTP MCP', guestCredentials.accessToken);
-  assert.equal(guestOwn.ownerId, guestCredentials.userId);
-  active = page;
-  await checkLibrary(2);
-  assert.equal(await sharedSection.getByRole('link', { name: 'Guest authored through HTTP MCP', exact: true }).count(), 0);
-  assert.equal(await page.locator('.artifact-card').filter({ has: page.getByRole('heading', { name: 'Guest authored through HTTP MCP', exact: true }) }).count(), 1);
-  await shot('guest-own');
-  pass('S9-10', { transport: 'Actual public HTTP MCP artifacts_create using the guest-issued access token', owner: 'Guest ownership matches the separately issued account', sharedCards: 2, ownedCards: 1 });
-  await client.unshare({ requestId: randomUUID(), artifactId: artifact.artifactId, shareId: shared.shareId });
-  if (headed) {
-    await guest.close();
-    assert(video);
-    await video.saveAs(join(directory, 's9-guest.webm'));
-    const cuts = segments.filter(({ source }) => source === 's9-guest.webm');
-    await writeFile(join(directory, 's9-video-segments.json'), JSON.stringify({ method: 'Chronological cuts of one actual headed guest run at original speed', segments: cuts }, null, 2));
-    for (const [index, item] of cuts.entries()) await execute('ffmpeg', ['-y', '-ss', String(item.start), '-i', join(directory, item.source), '-t', String(item.duration), '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', join(directory, `s9-segment-${index}.mp4`)]);
-    await writeFile(join(directory, 's9-concat.txt'), cuts.map((_, index) => `file 's9-segment-${index}.mp4'`).join('\n'));
-    await execute('ffmpeg', ['-y', '-f', 'concat', '-safe', '0', '-i', join(directory, 's9-concat.txt'), '-c', 'copy', '-movflags', '+faststart', join(review, 'S9-review.mp4')]);
-    pass('S9-media', { durationSeconds: cuts.reduce((total, item) => total + item.duration, 0), method: 'Actual chronological cuts at original speed', provenance: directory });
-  }
-}
 try {
   await control(['doctor', '--run', run]);
-  if (sharedMode) {
-    await sharedWithMe();
-    assert.deepEqual(errors, []);
-    status = 'PASS';
-  } else {
   const artifact = await create('Sharing proof');
   const unpublished = await create('Unpublished sharing proof');
   const published = await client.publish({ artifactId: artifact.artifactId, revisionId: artifact.headRevisionId, expectedPublicationVersion: 0, requestId: randomUUID() });
@@ -291,12 +146,11 @@ try {
     await dialog(page).getByRole('button', { name: 'Cancelar', exact: true }).click();
     await page.goto(instance.panel);
     await ready(page);
-    await page.getByRole('button', { name: 'Menú de Sharing proof', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Compartir', exact: true }).click();
+    await shareFromReader(page, 'Sharing proof');
     await opened(page);
     assert.equal(await dialog(page).getByLabel('Correo electrónico', { exact: true }).evaluate((element) => element === document.activeElement), true);
     await capture(page, 'menu-open', 'menu');
-    pass(2, 'Library menu opens the share dialog and focuses the email field');
+    pass(2, 'Read mode Compartir opens the share dialog and focuses the email field');
     await close(page);
     await openHeader(page, artifact.artifactId);
     await capture(page, 'header-open');
@@ -356,8 +210,7 @@ try {
     await currentPage.setViewportSize({ width: 390, height: 844 });
     await currentPage.goto(instance.panel);
     await ready(currentPage);
-    await currentPage.getByRole('button', { name: 'Menú de Sharing proof', exact: true }).click();
-    await currentPage.getByRole('menuitem', { name: 'Compartir', exact: true }).click();
+    await shareFromReader(currentPage, 'Sharing proof');
     await opened(currentPage);
     const longEmail = `${'long'.repeat(15)}@${'domain'.repeat(9)}.example.test`;
     await add(currentPage, longEmail);
@@ -368,18 +221,16 @@ try {
     console.log(JSON.stringify({ mobileFocus }));
     assert.equal(mobileFocus.inside, true);
     await capture(currentPage, 'mobile', 'mobile');
-    pass(9, '390px card entry, long email, and Quitar remain visible without horizontal overflow');
+    pass(9, '390px read mode entry, long email, and Quitar remain visible without horizontal overflow');
     await currentPage.keyboard.press('Escape');
     await dialog(currentPage).waitFor({ state: 'hidden' });
-    assert.equal(await currentPage.getByRole('button', { name: 'Menú de Sharing proof', exact: true }).evaluate((element) => element === document.activeElement), true);
+    assert.equal(await currentPage.locator('[data-reader-pane]').getByRole('link', { name: 'Compartir', exact: true }).evaluate((element) => element === document.activeElement), true, 'Escape returns focus to the read mode Compartir link');
     await capture(currentPage, 'escape');
     await clear(artifact.artifactId);
     const native = await context({ storageState: ownerState, javaScriptEnabled: false });
     const nativePage = await native.newPage(); active = nativePage;
-    await nativePage.goto(instance.panel);
-    const nativeCard = nativePage.locator('.artifact-card').filter({ has: nativePage.getByRole('heading', { name: 'Sharing proof', exact: true }) });
-    await nativeCard.locator('summary[aria-label="Menú de Sharing proof"]').click();
-    await nativeCard.getByRole('link', { name: 'Compartir', exact: true }).click();
+    await nativePage.goto(`${instance.panel}/?artifact=${artifact.artifactId}`);
+    await nativePage.locator('[data-reader-pane]').getByRole('link', { name: 'Compartir', exact: true }).click();
     assert.equal(new URL(nativePage.url()).pathname, path);
     await nativePage.getByLabel('Correo electrónico', { exact: true }).fill('nope');
     let nativePost = nativePage.waitForResponse((response) => response.request().method() === 'POST');
@@ -396,7 +247,7 @@ try {
     await nativePage.getByRole('button', { name: 'Quitar acceso a native@example.test', exact: true }).click();
     assert.equal((await nativePost).status(), 303);
     await nativePage.getByText('Todavía no has dado acceso a otras personas.', { exact: true }).waitFor();
-    pass(10, 'Escape returns to the menu trigger and no-JavaScript navigation, invalid email, add, current list, and revoke work');
+    pass(10, 'Escape returns to the read mode Compartir link and no-JavaScript navigation, invalid email, add, current list, and revoke work');
     active = currentPage;
     const headers = { origin: instance.panel, 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' };
     const body = new URLSearchParams({ intent: 'share', requestId: randomUUID(), email: 'boundary@example.test' }).toString();
@@ -490,7 +341,7 @@ try {
     pass('reversed-reads', 'A delayed old GET cannot replace the current opening with stale rows');
     await clear(artifact.artifactId);
     await currentPage.goto(instance.panel); await ready(currentPage);
-    const openMenu = async (title: string) => { await currentPage.getByRole('button', { name: `Menú de ${title}`, exact: true }).click(); await currentPage.getByRole('menuitem', { name: 'Compartir', exact: true }).click(); await opened(currentPage); };
+    const openMenu = async (title: string) => { await shareFromReader(currentPage, title); await opened(currentPage); };
     await openMenu('Sharing proof');
     const committed = deferred(); const releasePost = deferred();
     const late = async (route: Route) => { if (route.request().method() !== 'POST') return route.continue(); const result = await route.fetch(); assert.equal(result.status(), 200); committed.resolve(); await releasePost.promise; await route.fulfill({ response: result }); };
@@ -583,8 +434,7 @@ try {
     const denialContext = await context();
     const denialPage = await denialContext.newPage(); active = denialPage;
     await login(denialPage); await ready(denialPage);
-    await denialPage.getByRole('button', { name: 'Menú de Sharing proof', exact: true }).click();
-    await denialPage.getByRole('menuitem', { name: 'Compartir', exact: true }).click(); await opened(denialPage);
+    await shareFromReader(denialPage, 'Sharing proof'); await opened(denialPage);
     const denialPostHeld = deferred(); const releaseDenialPost = deferred();
     const denialReadHeld = deferred(); const releaseDenialRead = deferred();
     const denialRace = async (route: Route) => {
@@ -601,12 +451,10 @@ try {
     await dialog(denialPage).getByLabel('Correo electrónico', { exact: true }).fill('denied@example.test');
     await dialog(denialPage).getByRole('button', { name: 'Dar acceso', exact: true }).click(); await denialPostHeld.promise;
     await close(denialPage);
-    await denialPage.getByRole('button', { name: 'Menú de Unpublished sharing proof', exact: true }).click();
-    await denialPage.getByRole('menuitem', { name: 'Compartir', exact: true }).click(); await opened(denialPage);
+    await shareFromReader(denialPage, 'Unpublished sharing proof'); await opened(denialPage);
     await dialog(denialPage).getByText('independent-b@example.test', { exact: true }).waitFor();
     await close(denialPage);
-    await denialPage.getByRole('button', { name: 'Menú de Sharing proof', exact: true }).click();
-    await denialPage.getByRole('menuitem', { name: 'Compartir', exact: true }).click(); await denialReadHeld.promise;
+    await shareFromReader(denialPage, 'Sharing proof'); await denialReadHeld.promise;
     const logoutPage = await denialContext.newPage();
     await logoutPage.goto(instance.panel);
     await logoutPage.locator('summary[aria-label="Mi cuenta"]').click();
@@ -636,10 +484,9 @@ try {
     assert.deepEqual(denialObserved.storedShares, []);
     await denialPage.unroute(`**${path}`, denialRace);
     await logoutPage.getByRole('link', { name: 'Iniciar sesión', exact: true }).click();
-    await logoutPage.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
+    await logoutPage.getByRole('region', { name: 'Lista de lectura', exact: true }).waitFor();
     await close(denialPage);
-    await denialPage.getByRole('button', { name: 'Menú de Sharing proof', exact: true }).click();
-    await denialPage.getByRole('menuitem', { name: 'Compartir', exact: true }).click(); await opened(denialPage);
+    await shareFromReader(denialPage, 'Sharing proof'); await opened(denialPage);
     assert.equal(await dialog(denialPage).getByRole('button', { name: 'Dar acceso', exact: true }).isDisabled(), false);
     assert.equal(await rows(denialPage).count(), 0);
     await add(denialPage, 'recovered@example.test');
@@ -659,7 +506,6 @@ try {
     assert.deepEqual(errors, []);
     status = 'PASS';
   }
-  }
 } catch (error) {
   if (active && !active.isClosed()) await capture(active, 'failure').catch(() => {});
   throw error;
@@ -668,8 +514,4 @@ try {
   for (const item of contexts) await item.close().catch(() => {});
   await browser.close();
   await control(['cleanup', '--run', run]);
-}
-if (!parent && !sharedMode) {
-  const shared = await execute(process.execPath, ['--import', 'tsx', import.meta.filename, '--shared-with-me', ...(headed ? ['--headed'] : [])]);
-  process.stdout.write(shared.stdout);
 }

@@ -111,9 +111,9 @@ try {
   await password.getByLabel('Correo electrónico', { exact: true }).fill('owner@example.test');
   await password.getByLabel('Contraseña', { exact: true }).fill(credentials.password);
   await password.locator('#signin').getByRole('button', { name: 'Iniciar sesión', exact: true }).click();
-  await password.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
+  await password.getByRole('region', { name: 'Lista de lectura', exact: true }).waitFor();
   await capture(password, passwordOnly ? 'password-trunk' : 'password-head');
-  pass(1, 'Password form reaches the actual panel library');
+  pass(1, 'Password form reaches actual panel read mode');
   if (passwordOnly) {
     const initial = await page();
     await initial.goto(`${instance.auth}/sign-in`);
@@ -194,10 +194,10 @@ try {
     await desktop.getByRole('button', { name: 'Continuar', exact: true }).waitFor();
     if (headed) await delay(4500);
     await recovery.recover();
-    await desktop.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
+    await desktop.getByRole('region', { name: 'Lista de lectura', exact: true }).waitFor();
     await capture(desktop, 'code-landed', 'landed');
     await capture(desktop, 'code-head');
-    pass(3, 'Guest reaches actual panel library after one failed OAuth continuation and continuation-only recovery');
+    pass(3, 'Guest reaches actual panel read mode after one failed OAuth continuation and continuation-only recovery');
     pass('continuation-dashboard', 'Raw OAuth query bytes survive both continuation requests; one code redemption succeeds');
     if (headed) {
       await delay(6500);
@@ -247,10 +247,10 @@ try {
     await capture(mobile, 'mobile-wrong-code', 'mobile-wrong-code');
     await writeFile(join(directory, 'mobile-error-bounds.json'), JSON.stringify({ error: mobileError, input: mobileInput }, null, 2));
     await redeem(mobile, mobileEmail);
-    await mobile.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
+    await mobile.getByRole('region', { name: 'Lista de lectura', exact: true }).waitFor();
     assert(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await capture(mobile, 'mobile-landed');
-    pass(7, '390px code request and library arrival have no overflow and retain 24px auth gutters');
+    pass(7, '390px code request and read mode arrival have no overflow and retain 24px auth gutters');
     const keyboardEmail = 'keyboard@example.com';
     await invite(keyboardEmail);
     const keyboard = await page();
@@ -271,8 +271,8 @@ try {
     assert.equal(await keyboard.locator('#otp').evaluate((element) => element === document.activeElement), true);
     await keyboard.keyboard.type(await code(keyboardEmail));
     await keyboard.keyboard.press('Enter');
-    await keyboard.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
-    pass(8, 'Keyboard-only Tab and Enter flow reaches the library with visible focus');
+    await keyboard.getByRole('region', { name: 'Lista de lectura', exact: true }).waitFor();
+    pass(8, 'Keyboard-only Tab and Enter flow reaches read mode with visible focus');
     const cliEmail = 'cli@example.com';
     await invite(cliEmail);
     const cliState = join(run, 'runtime/cli-state');
