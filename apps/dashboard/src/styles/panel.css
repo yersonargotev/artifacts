@@ -271,6 +271,16 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-
 .revision-select select { max-width: 100%; }
 .selected-publication { color: var(--text-2); font-size: var(--text-sm); }
 .detail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.choice-menu { position: relative; padding: 0; border: 0; }
+.choice-menu > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 0; height: 28px; padding: 0 11px; border-radius: var(--r-sm); color: var(--text-2); font-size: var(--text-sm); font-weight: 500; white-space: nowrap; list-style: none; }
+.choice-menu > summary::-webkit-details-marker { display: none; }
+.choice-menu > summary:hover, .choice-menu[open] > summary { background: var(--bg-hover); color: var(--text); }
+.choice-list { position: absolute; z-index: 15; top: calc(100% + 6px); right: 0; display: grid; min-width: 220px; max-width: calc(100vw - 32px); padding: 6px; border: 1px solid var(--border-strong); border-radius: var(--r-lg); background: var(--bg-chrome); box-shadow: var(--shadow-2); }
+.choice-list a { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 10px 6px 32px; border-radius: var(--r-md); color: var(--text); font-size: var(--text-sm); text-decoration: none; white-space: nowrap; }
+.choice-list a:hover { background: var(--bg-hover); }
+.choice-list a.destructive-menu-item { color: var(--danger); }
+.choice-list a[aria-current] { padding-left: 10px; color: var(--accent); }
+.choice-list a > svg { flex: none; }
 .artifact-title-trigger { padding: 0; border: 1px solid var(--border-strong); background: transparent; color: var(--text-2); }
 .detail-actions .secondary { background: transparent; }
 .status-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 7px; border-radius: var(--r-sm); font-size: var(--text-2xs); font-weight: 600; }
@@ -488,10 +498,20 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-
 .reader-group .project-dot { background: var(--tone, var(--text-3)); }
 .reader-group-count { flex: none; color: var(--text-3); font-weight: 400; }
 .reader-items { margin: 0; padding: 0; list-style: none; }
+.reader-items > li { position: relative; }
 .reader-item { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 10px; padding: 8px 14px; border-bottom: 1px solid var(--border-subtle); color: var(--text); text-decoration: none; }
-.reader-item:hover { background: var(--bg-hover); }
+.reader-items > li:hover > .reader-item { background: var(--bg-hover); }
+.reader-items > li > .reader-item[aria-current] { background: var(--accent-a1); }
 .reader-item:focus-visible { outline-offset: -2px; }
-.reader-item[aria-current] { background: var(--accent-a1); }
+.reader-items > li:has(> .reader-row-actions) > .reader-item { padding-right: 46px; }
+.reader-row-actions { position: absolute; top: 50%; right: 8px; display: flex; transform: translateY(-50%); }
+.reader-row-actions:has(.menu-fallback) > astro-island { display: none; }
+.reader-row-trigger, .reader-row-actions .menu-fallback > summary { width: 28px; height: 28px; min-height: 28px; padding: 0; border: 1px solid transparent; color: var(--text-2); }
+.reader-row-actions .menu-fallback > summary { justify-content: center; }
+@media (hover: hover) {
+  .reader-row-actions { opacity: 0; transition: opacity var(--dur-2) var(--ease-out); }
+  .reader-items > li:is(:hover, :focus-within, :has(> .reader-item[aria-current]), :has([data-popup-open]), :has(details[open])) .reader-row-actions { opacity: 1; }
+}
 .reader-item-title { min-width: 0; overflow: hidden; font-size: var(--text-sm); font-weight: 550; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
 .reader-item > time { align-self: center; color: var(--text-3); font-size: var(--text-2xs); white-space: nowrap; }
 .reader-item-meta { display: flex; grid-column: 1 / -1; align-items: center; gap: 10px; min-width: 0; color: var(--text-3); font-size: var(--text-xs); line-height: 1.45; white-space: nowrap; }

@@ -119,3 +119,8 @@ export function readMoveUrl(url: URL): string[] {
 }
 
 export const shareHref = (artifactId: string) => `/artifacts/${encodeURIComponent(artifactId)}/share`;
+
+/** `returnPath` is the page the confirmation goes back to, on Cancelar and after the deletion. */
+export function deleteHref(artifactId: string, returnPath?: string): string {
+  return `/artifacts/${encodeURIComponent(artifactId)}/delete${returnPath ? `?${new URLSearchParams({ return: returnPath })}` : ''}`;
+}

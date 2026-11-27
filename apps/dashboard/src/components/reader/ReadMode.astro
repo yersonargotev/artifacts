@@ -10,6 +10,7 @@ import StatusTabs from './StatusTabs.astro';
 import ProjectPicker from './ProjectPicker.tsx';
 import type { PickerData } from './picker.ts';
 import ReaderPane from './ReaderPane.astro';
+import RowActions from './RowActions.astro';
 import Icon from '../Icon.astro';
 /** `detached` is the named artifact when it is not on this page of the list. */
 interface Props { snapshot: LibrarySnapshot; cursor: string | undefined; artifactId: string | undefined; at: 'last' | undefined; offset: number | undefined; detached: ArtifactCard | undefined }
@@ -40,7 +41,7 @@ const picker: PickerData = {
   ],
 };
 ---
-<Panel share title="Modo lectura" workspace={workspace} location={{ kind: 'read', scope: query.scope }} search={query} summary={`Leyendo ${total} ${total === 1 ? 'artefacto' : 'artefactos'}`} artifacts={rows.map(({ card, href }) => ({ title: card.title, project: card.project, tone: card.project ? tone(card.project) : undefined, href }))}>
+<Panel share move title="Modo lectura" workspace={workspace} location={{ kind: 'read', scope: query.scope }} search={query} summary={`Leyendo ${total} ${total === 1 ? 'artefacto' : 'artefactos'}`} artifacts={rows.map(({ card, href }) => ({ title: card.title, project: card.project, tone: card.project ? tone(card.project) : undefined, href }))}>
   <Fragment slot="status">
     <span data-key-hint="move" hidden><kbd class="kbd">j</kbd> <kbd class="kbd">k</kbd> siguiente y anterior</span>
     <span data-key-hint="project" hidden><kbd class="kbd">g</kbd> proyecto</span>
@@ -61,6 +62,7 @@ const picker: PickerData = {
             <time datetime={card.head.createdAt.toISOString()} title={absoluteTime(card.head.createdAt)}>{relativeTime(card.head.createdAt, now)}</time>
             <span class="reader-item-meta"><span class="artifact-status" data-state={card.publication.state}>{publicationStates[card.publication.state].label}</span><span>Rev. {card.head.sequence}</span><span class="artifact-kind">{contentLabels[card.kind]}</span></span>
           </a>
+          <RowActions card={card} list={readerHref(query)} />
         </li>)}</ol>
       </div>)}</nav> : <div class="reader-empty"><p>{page.continued ? 'Llegaste al final de los resultados.' : filtered ? 'No hay artefactos con estos filtros.' : 'Aún no hay artefactos aquí.'}</p>{filtered && <a href={readerHref(query, { q: '', status: 'all' })}>Limpiar filtros</a>}</div>}
       {paged && <div class="reader-pagination">
