@@ -8,10 +8,10 @@ import { createArtifactStore } from '../packages/artifacts/src/index.ts';
 import type { Actor, Snapshot } from '../packages/contracts/src/index.ts';
 import { createPanel, panelLibraryQuerySchema } from '../packages/artifacts/src/panel/index.ts';
 import { revisionMetadata } from '../packages/artifacts/src/revision.ts';
-import { readDetailUrl, detailQuery, detailHref, previewHref, exportHref, readLibraryUrl, readListGroup, readListView, libraryHref, scopeHref, readReaderUrl, readerHref, pageOffset, nextOffset, type LibraryLink } from '../apps/dashboard/src/urls.ts';
+import { readDetailUrl, detailQuery, detailHref, previewHref, exportHref, scopeHref, readReaderUrl, readerHref, pageOffset, nextOffset, loginHref } from '../apps/dashboard/src/urls.ts';
 import { detachedRow, readerRows } from '../apps/dashboard/src/components/reader/rows.ts';
 import { artifact, artifactShare, session } from '../packages/db/src/schema.ts';
-import { groupCards } from '../apps/dashboard/src/components/library/groups.ts';
+import { groupCards } from '../apps/dashboard/src/components/reader/groups.ts';
 import type { ArtifactCard, LibraryPage, ProjectName, Workspace } from '../packages/artifacts/src/panel/model.ts';
 import { fixture } from './helpers.ts';
 
@@ -138,45 +138,33 @@ test('workspace and pages isolate owners even for empty searches, status filters
   } finally { await app.close(); }
 });
 
-test('the library groups a page by workspace project order and the URL turns grouping off', () => {
+test('read mode groups a page by workspace project order', () => {
   const card = (title: string, project: string | null) => ({ artifactId: title, title, project: project as ProjectName | null }) as ArtifactCard;
   const projects: Workspace['projects'] = ['Alpha', 'Beta'].map((name) => ({ name: name as ProjectName, updatedAt: new Date(0), count: 0, published: 0, pending: 0 }));
   const groups = groupCards([card('b1', 'beta'), card('u1', null), card('g1', 'Gamma'), card('a1', 'Alpha'), card('b2', 'Beta')], projects);
   assert.deepEqual(groups.map(({ project, cards }) => [project, cards.map(({ title }) => title)]), [['Alpha', ['a1']], ['Beta', ['b1', 'b2']], ['Gamma', ['g1']], [null, ['u1']]]);
   assert.deepEqual(groupCards([], projects), []);
-  const group = (search: string) => readListGroup(new URL(`https://panel.example.test/${search}`));
-  assert.deepEqual([group(''), group('?group=none'), group('?group=project'), group('?group=')], [undefined, 'none', undefined, undefined]);
-  const query: LibraryLink = { scope: { kind: 'all' }, q: '', status: 'all', group: 'none' };
-  assert.equal(libraryHref(query, { status: 'pending' }), '/?status=pending&group=none');
-  assert.equal(libraryHref(query, { cursor: '2:def' }), '/?group=none&cursor=2%3Adef');
-  assert.equal(libraryHref(query, { group: undefined }), '/');
-  assert.equal(readerHref(query, { artifactId: 'a1' }), '/read?group=none&artifact=a1', 'read mode groups like the library and carries the grouping toggle');
 });
 
 test('panel URLs validate explicit scopes and cursors and reset cursors when filters change', () => {
-  const read = (query: string) => readLibraryUrl(new URL(`https://panel.example.test/${query}`));
+  const read = (query: string) => readReaderUrl(new URL(`https://panel.example.test/${query}`));
   assert.deepEqual(read('?unfiled=1&q=%20draft%20&status=unknown'), { scope: { kind: 'unfiled' }, q: 'draft', status: 'all' });
   assert.deepEqual(read('?project=%20Beta%20'), { scope: { kind: 'project', name: 'Beta' }, q: '', status: 'all' });
   assert.equal(scopeHref({ kind: 'unfiled' }), '/?unfiled=1');
+  assert.equal(scopeHref({ kind: 'all' }), '/');
   const query = { scope: { kind: 'unfiled' as const }, q: 'draft', status: 'pending' as const, cursor: '1:abc' };
-  assert.equal(libraryHref(query), '/?unfiled=1&q=draft&status=pending');
-  assert.equal(libraryHref(query, { status: 'published' }), '/?unfiled=1&q=draft&status=published');
-  assert.equal(libraryHref(query, { cursor: '2:def' }), '/?unfiled=1&q=draft&status=pending&cursor=2%3Adef');
+  assert.equal(readerHref(query), '/?unfiled=1&q=draft&status=pending');
+  assert.equal(readerHref(query, { status: 'published' }), '/?unfiled=1&q=draft&status=published');
+  assert.equal(readerHref(query, { cursor: '2:def' }), '/?unfiled=1&q=draft&status=pending&cursor=2%3Adef');
   for (const value of ['?project=Beta&unfiled=1', '?project=', '?unfiled=0', '?q=' + 'x'.repeat(257), '?cursor=1', '?cursor=-1:abc', '?cursor=01:abc', '?cursor=1.5:abc', '?cursor=8640000000000001:abc', '?cursor=1:']) assert.throws(() => read(value), { name: 'ZodError' }, value);
   assert.deepEqual(panelLibraryQuerySchema.parse({}), { scope: { kind: 'all' }, status: 'all', q: '' });
   assert.deepEqual(read('?project=Beta&sort=title&dir=desc'), { scope: { kind: 'project', name: 'Beta' }, q: '', status: 'all', sort: 'title', direction: 'desc' });
   assert.deepEqual(read('?sort=unknown&dir=sideways'), { scope: { kind: 'all' }, q: '', status: 'all' });
-  assert.equal(libraryHref({ ...query, sort: 'title', direction: 'asc', view: 'cards' }, { status: 'all' }), '/?unfiled=1&q=draft&sort=title&view=cards');
-  assert.equal(libraryHref({ ...query, sort: 'updated', direction: 'asc' }, { cursor: '2:def' }), '/?unfiled=1&q=draft&status=pending&dir=asc&cursor=2%3Adef');
-  assert.equal(libraryHref({ ...query, sort: 'revision', direction: 'desc', view: 'table' }, { scope: { kind: 'project', name: 'Beta' } }), '/?project=Beta&q=draft&status=pending&sort=revision&view=table');
+  assert.equal(readerHref({ ...query, sort: 'title', direction: 'asc' }, { status: 'all' }), '/?unfiled=1&q=draft&sort=title');
+  assert.equal(readerHref({ ...query, sort: 'updated', direction: 'asc' }, { cursor: '2:def' }), '/?unfiled=1&q=draft&status=pending&dir=asc&cursor=2%3Adef');
+  assert.equal(readerHref({ ...query, sort: 'revision', direction: 'desc' }, { scope: { kind: 'project', name: 'Beta' } }), '/?project=Beta&q=draft&status=pending&sort=revision');
   for (const value of ['?sort=title&cursor=1:abc', '?cursor=MQ.1:abc', '?sort=state&cursor=3.1:abc', '?sort=revision&cursor=0.1:abc', '?sort=title&cursor=_w.1:abc']) assert.throws(() => read(value), { name: 'ZodError' }, value);
   assert.deepEqual(read('?sort=state&cursor=2.1:abc').cursor, '2.1:abc');
-  const view = (search: string, cookie?: string) => readListView(new URL(`https://panel.example.test/${search}`), cookie);
-  assert.deepEqual(view(''), { view: 'table', named: undefined });
-  assert.deepEqual(view('', 'cards'), { view: 'cards', named: undefined });
-  assert.deepEqual(view('', 'grid'), { view: 'table', named: undefined });
-  assert.deepEqual(view('?view=table', 'cards'), { view: 'table', named: 'table' });
-  assert.deepEqual(view('?view=list', 'cards'), { view: 'cards', named: undefined });
   assert.equal(panelLibraryQuerySchema.safeParse({ status: 'unknown' }).success, false);
 });
 
@@ -184,22 +172,29 @@ test('reader URLs round-trip scope, filters, cursor, and selection, and filter l
   const read = (href: string) => readReaderUrl(new URL(href, 'https://panel.example.test'));
   const query = { scope: { kind: 'project' as const, name: 'Beta' }, q: 'draft', status: 'pending' as const, sort: 'state' as const, direction: 'desc' as const, cursor: '2.1:abc', artifactId: 'artifact-one' };
   const href = readerHref(query, { cursor: query.cursor, artifactId: query.artifactId });
-  assert.equal(href, '/read?project=Beta&q=draft&status=pending&sort=state&dir=desc&cursor=2.1%3Aabc&artifact=artifact-one');
+  assert.equal(href, '/?project=Beta&q=draft&status=pending&sort=state&dir=desc&cursor=2.1%3Aabc&artifact=artifact-one');
   assert.deepEqual(read(href), query);
   assert.deepEqual(read(readerHref({ scope: { kind: 'unfiled' }, status: 'published', q: '' }, { artifactId: 'artifact-two' })), { scope: { kind: 'unfiled' }, q: '', status: 'published', artifactId: 'artifact-two' });
-  assert.equal(readerHref(query, { status: 'all' }), '/read?project=Beta&q=draft&sort=state&dir=desc');
-  assert.equal(readerHref({ scope: { kind: 'all' }, status: 'all', q: '' }), '/read');
-  assert.deepEqual(read('/read'), { scope: { kind: 'all' }, q: '', status: 'all' });
-  const link: LibraryLink = { scope: { kind: 'all' }, status: 'all', q: '', view: 'cards' };
-  assert.equal(readerHref(link), '/read');
-  for (const value of ['/read?project=Beta&unfiled=1', '/read?cursor=1']) assert.throws(() => read(value), { name: 'ZodError' }, value);
-  assert.equal(readerHref(query, { cursor: '3.1:def', offset: 25, artifactId: 'artifact-one' }), '/read?project=Beta&q=draft&status=pending&sort=state&dir=desc&cursor=3.1%3Adef&offset=25&artifact=artifact-one');
-  assert.equal(readerHref(query, { offset: 25 }), '/read?project=Beta&q=draft&status=pending&sort=state&dir=desc', 'an offset travels only with its cursor');
-  assert.equal(readerHref(query, { at: 'last' }), '/read?project=Beta&q=draft&status=pending&sort=state&dir=desc&at=last');
-  assert.equal(readerHref(query, { at: 'last', artifactId: 'artifact-one' }), '/read?project=Beta&q=draft&status=pending&sort=state&dir=desc&artifact=artifact-one', 'a named artifact wins over at=last');
-  assert.deepEqual(read('/read?cursor=1%3Aabc&offset=25&at=last&group=none'), { scope: { kind: 'all' }, q: '', status: 'all', cursor: '1:abc', group: 'none', offset: 25, at: 'last' });
-  for (const offset of ['0', '-25', '25.0', '025', 'x', '']) assert.equal(read(`/read?cursor=1%3Aabc&offset=${offset}`).offset, undefined, offset);
-  assert.equal(libraryHref({ scope: { kind: 'all' }, status: 'all', q: '' }, { cursor: '1:abc', offset: 50 }), '/?cursor=1%3Aabc&offset=50');
+  assert.equal(readerHref(query, { status: 'all' }), '/?project=Beta&q=draft&sort=state&dir=desc');
+  assert.equal(readerHref({ scope: { kind: 'all' }, status: 'all', q: '' }), '/');
+  assert.deepEqual(read('/'), { scope: { kind: 'all' }, q: '', status: 'all' });
+  for (const value of ['/?project=Beta&unfiled=1', '/?cursor=1']) assert.throws(() => read(value), { name: 'ZodError' }, value);
+  assert.equal(readerHref(query, { cursor: '3.1:def', offset: 25, artifactId: 'artifact-one' }), '/?project=Beta&q=draft&status=pending&sort=state&dir=desc&cursor=3.1%3Adef&offset=25&artifact=artifact-one');
+  assert.equal(readerHref(query, { offset: 25 }), '/?project=Beta&q=draft&status=pending&sort=state&dir=desc', 'an offset travels only with its cursor');
+  assert.equal(readerHref(query, { at: 'last' }), '/?project=Beta&q=draft&status=pending&sort=state&dir=desc&at=last');
+  assert.equal(readerHref(query, { at: 'last', artifactId: 'artifact-one' }), '/?project=Beta&q=draft&status=pending&sort=state&dir=desc&artifact=artifact-one', 'a named artifact wins over at=last');
+  assert.deepEqual(read('/?cursor=1%3Aabc&offset=25&at=last&group=none&view=cards'), { scope: { kind: 'all' }, q: '', status: 'all', cursor: '1:abc', offset: 25, at: 'last' }, 'view and group are no longer read');
+  for (const offset of ['0', '-25', '25.0', '025', 'x', '']) assert.equal(read(`/?cursor=1%3Aabc&offset=${offset}`).offset, undefined, offset);
+  assert.equal(readerHref({ scope: { kind: 'all' }, status: 'all', q: '' }, { cursor: '1:abc', offset: 50 }), '/?cursor=1%3Aabc&offset=50');
+});
+
+test('signing in from the welcome page returns to the URL the owner asked for, without the sign-in notices', () => {
+  const login = (href: string) => new URL(loginHref(new URL(href, 'https://panel.example.test')), 'https://panel.example.test');
+  assert.equal(login('/').pathname, '/auth/login');
+  assert.equal(login('/').searchParams.get('returnTo'), '/');
+  assert.equal(login('/?project=Beta&artifact=a1').searchParams.get('returnTo'), '/?project=Beta&artifact=a1');
+  assert.equal(login('/?login=failed&project=Beta').searchParams.get('returnTo'), '/?project=Beta');
+  assert.equal(login('/?revoked').searchParams.get('returnTo'), '/');
 });
 
 test('read mode numbers rows from an offset that the page counts confirm and links each row to its neighbors', () => {

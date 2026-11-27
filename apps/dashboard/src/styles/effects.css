@@ -23,9 +23,7 @@
 
 .rail-link[aria-current]::before,
 .reader-item[aria-current]::before,
-.project-filter a[aria-current]::before,
-.artifact-card:is(:has(input:checked), [data-selected])::before,
-.artifact-table tbody tr:is(:has(input:checked), :has(:focus-visible), [data-selected]) > :first-child::before {
+.project-filter a[aria-current]::before {
   content: '';
   position: absolute;
   top: 8px;
@@ -36,8 +34,7 @@
   background: var(--accent);
 }
 
-.reader-item[aria-current]::before,
-.artifact-table tbody tr:is(:has(input:checked), :has(:focus-visible), [data-selected]) > :first-child::before {
+.reader-item[aria-current]::before {
   top: 0;
   bottom: 0;
   border-radius: 0;

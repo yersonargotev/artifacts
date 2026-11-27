@@ -1,0 +1,10 @@
+---
+import { loginHref } from '../../urls.ts';
+import Panel from '../../layouts/Panel.astro';
+import Icon from '../Icon.astro';
+const failed = Astro.url.searchParams.get('login') === 'failed';
+const revoked = Astro.url.searchParams.has('revoked');
+---
+<Panel>
+  <section class="welcome logged-out"><div class="welcome-mark" aria-hidden="true"><Icon name="layers-intersect" size={48} /></div><h1>Un espacio propio<br />para lo que creas.</h1><p>Entra a tu cuenta para ver tus artefactos y conectar tus herramientas.</p>{failed && <p role="alert">No se pudo completar el inicio de sesión. Vuelve a intentarlo.</p>}{revoked && <p role="status">Se cerraron todas tus sesiones.</p>}<a class="button" data-variant="primary" href={loginHref(Astro.url)}>Iniciar sesión</a></section>
+</Panel>

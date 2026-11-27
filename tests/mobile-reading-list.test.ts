@@ -4,7 +4,7 @@ import type { ArtifactCard, ProjectName, Workspace } from '../packages/artifacts
 import type { LibraryResult } from '../packages/client/src/index.ts';
 import { HttpError } from '../packages/client/src/index.ts';
 import { projectTones } from '../packages/palette/src/index.ts';
-import { groupCards } from '../apps/dashboard/src/components/library/groups.ts';
+import { groupCards } from '../apps/dashboard/src/components/reader/groups.ts';
 import { contentLabels, publicationStates, relativeTime as panelRelativeTime, statusTabs as panelStatusTabs } from '../apps/dashboard/src/presentation.ts';
 import { createLastSeenCache, type KeyValueStorage } from '../apps/mobile/src/cache.ts';
 import { publicationLabels } from '../apps/mobile/src/library.ts';

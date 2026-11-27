@@ -8,7 +8,7 @@ export const frameLinkMessage = 'artifacts:follow-link';
 export const frameLinkScript = `<script>addEventListener('click',function(e){var a=e.target instanceof Element&&e.target.closest('a[href]');if(!a)return;var u=new URL(a.href);if(u.origin!==location.origin||u.pathname===location.pathname&&u.search===location.search)return;e.preventDefault();parent.postMessage({type:'${frameLinkMessage}',href:u.href,newTab:e.metaKey||e.ctrlKey||e.shiftKey},'*')},true)</script>`;
 
 // Only these panel pages may be opened from a frame, so a page's script cannot reach a GET route with an effect, such as signing out.
-const followable = [/^\/read$/, /^\/artifacts\/[^/]+$/];
+const followable = [/^\/$/, /^\/read$/, /^\/artifacts\/[^/]+$/];
 
 /**
  * Follows the links that the frames returned by `frames` ask for. The message comes from the artifact's own scripts, so it counts only for a followable panel page, while a click is still active and focus is in that frame, as it is after the owner clicks inside it.

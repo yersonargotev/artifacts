@@ -22,7 +22,7 @@ export const recentLimit = 5;
 /** Below this many projects the recent group would repeat most of the list. */
 const recentFrom = 7;
 
-/** With no query: the two library scopes, the most recently updated projects, then every project in name order. A query searches each choice once. */
+/** With no query: Todos los proyectos and Sin proyecto, the most recently updated projects, then every project in name order. A query searches each choice once. */
 export function pickerGroups(data: PickerData, query: string): PickerGroup[] {
   const q = query.trim();
   const keyed = (group: string) => (choice: PickerChoice): PickerItem => ({ ...choice, key: `${group}:${choice.id}` });

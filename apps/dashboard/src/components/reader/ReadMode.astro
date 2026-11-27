@@ -1,42 +1,25 @@
 ---
-import { libraryPageSize, type ArtifactCard } from '@artifacts/artifacts/panel/model';
-import { getRuntime } from '../runtime.ts';
-import { artifactErrorResponse, panelActor } from '../publication.ts';
+import { libraryPageSize, type ArtifactCard, type LibrarySnapshot } from '@artifacts/artifacts/panel/model';
 import { projectTones } from '@artifacts/palette';
-import { absoluteTime, contentLabels, publicationStates, relativeTime, searchFor } from '../presentation.ts';
-import { libraryHref, nextOffset, pageOffset, readReaderUrl, readerHref } from '../urls.ts';
-import { groupCards } from '../components/library/groups.ts';
-import { detachedRow, readerRows } from '../components/reader/rows.ts';
-import Panel from '../layouts/Panel.astro';
-import StatusTabs from '../components/library/StatusTabs.astro';
-import ProjectPicker from '../components/reader/ProjectPicker.tsx';
-import type { PickerData } from '../components/reader/picker.ts';
-import ReaderPane from '../components/reader/ReaderPane.astro';
-import Icon from '../components/Icon.astro';
-const identity = Astro.locals.identity;
-if (!identity) return Astro.redirect(`/auth/login?${new URLSearchParams({ returnTo: `${Astro.url.pathname}${Astro.url.search}` })}`, 303);
-const { panel } = await getRuntime();
-const result = await (async () => {
-  const { artifactId, at, offset, group, ...query } = readReaderUrl(Astro.url);
-  const actor = panelActor(identity);
-  const snapshot = await panel.library(actor, query);
-  if (!artifactId) return { snapshot, query, artifactId, at, offset, group, detached: undefined };
-  if (snapshot.page.cards.some((card) => card.artifactId === artifactId)) return { snapshot, query, artifactId, at, offset, group, detached: undefined };
-  // A shared link can name an artifact on another page of the list, so its head comes from the detail read.
-  const { detail } = await panel.artifact(actor, { artifactId, includeComparison: false });
-  const { revision } = detail.selected;
-  const publication: ArtifactCard['publication'] = !detail.publication ? { state: 'unpublished' } : { ...detail.publication, state: detail.publication.revision.revisionId === detail.head.revisionId ? 'published' : 'pending' };
-  const detached: ArtifactCard = { artifactId, title: revision.snapshot.metadata.title, description: revision.snapshot.metadata.description, kind: revision.snapshot.content.kind, project: detail.project, slug: detail.slug, head: detail.head, publication };
-  return { snapshot, query, artifactId, at, offset, group, detached };
-})().catch(artifactErrorResponse);
-if (result instanceof Response) return result;
-const { snapshot: { workspace, page }, query: { cursor }, artifactId, at, group, detached } = result;
-const query = searchFor(page, { group });
+import { absoluteTime, contentLabels, publicationStates, relativeTime, searchFor } from '../../presentation.ts';
+import { nextOffset, pageOffset, readerHref } from '../../urls.ts';
+import { groupCards } from './groups.ts';
+import { detachedRow, readerRows } from './rows.ts';
+import Panel from '../../layouts/Panel.astro';
+import StatusTabs from './StatusTabs.astro';
+import ProjectPicker from './ProjectPicker.tsx';
+import type { PickerData } from './picker.ts';
+import ReaderPane from './ReaderPane.astro';
+import Icon from '../Icon.astro';
+/** `detached` is the named artifact when it is not on this page of the list. */
+interface Props { snapshot: LibrarySnapshot; cursor: string | undefined; artifactId: string | undefined; at: 'last' | undefined; offset: number | undefined; detached: ArtifactCard | undefined }
+const { snapshot: { workspace, page }, cursor, artifactId, at, detached } = Astro.props;
+const query = searchFor(page);
 const now = new Date();
 const tone = projectTones(workspace.projects);
-// Inside a project or Sin proyecto every row has the same project, so only the whole library groups, as the library table does.
-const groups = page.scope.kind === 'all' && !group ? groupCards(page.cards, workspace.projects) : [{ project: undefined, cards: page.cards }];
-const offset = pageOffset(result.offset, page);
+// Inside a project or Sin proyecto every row has the same project, so only Todos los proyectos groups.
+const groups = page.scope.kind === 'all' ? groupCards(page.cards, workspace.projects) : [{ project: undefined, cards: page.cards }];
+const offset = pageOffset(Astro.props.offset, page);
 const rows = readerRows(groups.flatMap((item) => item.cards), page, offset, {
   row: (card) => readerHref(query, { cursor, offset, artifactId: card.artifactId }),
   // Only the first page needs no cursor, so a link can reach the page before this one only when that page is the first.
@@ -57,18 +40,17 @@ const picker: PickerData = {
   ],
 };
 ---
-<Panel share title="Modo lectura" workspace={workspace} location={{ kind: 'read', scope: query.scope }} search={query} back={{ href: libraryHref(query), label: 'Salir del modo lectura' }} summary={`Leyendo ${total} ${total === 1 ? 'artefacto' : 'artefactos'}`} artifacts={rows.map(({ card, href }) => ({ title: card.title, project: card.project, tone: card.project ? tone(card.project) : undefined, href }))}>
+<Panel share title="Modo lectura" workspace={workspace} location={{ kind: 'read', scope: query.scope }} search={query} summary={`Leyendo ${total} ${total === 1 ? 'artefacto' : 'artefactos'}`} artifacts={rows.map(({ card, href }) => ({ title: card.title, project: card.project, tone: card.project ? tone(card.project) : undefined, href }))}>
   <Fragment slot="status">
     <span data-key-hint="move" hidden><kbd class="kbd">j</kbd> <kbd class="kbd">k</kbd> siguiente y anterior</span>
     <span data-key-hint="project" hidden><kbd class="kbd">g</kbd> proyecto</span>
     <span data-key-hint="fullscreen" hidden><kbd class="kbd">f</kbd> pantalla completa</span>
     <span data-key-hint="publish" hidden><kbd class="kbd">p</kbd> publicar</span>
-    <span data-key-hint="back" hidden><kbd class="kbd">Esc</kbd> volver</span>
   </Fragment>
   <div class="reader" data-reader>
     <section class="reader-list" aria-label="Lista de lectura">
       <div class="reader-filters">
-        <StatusTabs page={page} query={query} reader />
+        <StatusTabs page={page} query={query} />
         <ProjectPicker data={JSON.stringify(picker)} client:load />
       </div>
       {rows.length ? <nav class="reader-rows" aria-label="Artefactos">{groups.map((item) => <div class="reader-group">
@@ -91,5 +73,5 @@ const picker: PickerData = {
   </div>
 </Panel>
 <script>
-  import '../components/reader/reader.ts';
+  import './reader.ts';
 </script>

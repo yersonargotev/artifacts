@@ -1,50 +1,24 @@
 import { markdownPreviewSandbox } from '../../publication/src/document.ts';
-import type { ArtifactDetail, ClientRef, ContentKind, RevisionRef, LibraryPage, LibraryQuery, LibraryScope, LibrarySort, ScopeRequest, SortDirection } from '@artifacts/artifacts/panel/model';
-import { scopeRequestOf, type LibraryLink } from './urls.ts';
+import type { ArtifactDetail, ClientRef, ContentKind, RevisionRef, LibraryPage, LibraryQuery, ScopeRequest } from '@artifacts/artifacts/panel/model';
+import { scopeRequestOf } from './urls.ts';
 
 export type NavLocation =
-  | { readonly kind: 'library' }
   | { readonly kind: 'projects' }
-  | { readonly kind: 'project'; readonly name: string }
-  | { readonly kind: 'unfiled' }
   | { readonly kind: 'artifact'; readonly project: string | null }
   | { readonly kind: 'read'; readonly scope: ScopeRequest }
   | { readonly kind: 'task' };
 
 export const workspaceQuery: LibraryQuery = { scope: { kind: 'all' }, status: 'all', q: '' };
 
-export function shellQuote(value: string): string {
-  return "'" + value.replaceAll("'", "'\\''") + "'";
-}
-
-export function createCommand(project: string): string {
-  return 'artifacts create --snapshot snapshot.json --project ' + shellQuote(project);
-}
-
-export function locationOf(scope: LibraryScope): NavLocation {
-  if (scope.kind === 'all') return { kind: 'library' };
-  if (scope.kind === 'unfiled') return { kind: 'unfiled' };
-  return { kind: 'project', name: scope.kind === 'project' ? scope.project.name : scope.name };
-}
-
 export function scopeOf(location: NavLocation): ScopeRequest {
-  if (location.kind === 'project') return { kind: 'project', name: location.name };
-  if (location.kind === 'unfiled') return { kind: 'unfiled' };
   if (location.kind === 'read') return location.scope;
   if (location.kind === 'artifact') return location.project === null ? { kind: 'unfiled' } : { kind: 'project', name: location.project };
   return { kind: 'all' };
 }
 
-export function searchFor(page: LibraryPage, { view, group }: Pick<LibraryLink, 'view' | 'group'> = {}): LibraryLink {
-  return { scope: scopeRequestOf(page.scope), status: page.status, q: page.q, sort: page.sort, direction: page.direction, ...(view ? { view } : {}), ...(group ? { group } : {}) };
+export function searchFor(page: LibraryPage): LibraryQuery {
+  return { scope: scopeRequestOf(page.scope), status: page.status, q: page.q, sort: page.sort, direction: page.direction };
 }
-
-export const sortLabels: Readonly<Record<LibrarySort, Readonly<Record<SortDirection, string>>>> = {
-  updated: { desc: 'Más recientes primero', asc: 'Más antiguos primero' },
-  title: { asc: 'Título A–Z', desc: 'Título Z–A' },
-  state: { asc: 'Cambios pendientes primero', desc: 'Publicados primero' },
-  revision: { desc: 'Más revisiones primero', asc: 'Menos revisiones primero' },
-};
 
 export const clientLabel = (client: ClientRef) => client.name ?? client.clientId;
 export const absoluteTime = (at: Date) => `${at.toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })} UTC`;
