@@ -213,7 +213,7 @@ Every panel mutation is a server-rendered POST followed by a redirect, so the pa
 | Form | Request ID minted | Outcomes |
 | --- | --- | --- |
 | Publish | at render | published, conflict (409, observed state), uncertain (503) |
-| Delete | at the confirmation page | redirect, conflict (409), uncertain (503) |
+| Delete | at the confirmation page | redirect to its local `return` path, or `/` without one, conflict (409), uncertain (503) |
 | Move dialog and page | when it opens | moved, partial, invalid, conflict, slug conflict (form kept), uncertain |
 | Share dialog | per loaded view | confirmed, invalid, conflict, share limit, uncertain, denied |
 
