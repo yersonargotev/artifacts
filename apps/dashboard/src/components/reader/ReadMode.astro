@@ -7,6 +7,7 @@ import { groupCards } from './groups.ts';
 import { detachedRow, readerRows } from './rows.ts';
 import Panel from '../../layouts/Panel.astro';
 import StatusTabs from './StatusTabs.astro';
+import SortMenu from './SortMenu.astro';
 import ProjectPicker from './ProjectPicker.tsx';
 import type { PickerData } from './picker.ts';
 import ReaderPane from './ReaderPane.astro';
@@ -52,7 +53,7 @@ const picker: PickerData = {
     <section class="reader-list" aria-label="Lista de lectura">
       <div class="reader-filters">
         <StatusTabs page={page} query={query} />
-        <ProjectPicker data={JSON.stringify(picker)} client:load />
+        <div class="reader-filter-row"><ProjectPicker data={JSON.stringify(picker)} client:load /><SortMenu page={page} query={query} /></div>
       </div>
       {rows.length ? <nav class="reader-rows" aria-label="Artefactos">{groups.map((item) => <div class="reader-group">
         {item.project !== undefined && <h2><span class="project-dot" data-tone={item.project === null ? undefined : tone(item.project)} aria-hidden="true"></span><span>{item.project ?? 'Sin proyecto'}</span> <span class="reader-group-count">{item.cards.length}{paged && ' en esta página'}</span></h2>}

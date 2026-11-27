@@ -457,6 +457,10 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-
 .reader-filters { display: grid; flex: none; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--border-subtle); }
 .reader-filters .status-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
 .reader-filters .status-tabs a { gap: 4px; height: 24px; padding: 0 8px; border-radius: var(--r-full); font-size: var(--text-xs); }
+.reader-filter-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.reader-filter-row :is(.project-picker, .project-picker-trigger) { flex: 1; min-width: 0; }
+.reader-sort { flex: none; }
+.reader-sort > summary { height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-raised); }
 
 /* Read mode's project picker: a combobox button that opens a searchable popover, or a bottom sheet on a phone. */
 .project-picker { position: relative; }
@@ -553,6 +557,8 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-
   .reader { grid-template-columns: minmax(0, 1fr); }
   .reader-list { border-right: 0; border-bottom: 1px solid var(--border-subtle); }
   .reader-filters { padding-inline: 0; }
+  .reader-filter-row { padding-right: var(--gutter); }
+  .reader-sort > summary { height: 40px; }
   .reader-rows { max-height: 40dvh; }
   .reader-item, .reader-group h2 { padding-inline: 16px; }
   .reader-pagination { padding: 10px 16px; }
