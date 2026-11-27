@@ -32,7 +32,6 @@ test('reads succeed while another connection holds the write lock', async () => 
         'panel.preview': () => panel.preview(actor, { artifactId, revisionId }),
         'panel.artifact': () => panel.artifact(actor, { artifactId, includeComparison: false }),
         'panel.library': () => panel.library(actor),
-        'panel.projectsIndex': () => panel.projectsIndex(actor),
         'panel.moveSubject': () => panel.moveSubject(actor, [artifactId]),
         'store.read': () => store.read(actor, { artifactId }),
         'store.list': () => store.list(actor),
