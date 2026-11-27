@@ -488,8 +488,8 @@ try {
     assert(box.width >= 44 && box.height >= 44, `${await control.textContent()} is at least 44 px (${box.width}x${box.height})`);
   }
   assert.equal(await sheetList.isVisible(), false, 'the sheet starts closed');
-  const [barBox, paneBox, dockBox] = await Promise.all(['header.top-bar', '[data-reader-part=pane]', '[data-reader-part=dock]'].map((selector) => page.locator(selector).evaluate((element) => element.getBoundingClientRect().toJSON())));
-  assert(Math.abs(paneBox.top - barBox.bottom) <= 1 && Math.abs(paneBox.bottom - dockBox.top) <= 1, `the document pane spans from the top bar to the dock (${barBox.bottom}–${dockBox.top}, pane ${paneBox.top}–${paneBox.bottom})`);
+  const [barBox, stripBox, paneBox, dockBox] = await Promise.all(['header.top-bar', '[data-reader-strip]', '[data-reader-part=pane]', '[data-reader-part=dock]'].map((selector) => page.locator(selector).evaluate((element) => element.getBoundingClientRect().toJSON())));
+  assert(Math.abs(stripBox.top - barBox.bottom) <= 1 && Math.abs(paneBox.top - stripBox.bottom) <= 1 && Math.abs(paneBox.bottom - dockBox.top) <= 1, `the document pane spans from the strip under the top bar to the dock (${barBox.bottom}–${dockBox.top}, strip ${stripBox.top}–${stripBox.bottom}, pane ${paneBox.top}–${paneBox.bottom})`);
   assert.equal(Math.round(dockBox.bottom), 844, 'the dock sits at the bottom of the viewport');
   assert((await page.locator('iframe.reader-preview').evaluate((frame) => frame.getBoundingClientRect().height)) >= 600, 'the document fills the phone screen');
   await capture(page, 'read-sheet-closed-390');
@@ -804,6 +804,13 @@ try {
   assert.deepEqual([await unscripted.locator('[data-reader]').getAttribute('data-list'), await plainRows.isVisible(), await unscripted.locator('[data-list-toggle]').isVisible(), await unscripted.locator('[data-reader-edge]').isVisible()], ['closed', true, false, false], 'without JavaScript a closed cookie still shows the list, without the toggle or the edge');
   const plainRow = plainRows.locator('[data-reader-item]:not([aria-current])').first();
   const plainHref = await plainRow.getAttribute('href');
+  const plainId = await plainRow.getAttribute('data-artifact-id');
+  const plainSegment = unscripted.locator(`[data-reader-strip] a[data-artifact-id="${plainId}"]`);
+  assert.equal(await plainSegment.getAttribute('href'), plainHref, 'without JavaScript a segment links to its row URL');
+  await plainSegment.click();
+  await unscripted.waitForURL(`${app.dashboard}${plainHref}`);
+  assert.equal(await unscripted.locator('[data-reader-strip] a[aria-current=page]').getAttribute('data-artifact-id'), plainId, 'the loaded page marks that segment current');
+  await unscripted.goBack();
   await plainRow.click();
   await unscripted.waitForURL(`${app.dashboard}${plainHref}`);
   await unscripted.setViewportSize({ width: 390, height: 844 });
@@ -819,7 +826,95 @@ try {
   await Promise.all([unscripted.waitForNavigation(), unscripted.locator('[data-reader-part=dock]').getByRole('link', { name: 'Siguiente', exact: true }).click()]);
   assert.deepEqual(await current(unscripted), ['Notas sin publicar'], 'without JavaScript the dock Siguiente link loads the next row');
   await plainList.close();
-  checks.push('without JavaScript the list shows open even with panel_list=closed, hides the toggle and the edge, and its rows are plain links; at 390 px the list is page content above the dock, Lista and the scrim are hidden, and the dock links work');
+  checks.push('without JavaScript the list shows open even with panel_list=closed, hides the toggle and the edge, and its rows and strip segments are plain links to the same URLs; at 390 px the list is page content above the dock, Lista and the scrim are hidden, and the dock links work');
+
+  await mcp('artifacts_create', { requestId: randomUUID(), snapshot: snapshot('Nota suelta', 'Cuerpo de la nota suelta') });
+  const strips = await browser.newContext({ storageState: state, viewport: { width: 1440, height: 900 } });
+  const glance = active = await strips.newPage();
+  glance.on('pageerror', (error) => errors.push(error.message));
+  glance.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+  const strip = glance.getByRole('navigation', { name: 'Tira de lectura', exact: true });
+  const tip = strip.getByRole('tooltip', { includeHidden: true });
+  const segmentIds = () => strip.locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('data-artifact-id')));
+  const currentSegment = () => strip.locator('a[aria-current=page]').evaluateAll((links) => links.map((link) => link.getAttribute('aria-label')));
+  /** Each row's id, its project group, and the computed color of that group's dot, beside its segment's color and gap. */
+  const segmentsAndRows = () => glance.evaluate(() => [...document.querySelectorAll<HTMLAnchorElement>('[data-reader-strip] a')].map((segment) => {
+    const row = document.querySelector(`[data-reader-item][data-artifact-id="${segment.dataset.artifactId}"]`)!;
+    const group = row.closest('.reader-group')!;
+    return { href: segment.getAttribute('href'), rowHref: row.getAttribute('href'), group: group.querySelector('h2 > span:nth-of-type(2)')!.textContent, dot: getComputedStyle(group.querySelector('.project-dot')!).backgroundColor, color: getComputedStyle(segment).backgroundColor, gap: segment.hasAttribute('data-gap'), tabIndex: segment.tabIndex };
+  }));
+  await glance.goto(`${app.dashboard}/`);
+  const rowIds = await list(glance).locator('[data-reader-item]').evaluateAll((items) => items.map((item) => item.getAttribute('data-artifact-id')));
+  assert.equal(rowIds.length, 25);
+  assert.deepEqual(await segmentIds(), rowIds, 'the strip has one segment per row of the page, in list order');
+  assert.deepEqual(await currentSegment(), await current(glance), 'the selected row is the current segment');
+  const segments = await segmentsAndRows();
+  assert(segments.every(({ href, rowHref, tabIndex }) => href === rowHref && tabIndex === -1), 'each segment links where its row links and stays out of the tab order');
+  assert.deepEqual(segments.map(({ gap }) => gap), segments.map(({ group }, index) => index > 0 && group !== segments[index - 1]!.group), 'a gap opens exactly where the project changes');
+  assert(segments.some(({ group }) => group === 'Sin proyecto'), 'the page holds a row without a project');
+  for (const theme of ['light', 'dark']) {
+    await strips.addCookies([{ name: 'panel_theme', value: theme, url: app.dashboard }]);
+    await glance.reload();
+    const colored = await segmentsAndRows();
+    assert.deepEqual(colored.map(({ color }) => color), colored.map(({ dot }) => dot), `in the ${theme} theme each segment has its project's dot color, gray for Sin proyecto`);
+    assert(new Set(colored.map(({ color }) => color)).size >= 3, `in the ${theme} theme the projects have different colors`);
+  }
+  assert.equal(await strip.evaluate((element) => [element.getBoundingClientRect().height, element.getBoundingClientRect().top]).then(([height, top]) => height === 4 && top === 56), true, 'the strip rests 4 px tall directly under the top bar');
+  await glance.evaluate(() => { (window as Window & { stripDocument?: boolean }).stripDocument = true; });
+  const jump = strip.locator('a:not([aria-current])').nth(5);
+  const [targetId, targetTitle] = [await jump.getAttribute('data-artifact-id'), await jump.getAttribute('aria-label')];
+  const before = await current(glance);
+  await jump.click();
+  await glance.waitForFunction((id) => new URL(location.href).searchParams.get('artifact') === id, targetId);
+  assert.deepEqual([await current(glance), await barTitle(glance).locator('h1').textContent(), await currentSegment(), await glance.evaluate(() => (window as Window & { stripDocument?: boolean }).stripDocument)], [[targetTitle], targetTitle, [targetTitle], true], 'a segment click selects its artifact in the same document and updates the URL, the list, the bar, and the strip');
+  assert.equal(await tip.isHidden(), true, 'a click hides the title');
+  await glance.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await glance.keyboard.press('j');
+  await glance.waitForFunction((title) => document.querySelector('[data-reader-strip] a[aria-current]')?.getAttribute('aria-label') !== title, targetTitle);
+  assert.deepEqual(await currentSegment(), await current(glance), 'j moves the current segment with the list');
+  await glance.goBack();
+  await glance.waitForFunction((id) => new URL(location.href).searchParams.get('artifact') === id, targetId);
+  assert.deepEqual(await currentSegment(), [targetTitle], 'Back restores the current segment');
+  await glance.goBack();
+  await glance.waitForFunction(() => !new URL(location.href).searchParams.has('artifact'));
+  assert.deepEqual(await currentSegment(), before, 'Back to the bare list marks its first row again');
+
+  await glance.mouse.move(900, 600);
+  const hovered = strip.locator('a').nth(10);
+  const hoveredBox = (await hovered.boundingBox())!;
+  await glance.evaluate(() => {
+    const element = document.querySelector<HTMLElement>('[data-strip-tip]')!;
+    const started = performance.now();
+    new MutationObserver((_, observer) => { if (!element.hidden) { element.dataset.shownAfter = String(performance.now() - started); observer.disconnect(); } }).observe(element, { attributes: true, attributeFilter: ['hidden'] });
+  });
+  await glance.mouse.move(hoveredBox.x + hoveredBox.width / 2, hoveredBox.y + 2);
+  assert.equal(await tip.isHidden(), true, 'the title waits for the pointer to rest');
+  await tip.waitFor();
+  assert.equal(await tip.textContent(), await hovered.getAttribute('aria-label'), 'resting on a segment shows its title');
+  assert(Number(await tip.getAttribute('data-shown-after')) >= 250, `the title shows after 250 ms (${await tip.getAttribute('data-shown-after')} ms)`);
+  const [grown, tipBox, segmentBox] = await Promise.all([strip.evaluate((element) => element.getBoundingClientRect().height), tip.boundingBox(), hovered.boundingBox()]);
+  assert.equal(grown, 12, 'the hovered strip grows to 12 px');
+  assert(Math.abs(tipBox!.x + tipBox!.width / 2 - (segmentBox!.x + segmentBox!.width / 2)) <= 1 && tipBox!.y >= segmentBox!.y + segmentBox!.height, 'the title sits centered under its segment');
+  assert.equal(await strip.evaluate((element) => element.closest('[data-reader]')!.getBoundingClientRect().top), 56, 'the grown strip overlays the reader instead of pushing it down');
+  await capture(glance, 'strip-tooltip-1440');
+  const last = strip.locator('a').last();
+  const lastBox = (await last.boundingBox())!;
+  await glance.mouse.move(lastBox.x + lastBox.width - 2, lastBox.y + 6);
+  assert.equal(await tip.textContent(), await last.getAttribute('aria-label'), 'while shown, the title follows the pointer at once');
+  assert((await tip.boundingBox())!.x + (await tip.boundingBox())!.width <= 1440 - 8, 'the title stays inside the viewport at the right edge');
+  await glance.mouse.move(900, 600);
+  await tip.waitFor({ state: 'hidden' });
+  assert.equal(await strip.evaluate((element) => getComputedStyle(element).transitionProperty), 'height', 'the strip animates its height by default');
+  await glance.emulateMedia({ reducedMotion: 'reduce' });
+  const [reducedProperty, reducedDuration] = await strip.evaluate((element) => [getComputedStyle(element).transitionProperty, getComputedStyle(element).transitionDuration]);
+  assert(!reducedProperty!.split(', ').includes('height') || reducedDuration!.split(', ').every((duration) => duration === '0s'), `with reduced motion the strip has no height transition (${reducedProperty} ${reducedDuration})`);
+  await glance.emulateMedia({ reducedMotion: 'no-preference' });
+  await glance.setViewportSize({ width: 390, height: 844 });
+  await strip.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
+  assert.deepEqual(await strip.evaluate((element) => [element.getBoundingClientRect().height, getComputedStyle(element).pointerEvents, element.getBoundingClientRect().top]), [3, 'none', 52], 'at 390 px the strip is 3 px under the top bar and takes no pointer');
+  await capture(glance, 'strip-390');
+  await strips.close();
+  checks.push('the reading strip has one segment per row in list order, each linking where its row links and out of the tab order, with the selected one current and a gap where the project changes; its colors match the list\'s project dots in light and dark, gray for Sin proyecto; a segment click, j, and Back move the selection in the same document with the URL, list, bar, and strip; resting 250 ms shows the hovered title centered under it and inside the viewport while the strip grows over the reader; reduced motion removes the height transition; and at 390 px it is 3 px with no pointer events');
 
   assert.deepEqual(errors, []);
   await json('result.json', { status: 'passed', browser: browser.version(), checks, errors });
