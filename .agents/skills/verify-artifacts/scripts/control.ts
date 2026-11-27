@@ -21,6 +21,7 @@ import { driveSearch } from './search.ts';
 import { driveLinks } from './links.ts';
 import { driveBatch } from './batch.ts';
 import { observeMoveReadiness, waitForMoveReadiness } from './move-readiness.ts';
+import { readRow, readRows, readingList } from './read-mode.ts';
 import { fixture, grant } from '../../../../tests/helpers.ts';
 import { createArtifactStore } from '../../../../packages/artifacts/src/index.ts';
 import { createPublicationApp } from '../../../../apps/publication/src/http.ts';
@@ -425,8 +426,6 @@ async function drive(feature: Feature) {
       browser = await chromium.launch({ channel: 'chrome', headless: !args.includes('--headed') });
       context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...(feature === 'screens' && args.includes('--headed') ? { recordVideo: { dir: join(directory, 'video'), size: { width: 1440, height: 900 } } } : {}) });
       if (feature === 'screens' || feature === 'projects' || feature === 'slugs') await observeMoveReadiness(context);
-      // The panel lists artifacts in a table by default; these recipes prove the card view, and screens captures the default table.
-      if (feature !== 'screens') await context.addCookies([{ name: 'panel_view', value: 'cards', domain: 'localhost', path: '/' }]);
       await context.tracing.start({ screenshots: true, snapshots: true });
       const page = await context.newPage();
       const browserVersion = browser.version();
@@ -460,14 +459,15 @@ async function drive(feature: Feature) {
           checks.push(label);
         }
         await login(page);
-        await page.getByRole('heading', { level: 1, name: 'Biblioteca', exact: true }).waitFor();
+        await readingList(page).waitFor();
+        const heading = (name: string) => (page: Page) => page.getByRole('heading', { level: 1, name, exact: true });
         const screens = [
-          { name: 'library', path: '/', heading: 'Biblioteca' },
-          { name: 'projects', path: '/projects', heading: 'Proyectos' },
-          { name: 'project', path: '/?project=Alpha', heading: 'Alpha' },
-          { name: 'detail', path: `/artifacts/${detail.artifactId}`, heading: detail.revision.snapshot.metadata.title },
-          { name: 'move', path: `/move?artifactId=${detail.artifactId}`, heading: 'Mover a proyecto' },
-          { name: 'delete', path: `/artifacts/${detail.artifactId}/delete`, heading: 'Eliminar artefacto' },
+          { name: 'read', path: '/', ready: readingList },
+          { name: 'projects', path: '/projects', ready: heading('Proyectos') },
+          { name: 'project', path: '/?project=Alpha', ready: readingList },
+          { name: 'detail', path: `/artifacts/${detail.artifactId}`, ready: heading(detail.revision.snapshot.metadata.title) },
+          { name: 'move', path: `/move?artifactId=${detail.artifactId}`, ready: heading('Mover a proyecto') },
+          { name: 'delete', path: `/artifacts/${detail.artifactId}/delete`, ready: heading('Eliminar artefacto') },
         ];
         for (const screen of screens) for (const viewport of screenViewports) {
           const label = `screens-${screen.name}-${viewport.width}`;
@@ -475,23 +475,17 @@ async function drive(feature: Feature) {
           await record(`Open ${label}`, { path: screen.path, viewport });
           const response = await page.goto(`${instance.panel}${screen.path}`);
           assert.equal(response?.status(), 200, `${label} responds successfully`);
-          await page.getByRole('heading', { level: 1, name: screen.heading, exact: true }).waitFor();
+          await screen.ready(page).waitFor();
+          if (screen.name === 'read') assert.equal(await readingList(page).locator('[data-reader-item]').count(), 12, 'Read mode lists all 12 seeded artifacts');
+          if (screen.name === 'project') assert.deepEqual((await readRows(page)).map(([title]) => title).sort(), ['Alpha delivery', 'Alpha notes', 'Alpha overview'], 'Alpha read mode lists only Alpha artifacts');
           if (screen.name === 'detail') await page.frameLocator('.preview').getByRole('heading', { name: 'Verification revision 2', exact: true }).waitFor();
           await capture(page, label);
           await checkScreen(page, label);
           checks.push(label);
-          if (screen.name === 'project') {
-            const selected = `screens-selection-${viewport.width}`;
-            await page.getByRole('checkbox', { name: 'Seleccionar Alpha overview', exact: true }).check();
-            await page.getByRole('checkbox', { name: 'Seleccionar Alpha delivery', exact: true }).check();
-            await page.locator('[data-selection-count]').getByText('2 seleccionados', { exact: true }).waitFor();
-            assert.deepEqual((await page.locator('#selection').evaluate((form) => new FormData(form as HTMLFormElement).getAll('artifactId'))).sort(), seeded.filter((item) => ['Alpha overview', 'Alpha delivery'].includes(item.revision.snapshot.metadata.title)).map((item) => item.artifactId).sort());
-            await capture(page, selected);
-            await checkScreen(page, selected);
-            checks.push(selected);
+          if (screen.name === 'detail') {
             await waitForMoveReadiness(page);
-            await page.getByRole('button', { name: 'Mover a otro proyecto', exact: true }).press('Enter');
-            await page.getByRole('dialog').getByRole('heading', { name: 'Mover 2 artefactos', exact: true }).waitFor();
+            await page.locator('.facts-card').getByRole('link', { name: 'Mover', exact: true }).press('Enter');
+            await page.getByRole('dialog').getByRole('heading', { name: 'Mover 1 artefacto', exact: true }).waitFor();
             assert.deepEqual(await page.getByRole('dialog').locator('[data-variant="primary"]').filter({ visible: true }).allTextContents(), ['Mover']);
             await page.getByRole('dialog').getByLabel('Proyecto', { exact: true }).fill('New project');
             await page.getByRole('option', { name: 'Crear proyecto «New project»', exact: true }).waitFor();
@@ -505,7 +499,7 @@ async function drive(feature: Feature) {
         }
       } else if (feature === 'identity') {
         await login(page);
-        await page.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
+        await readingList(page).waitFor();
         await record('Open Mi cuenta', {});
         await page.locator('summary[aria-label="Mi cuenta"]').click();
         await page.getByTestId('user-id').waitFor();
@@ -530,7 +524,7 @@ async function drive(feature: Feature) {
         await capture(page, 'panel-logged-out');
         await record('Reenter panel through central SSO', {});
         await page.getByRole('link', { name: 'Iniciar sesión', exact: true }).click();
-        await page.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
+        await readingList(page).waitFor();
         await record('Open Mi cuenta', {});
         await page.locator('summary[aria-label="Mi cuenta"]').click();
         await page.getByTestId('user-id').waitFor();
@@ -548,7 +542,7 @@ async function drive(feature: Feature) {
       } else if (feature === 'design') {
         await driveDesign({ page, context, instance, directory, checks, call, login, capture: (page, label) => capture(page, label, false), record, json });
       } else if (feature === 'projects') {
-        await driveProjects({ page, browser, context, instance, directory, root, cliEnv: { PATH: process.env.PATH, HOME: cliState, ARTIFACTS_SERVER: instance.api, ARTIFACTS_STATE_DIR: cliState, ARTIFACTS_ACCESS_TOKEN: credentials.restAccessToken }, firstSnapshot, secondSnapshot, recordVideo: args.includes('--record-video'), checks, call, ok, login, capture, checkScreen, record, json });
+        await driveProjects({ page, browser, context, instance, directory, firstSnapshot, secondSnapshot, recordVideo: args.includes('--record-video'), checks, call, ok, login, capture, checkScreen, record, json });
       } else if (feature === 'slugs') {
         await driveSlugs({ page, panel: instance.panel, directory, firstSnapshot, checks, call, cli, ok, login, capture, record });
       } else if (feature === 'links') {
@@ -559,7 +553,7 @@ async function drive(feature: Feature) {
         await driveSharing({ page, browser, firstSnapshot, checks, call, account, login, capture, record });
       } else {
         const created = artifactReadSchema.parse(await call('artifacts_create', { requestId: randomUUID(), snapshot: firstSnapshot }));
-        let libraryDemo: { artifact: ReturnType<typeof artifactReadSchema.parse>; publication: ReturnType<typeof publishResultSchema.parse> } | undefined;
+        let readDemo: { artifact: ReturnType<typeof artifactReadSchema.parse>; publication: ReturnType<typeof publishResultSchema.parse> } | undefined;
         if (feature === 'preview') {
           const demoSnapshot = {
             metadata: { title: 'Guía de revisión de entregas', description: 'Criterios y notas guardados para revisar una entrega.' },
@@ -569,7 +563,7 @@ async function drive(feature: Feature) {
           const demo = artifactReadSchema.parse(await call('artifacts_create', { requestId: randomUUID(), snapshot: demoSnapshot }));
           const publication = publishResultSchema.parse(await call('artifacts_publish', { requestId: randomUUID(), artifactId: demo.artifactId, revisionId: demo.revision.id, expectedPublicationVersion: 0 }));
           const pending = artifactReadSchema.parse(await call('artifacts_update', { requestId: randomUUID(), artifactId: demo.artifactId, expectedRevisionId: demo.revision.id, snapshot: { ...demoSnapshot, metadata: { ...demoSnapshot.metadata, description: 'Criterios actualizados, pendientes de publicación.' } } }));
-          libraryDemo = { artifact: pending, publication };
+          readDemo = { artifact: pending, publication };
           await call('artifacts_create', { requestId: randomUUID(), snapshot: { ...demoSnapshot, metadata: { title: 'Notas para publicar una entrega', description: 'Un borrador para la próxima entrega.' } } });
           const complete = artifactReadSchema.parse(await call('artifacts_create', { requestId: randomUUID(), snapshot: { ...demoSnapshot, metadata: { title: 'Resumen de decisiones del proyecto y referencias para el equipo', description: 'Decisiones retenidas y listas para consultar.' } } }));
           await call('artifacts_publish', { requestId: randomUUID(), artifactId: complete.artifactId, revisionId: complete.revision.id, expectedPublicationVersion: 0 });
@@ -623,81 +617,70 @@ async function drive(feature: Feature) {
           checks.push('Real MCP publication versions retain stable URL', 'Browser login and viewer admission', 'Published iframe interaction', 'Exact attachment bytes', 'Anonymous document login and attachment 401');
         } else {
           await login(page);
-          await page.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
-          await capture(page, 'artifact-grid');
-          if (libraryDemo) {
-            assert.equal(await page.locator('.artifact-card').count(), 4);
-            assert.equal(await page.locator('.artifact-card .artifact-status[data-state=pending]').count(), 1);
+          await readingList(page).waitFor();
+          await capture(page, 'read-list');
+          if (readDemo) {
+            const rows = readingList(page).locator('[data-reader-item]');
+            assert.equal(await rows.count(), 4, 'Read mode lists the four artifacts');
+            assert.equal(await rows.locator('.artifact-status[data-state=pending]').count(), 1, 'One row shows pending changes');
+            const filters = page.getByRole('navigation', { name: 'Filtrar por publicación', exact: true });
             for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mobile', { width: 390, height: 844 }]] as const) {
               await page.setViewportSize(viewport);
               await page.goto(instance.panel);
               await page.getByRole('searchbox', { name: 'Buscar artefactos', exact: true }).fill('entrega');
               await page.getByRole('button', { name: 'Buscar', exact: true }).click();
-              await page.waitForURL((url) => url.searchParams.get('q') === 'entrega');
-              assert.equal(await page.locator('.artifact-card').count(), 2);
-              await record('Search library by title', { viewport: name, query: 'entrega', results: 2 });
-              const filters = page.getByRole('navigation', { name: 'Filtrar por publicación', exact: true });
-              for (const label of ['Todos (2)', 'Publicados (0)', 'Sin publicar (1)', 'Cambios pendientes (1)']) assert.equal(await filters.getByRole('link', { name: label, exact: true }).count(), 1);
+              await page.waitForURL((url) => url.pathname === '/' && url.searchParams.get('q') === 'entrega');
+              assert.equal(await rows.count(), 2, 'Search by title narrows read mode to two rows');
+              await record('Search read mode by title', { viewport: name, query: 'entrega', results: 2 });
+              for (const label of ['Todos (2)', 'Publicados (0)', 'Sin publicar (1)', 'Pendientes (1)']) assert.equal(await filters.getByRole('link', { name: label, exact: true }).count(), 1, `Status tab ${label}`);
               await filters.getByRole('link', { name: /^Publicados \(/ }).click();
               await page.waitForURL((url) => url.searchParams.get('status') === 'published');
-              assert.equal(new URL(page.url()).searchParams.get('q'), 'entrega');
-              assert.equal(await page.locator('.artifact-card').count(), 0);
-              await page.getByRole('heading', { name: 'No hay resultados', exact: true }).waitFor();
+              assert.equal(new URL(page.url()).searchParams.get('q'), 'entrega', 'The status tab keeps the query');
+              await readingList(page).getByText('No hay artefactos con estos filtros.', { exact: true }).waitFor();
+              assert.equal(await rows.count(), 0);
               await record('Current-publication filter excludes pending revisions', { viewport: name, all: 2, published: 0, pending: 1, unpublished: 1 });
-              await filters.getByRole('link', { name: /^Cambios pendientes \(/ }).click();
+              await filters.getByRole('link', { name: /^Pendientes \(/ }).click();
               await page.waitForURL((url) => url.searchParams.get('status') === 'pending');
-              assert.equal(await page.locator('.artifact-card .artifact-status[data-state=pending]').count(), 1);
-              await page.locator('.artifact-card').getByRole('link', { name: 'Guía de revisión de entregas', exact: true }).waitFor();
+              assert.deepEqual((await readRows(page)).map(([title]) => title), ['Guía de revisión de entregas'], 'Pendientes lists the pending artifact');
               await filters.getByRole('link', { name: /^Sin publicar \(/ }).click();
               await page.waitForURL((url) => url.searchParams.get('status') === 'unpublished');
-              assert.equal(await page.locator('.artifact-card').count(), 1);
-              await page.getByRole('link', { name: 'Notas para publicar una entrega', exact: true }).waitFor();
-              await page.getByRole('searchbox', { name: 'Buscar artefactos', exact: true }).fill('no-match-library-proof');
+              assert.deepEqual((await readRows(page)).map(([title]) => title), ['Notas para publicar una entrega'], 'Sin publicar lists the draft');
+              await page.getByRole('searchbox', { name: 'Buscar artefactos', exact: true }).fill('no-match-read-proof');
               await page.getByRole('button', { name: 'Buscar', exact: true }).click();
-              await page.getByRole('heading', { name: 'No hay resultados', exact: true }).waitFor();
-              assert.equal(await page.locator('.artifact-card').count(), 0);
-              assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-              await capture(page, `library-no-results-${name}`);
+              await readingList(page).getByText('No hay artefactos con estos filtros.', { exact: true }).waitFor();
+              assert.equal(await rows.count(), 0);
+              assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'The empty result does not overflow');
+              await capture(page, `read-no-results-${name}`);
               await page.goBack();
-              await page.getByRole('link', { name: 'Notas para publicar una entrega', exact: true }).waitFor();
-              assert.equal(new URL(page.url()).searchParams.get('q'), 'entrega');
-              await page.getByRole('link', { name: 'Limpiar filtros', exact: true }).click();
+              await readRow(page, 'Notas para publicar una entrega').waitFor();
+              assert.equal(new URL(page.url()).searchParams.get('q'), 'entrega', 'Back restores the previous query');
+              await page.getByRole('searchbox', { name: 'Buscar artefactos', exact: true }).fill('no-match-read-proof');
+              await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+              await readingList(page).getByRole('link', { name: 'Limpiar filtros', exact: true }).click();
               await page.waitForURL(`${instance.panel}/`);
-              assert.equal(await page.locator('.artifact-card').count(), 4);
-              await record('Filter, recover empty results and restore library', { viewport: name, statuses: ['published', 'pending', 'unpublished'], restoredResults: 4 });
+              assert.equal(await rows.count(), 4, 'Limpiar filtros restores the four rows');
+              await record('Filter, recover empty results and restore read mode', { viewport: name, statuses: ['published', 'pending', 'unpublished'], restoredResults: 4 });
             }
-            await page.setViewportSize({ width: 1440, height: 900 });
-            checks.push('Library search combines with publication filters at desktop and mobile', 'No-match state, browser Back and clear filters recover the library');
-            const cardTrigger = page.getByRole('button', { name: 'Menú de Guía de revisión de entregas', exact: true });
-            await cardTrigger.focus();
-            await cardTrigger.press('Space');
-            await page.waitForFunction(() => document.activeElement?.textContent === 'Ver artefacto');
-            await page.keyboard.press('ArrowDown');
-            assert.equal(await page.getByRole('menuitem', { name: 'Compartir', exact: true }).evaluate((item) => item === document.activeElement), true);
-            await page.keyboard.press('ArrowDown');
-            assert.equal(await page.getByRole('menuitem', { name: 'Descargar revisión más reciente', exact: true }).evaluate((item) => item === document.activeElement), true);
-            assert.equal(new URL((await page.getByRole('menuitem', { name: 'Descargar revisión más reciente', exact: true }).getAttribute('href'))!, instance.panel).searchParams.get('revisionId'), libraryDemo.artifact.revision.id);
-            assert.equal(await page.getByRole('menuitem', { name: 'Abrir publicación', exact: true }).getAttribute('href'), libraryDemo.publication.url);
-            await capture(page, 'artifact-grid-menu');
-            await page.keyboard.press('Escape');
-            await page.getByRole('menu').waitFor({ state: 'hidden' });
-            await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Menú de Guía de revisión de entregas');
-            assert.equal(await cardTrigger.evaluate((trigger) => trigger === document.activeElement), true);
-            await page.setViewportSize({ width: 390, height: 844 });
-            await page.goto(instance.panel);
-            await page.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
-            assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-            await capture(page, 'artifact-grid-mobile');
-            await page.getByRole('button', { name: 'Menú de Guía de revisión de entregas', exact: true }).click();
-            const menuBounds = await page.getByRole('menu').boundingBox();
-            assert(menuBounds && menuBounds.x >= 0 && menuBounds.x + menuBounds.width <= 390);
-            await capture(page, 'artifact-grid-mobile-menu');
-            await page.keyboard.press('Escape');
+            checks.push('Read mode search combines with publication filters at desktop and mobile', 'No-match state, browser Back and Limpiar filtros recover the list');
+            for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mobile', { width: 390, height: 844 }]] as const) {
+              await page.setViewportSize(viewport);
+              await page.goto(instance.panel);
+              await readRow(page, 'Guía de revisión de entregas').click();
+              const pane = page.locator('[data-reader-pane]');
+              await pane.getByRole('heading', { level: 2, name: 'Guía de revisión de entregas', exact: true }).waitFor();
+              assert.equal(await pane.getByRole('link', { name: 'Abrir publicación', exact: true }).getAttribute('href'), readDemo.publication.url, 'The pane links the stable publication');
+              assert.equal(await pane.getByRole('button', { name: `Publicar rev. ${readDemo.artifact.revision.sequence}`, exact: true }).count(), 1, 'The pane offers to publish the pending head');
+              assert.equal(await pane.getByRole('link', { name: 'Detalle', exact: true }).getAttribute('href'), `/artifacts/${readDemo.artifact.artifactId}`, 'The pane links the detail');
+              assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Read mode does not overflow at ${viewport.width}px`);
+              await capture(page, `read-pending-${name}`);
+            }
             await page.setViewportSize({ width: 1440, height: 900 });
             await page.goto(instance.panel);
           }
-          await record('Choose Verification artifact from list', {});
-          await page.getByRole('link', { name: 'Verification artifact', exact: true }).click();
+          await record('Choose Verification artifact from read mode and open Detalle', {});
+          await readRow(page, 'Verification artifact').click();
+          await page.locator('[data-reader-pane]').getByRole('heading', { level: 2, name: 'Verification artifact', exact: true }).waitFor();
+          await page.locator('[data-reader-pane]').getByRole('link', { name: 'Detalle', exact: true }).click();
           await page.getByRole('heading', { name: 'Historial', exact: true }).waitFor();
           assert.equal(await page.locator('.revision-list li').count(), 2);
           await page.frameLocator('.preview').getByRole('heading', { name: 'Verification revision 2', exact: true }).waitFor();
@@ -741,30 +724,31 @@ async function drive(feature: Feature) {
             await page.evaluate(async () => { await document.fonts.ready; await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))); });
             assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
             await capture(page, 'preview-r2-mobile');
-            if (libraryDemo) {
-              const demoUrl = `${instance.panel}/artifacts/${libraryDemo.artifact.artifactId}?${new URLSearchParams({ revisionId: libraryDemo.artifact.revision.id })}`;
+            if (readDemo) {
+              const demoUrl = `${instance.panel}/artifacts/${readDemo.artifact.artifactId}?${new URLSearchParams({ revisionId: readDemo.artifact.revision.id })}`;
               for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mobile', { width: 390, height: 844 }]] as const) {
                 await page.setViewportSize(viewport);
                 await page.goto(demoUrl);
                 await page.frameLocator('.preview').getByRole('heading', { name: 'Revisar una entrega', exact: true }).waitFor();
                 await capture(page, `demo-detail-${name}`);
                 await page.getByRole('button', { name: 'Menú de Guía de revisión de entregas', exact: true }).click();
+                assert.equal(new URL((await page.getByRole('menuitem', { name: `Descargar revisión ${readDemo.artifact.revision.sequence}`, exact: true }).getAttribute('href'))!, instance.panel).searchParams.get('revisionId'), readDemo.artifact.revision.id, 'The detail menu downloads the exact head revision');
                 await capture(page, `demo-detail-menu-${name}`);
                 await page.keyboard.press('Escape');
-                await page.goto(libraryDemo.publication.url);
+                await page.goto(readDemo.publication.url);
                 await page.frameLocator('main > iframe').getByRole('heading', { name: 'Revisar una entrega', exact: true }).waitFor();
                 await capture(page, `demo-publication-${name}`);
-                const home = page.getByRole('link', { name: 'Volver a la biblioteca', exact: true });
+                const home = page.getByRole('link', { name: 'Volver al panel', exact: true });
                 assert.equal(await home.getAttribute('href'), `${instance.panel}/`);
                 const homeBounds = await home.boundingBox();
                 assert(homeBounds && homeBounds.width >= 44 && homeBounds.height >= 44);
-                await record('Return from publication to library', { viewport: name, destination: instance.panel });
+                await record('Return from publication to read mode', { viewport: name, destination: instance.panel });
                 await home.click();
-                await page.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
+                await readingList(page).waitFor();
                 assert.equal(new URL(page.url()).origin, instance.panel);
-                assert.equal(await page.locator('.artifact-card').count(), 4);
+                assert.equal(await readingList(page).locator('[data-reader-item]').count(), 4, 'The publication home returns to read mode with four rows');
               }
-              checks.push('Real MCP library drafts, publication and pending state', 'Card menu keyboard, exact-head download and stable publication links', 'Library desktop and 390px cards and menu without overflow', 'Publication home returns to authenticated library at both viewports');
+              checks.push('Real MCP drafts, publication and pending state in read mode', 'Reader pane stable publication, pending publish and detail links at desktop and 390px', 'Detail menu downloads the exact head revision', 'Publication home returns to authenticated read mode at both viewports');
             }
             checks.push('Real MCP creates two retained revisions', 'Panel list and history select each revision', 'Interaction inside actual sandbox iframe', 'Desktop and 390px mobile without page overflow');
           }

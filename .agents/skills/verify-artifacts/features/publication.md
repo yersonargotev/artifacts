@@ -6,7 +6,7 @@ An owner opens a published artifact at one stable authenticated URL, interacts w
 
 ## Sub-features
 
-- `publication-navigation` returns to the library or the current project from the viewer header. It is covered by the extended artifact browser proof.
+- `publication-navigation` returns to read mode or the current project from the viewer header. It is covered by the extended artifact browser proof.
 - `publication-open` completes the panel/account handoff to the protected publication.
 - `publication-interaction` interacts with the served sandboxed publication frame.
 - `publication-stable-url` shows the new selected revision at the unchanged URL.
@@ -20,7 +20,7 @@ An owner opens a published artifact at one stable authenticated URL, interacts w
 - After `artifacts_publish`, open its returned stable URL.
 - In an artifact's panel detail page, the header exposes `Abrir publicación` when the selected revision is published. The title menu also links to the current publication. To select another publication, open that retained revision and choose its `Publicar revisión N` button.
 - If signed out, complete the account login and return to the original publication.
-- Choose the home icon named `Volver a la biblioteca` to open the library. An assigned artifact shows its project between home and title in the same compact row. Choose `Volver al proyecto <name>` to open that project. Reloading after a move updates this destination without republishing. Unfiled artifacts omit the project link.
+- Choose the home icon named `Volver al panel` to open read mode. An assigned artifact shows its project between home and title in the same compact row. Choose `Volver al proyecto <name>` to open that project. Reloading after a move updates this destination without republishing. Unfiled artifacts omit the project link.
 - Interact with the document inside the frame titled `Contenido del artefacto`.
 - Open the viewer title menu, then its native `Archivos` disclosure. Choose a filename link under the `Archivos adjuntos` navigation region. The bounded menu overlays the document without changing the header height. The adjacent `Información` disclosure exposes the complete title, description and revision provenance.
 - Reload the bookmarked URL after another retained revision is published.

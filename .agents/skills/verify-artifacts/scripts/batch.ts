@@ -4,6 +4,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Page } from 'playwright';
 import { artifactReadSchema, batchResultSchema, searchResultSchema } from '../../../../packages/contracts/src/index.ts';
+import { readRows, readingList } from './read-mode.ts';
 
 type CliResult = { code: number | null; stdout: string; stderr: string };
 interface BatchDrive {
@@ -108,9 +109,10 @@ export async function driveBatch({ page, panel, directory, checks, call, cli, ok
   assert.deepEqual(editedLog.revision.snapshot, markdown('Log', '# Log\n\n- Ingesta de la charla de Karpathy.\n- Ingesta del taller de Sabaneta.\n'), 'The edit changes the log text and keeps its title, description, and kind');
 
   await login(page);
-  await page.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
-  for (const title of ['Karpathy', 'RAG', 'Agents']) assert.equal(await page.locator('.artifact-card').filter({ has: page.getByRole('link', { name: title, exact: true }) }).filter({ hasText: 'Mi-Wiki' }).count(), 1, `The library shows the batch page ${title}`);
-  await capture(page, 'batch-library');
+  await readingList(page).waitFor();
+  const rows = await readRows(page);
+  for (const title of ['Karpathy', 'RAG', 'Agents']) assert.equal(rows.filter(([row, project]) => row === title && project === 'Mi-Wiki').length, 1, `Read mode lists the batch page ${title} under Mi-Wiki`);
+  await capture(page, 'batch-read');
   await record('Open the index detail', { artifactId: index.artifactId });
   await page.goto(`${panel}/artifacts/${encodeURIComponent(index.artifactId)}`);
   const preview = page.frameLocator('.preview');
@@ -125,5 +127,5 @@ export async function driveBatch({ page, panel, directory, checks, call, cli, ok
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'The 390px index detail does not overflow');
   await capture(page, 'batch-index-390');
 
-  checks.push('Source CLI batch over REST creates three pages and updates the index, the log, and a page created earlier in the batch', 'HTTP MCP reads show the batch heads and sequences, without publication', 'CLI retry replays the batch receipt', 'A stale batch exits 1 with conflict at its index and commits nothing', 'HTTP MCP and CLI search find batch text and not replaced text', 'A colliding batch move exits 1 with slug_conflict at its index and moves nothing', 'A CLI batch moves a page, updates it and the index by its new slug, and MCP and CLI search return it under that slug', 'A CLI batch edit by project and slug appends to the log beside a create, and MCP reads the merged head on the prior one', 'The panel library shows the batch pages, and the rendered index links resolve to them with no Enlaces section at desktop and 390px');
+  checks.push('Source CLI batch over REST creates three pages and updates the index, the log, and a page created earlier in the batch', 'HTTP MCP reads show the batch heads and sequences, without publication', 'CLI retry replays the batch receipt', 'A stale batch exits 1 with conflict at its index and commits nothing', 'HTTP MCP and CLI search find batch text and not replaced text', 'A colliding batch move exits 1 with slug_conflict at its index and moves nothing', 'A CLI batch moves a page, updates it and the index by its new slug, and MCP and CLI search return it under that slug', 'A CLI batch edit by project and slug appends to the log beside a create, and MCP reads the merged head on the prior one', 'Read mode lists the batch pages under Mi-Wiki, and the rendered index links resolve to them with no Enlaces section at desktop and 390px');
 }
