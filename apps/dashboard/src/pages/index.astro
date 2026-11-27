@@ -9,10 +9,12 @@ import Welcome from '../components/shell/Welcome.astro';
 const identity = Astro.locals.identity;
 const read = async (identity: PanelIdentity) => {
   const { artifactId, at, offset, ...query } = readReaderUrl(Astro.url);
-  const { panel } = await getRuntime();
+  const { panel, artifacts } = await getRuntime();
   const actor = panelActor(identity);
-  const snapshot = await panel.library(actor, query);
-  const reading = { snapshot, cursor: query.cursor, artifactId, at, offset, detached: undefined };
+  // Shared artifacts are not the owner's, so no scope, search, status, or later page describes them.
+  const listsShared = query.scope.kind === 'all' && !query.q && query.status === 'all' && !query.cursor;
+  const [snapshot, shared] = await Promise.all([panel.library(actor, query), listsShared ? artifacts.listSharedWithMe(actor).then(({ items }) => items) : []]);
+  const reading = { snapshot, cursor: query.cursor, artifactId, at, offset, detached: undefined, shared };
   if (!artifactId || snapshot.page.cards.some((card) => card.artifactId === artifactId)) return reading;
   // A shared link can name an artifact on another page of the list, so its head comes from the detail read.
   const { detail } = await panel.artifact(actor, { artifactId, includeComparison: false });
