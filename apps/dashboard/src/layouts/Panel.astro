@@ -36,7 +36,9 @@ const palette: PaletteData = { artifacts, projects: (workspace?.projects ?? []).
     {identity && <Rail identity={identity} authUrl={authUrl} location={location} theme={theme} reader={reader} />}
     <div class="app-column">
       {identity ? <header class="top-bar">
-        {location.kind === 'projects' ? <h1 id="page-title">{title}</h1> : <Breadcrumb location={location} title={title ?? ''} tone={tone} />}
+        {location.kind === 'projects' ? <h1 id="page-title">{title}</h1> : location.kind === 'read' ? <>
+          <Breadcrumb location={location} title={title ?? ''} tone={tone} heading /><h1 id="page-title">{title}</h1>
+        </> : <Breadcrumb location={location} title={title ?? ''} tone={tone} />}
         <SearchForm query={query} />
       </header> : <header class="panel-header"><a class="wordmark" href="/">Artifacts</a></header>}
       <main class="panel-main" id="main-content" data-flush={flush ? '' : undefined}><slot /></main>

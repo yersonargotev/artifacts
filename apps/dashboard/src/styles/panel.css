@@ -124,7 +124,7 @@ body:not(.app-shell) .app-column { padding: 0; }
 .top-bar { position: fixed; inset: 0 0 auto 56px; z-index: 10; display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 20px; border-bottom: 1px solid var(--border-subtle); background: var(--bg); }
 .top-bar h1 { min-width: 0; margin: 0; overflow: hidden; font-size: var(--text-xl); font-weight: 650; letter-spacing: -.02em; text-overflow: ellipsis; white-space: nowrap; }
 .breadcrumb { min-width: 0; color: var(--text-3); font-size: var(--text-sm); }
-.breadcrumb ol { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.breadcrumb ol { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; padding: 0; list-style: none; }
 .breadcrumb li { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .breadcrumb li:first-child { flex: none; }
 .breadcrumb a, .breadcrumb [aria-current] { display: inline-flex; align-items: center; gap: 6px; min-width: 0; text-decoration: none; }
@@ -498,7 +498,7 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-
 .reader-shell .panel-main { display: flex; flex: 1; max-width: none; min-height: 0; padding: 0; }
 .reader { display: grid; flex: 1; grid-template-columns: 388px minmax(0, 1fr); min-width: 0; min-height: 0; }
 .reader-list { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--border-subtle); }
-.reader-filters { display: grid; flex: none; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--border-subtle); }
+.reader-filters { display: grid; flex: none; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--border-subtle); }
 .reader-filters .status-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
 .reader-filters .status-tabs a { gap: 4px; height: 24px; padding: 0 8px; border-radius: var(--r-full); font-size: var(--text-xs); }
 
@@ -583,7 +583,7 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-
 @media (max-width: 760px) {
   .reader-shell .app-column { height: auto; }
   .reader-shell .panel-main { display: block; }
-  .breadcrumb:has(+ h1) { max-width: none; }
+  .breadcrumb:has(+ h1) { max-width: 100%; }
   .reader { grid-template-columns: minmax(0, 1fr); }
   .reader-list { border-right: 0; border-bottom: 1px solid var(--border-subtle); }
   .reader-filters { padding-inline: 0; }
