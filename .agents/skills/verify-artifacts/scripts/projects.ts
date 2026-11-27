@@ -248,7 +248,8 @@ export async function driveProjects({ page, browser, context, instance, director
   assert.equal(betaAfter.headRevisionId, betaBefore.headRevisionId);
   assert.deepEqual(betaAfter.publication, betaBefore.publication);
   await page.goto(`${instance.panel}/?project=Beta`);
-  await readingList(page).getByText('Aún no hay artefactos aquí.', { exact: true }).waitFor();
+  await readingList(page).getByText('Este proyecto no tiene artefactos.', { exact: true }).waitFor();
+  assert.equal(await readingList(page).locator('.create-here code').textContent(), "artifacts create --snapshot snapshot.json --project 'Beta'", 'A vanished project shows the command to create in it');
   assert.equal((await choices()).some(([name]) => String(name).startsWith('Beta')), false, 'The project picker drops a project after its last member moves');
   await capture(page, 'vanished-1440');
   await checkScreen(page, 'vanished-1440');

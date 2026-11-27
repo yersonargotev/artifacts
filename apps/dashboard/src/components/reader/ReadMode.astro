@@ -1,5 +1,6 @@
 ---
 import { libraryPageSize, type ArtifactCard, type LibrarySnapshot } from '@artifacts/artifacts/panel/model';
+import type { SharedArtifactSummary } from '@yargote/artifacts-contracts';
 import { projectTones } from '@artifacts/palette';
 import { absoluteTime, contentLabels, publicationStates, relativeTime, searchFor } from '../../presentation.ts';
 import { nextOffset, pageOffset, readerHref } from '../../urls.ts';
@@ -7,13 +8,17 @@ import { groupCards } from './groups.ts';
 import { detachedRow, readerRows } from './rows.ts';
 import Panel from '../../layouts/Panel.astro';
 import StatusTabs from './StatusTabs.astro';
+import SortMenu from './SortMenu.astro';
 import ProjectPicker from './ProjectPicker.tsx';
 import type { PickerData } from './picker.ts';
 import ReaderPane from './ReaderPane.astro';
+import RowActions from './RowActions.astro';
+import CreateHere from './CreateHere.astro';
+import { emptyList } from './list-state.ts';
 import Icon from '../Icon.astro';
-/** `detached` is the named artifact when it is not on this page of the list. */
-interface Props { snapshot: LibrarySnapshot; cursor: string | undefined; artifactId: string | undefined; at: 'last' | undefined; offset: number | undefined; detached: ArtifactCard | undefined }
-const { snapshot: { workspace, page }, cursor, artifactId, at, detached } = Astro.props;
+/** `detached` is the named artifact when it is not on this page of the list. `shared` is what other owners shared with this one, listed after the own rows. */
+interface Props { snapshot: LibrarySnapshot; cursor: string | undefined; artifactId: string | undefined; at: 'last' | undefined; offset: number | undefined; detached: ArtifactCard | undefined; shared: readonly SharedArtifactSummary[] }
+const { snapshot: { workspace, page }, cursor, artifactId, at, detached, shared } = Astro.props;
 const query = searchFor(page);
 const now = new Date();
 const tone = projectTones(workspace.projects);
@@ -29,7 +34,7 @@ const rows = readerRows(groups.flatMap((item) => item.cards), page, offset, {
 const selected = detached ? detachedRow(detached, readerHref(query, { cursor, offset, artifactId })) : artifactId ? rows.find((row) => row.card.artifactId === artifactId) : at === 'last' ? rows.at(-1) : rows[0];
 const rowsOf = (cards: readonly ArtifactCard[]) => cards.map((card) => rows.find((row) => row.card === card)!);
 const total = page.counts[page.status];
-const filtered = Boolean(page.q || page.status !== 'all');
+const empty = emptyList(page, workspace);
 const paged = Boolean(page.next || page.continued);
 const picker: PickerData = {
   current: query.scope.kind === 'project' ? `project:${query.scope.name}` : query.scope.kind,
@@ -40,7 +45,7 @@ const picker: PickerData = {
   ],
 };
 ---
-<Panel share title="Modo lectura" workspace={workspace} location={{ kind: 'read', scope: query.scope }} search={query} summary={`Leyendo ${total} ${total === 1 ? 'artefacto' : 'artefactos'}`} artifacts={rows.map(({ card, href }) => ({ title: card.title, project: card.project, tone: card.project ? tone(card.project) : undefined, href }))}>
+<Panel share move title="Modo lectura" workspace={workspace} location={{ kind: 'read', scope: query.scope }} search={query} summary={`Leyendo ${total} ${total === 1 ? 'artefacto' : 'artefactos'}`} artifacts={rows.map(({ card, href }) => ({ title: card.title, project: card.project, tone: card.project ? tone(card.project) : undefined, href }))}>
   <Fragment slot="status">
     <span data-key-hint="move" hidden><kbd class="kbd">j</kbd> <kbd class="kbd">k</kbd> siguiente y anterior</span>
     <span data-key-hint="project" hidden><kbd class="kbd">g</kbd> proyecto</span>
@@ -51,18 +56,31 @@ const picker: PickerData = {
     <section class="reader-list" aria-label="Lista de lectura">
       <div class="reader-filters">
         <StatusTabs page={page} query={query} />
-        <ProjectPicker data={JSON.stringify(picker)} client:load />
+        <div class="reader-filter-row"><ProjectPicker data={JSON.stringify(picker)} client:load /><SortMenu page={page} query={query} /></div>
       </div>
-      {rows.length ? <nav class="reader-rows" aria-label="Artefactos">{groups.map((item) => <div class="reader-group">
-        {item.project !== undefined && <h2><span class="project-dot" data-tone={item.project === null ? undefined : tone(item.project)} aria-hidden="true"></span><span>{item.project ?? 'Sin proyecto'}</span> <span class="reader-group-count">{item.cards.length}{paged && ' en esta página'}</span></h2>}
-        <ol class="reader-items">{rowsOf(item.cards).map(({ card, href }) => <li>
-          <a class="reader-item" href={href} aria-current={selected?.card.artifactId === card.artifactId ? 'page' : undefined} data-reader-item data-artifact-id={card.artifactId}>
-            <span class="reader-item-title" title={card.title}>{card.title}</span>
-            <time datetime={card.head.createdAt.toISOString()} title={absoluteTime(card.head.createdAt)}>{relativeTime(card.head.createdAt, now)}</time>
-            <span class="reader-item-meta"><span class="artifact-status" data-state={card.publication.state}>{publicationStates[card.publication.state].label}</span><span>Rev. {card.head.sequence}</span><span class="artifact-kind">{contentLabels[card.kind]}</span></span>
-          </a>
-        </li>)}</ol>
-      </div>)}</nav> : <div class="reader-empty"><p>{page.continued ? 'Llegaste al final de los resultados.' : filtered ? 'No hay artefactos con estos filtros.' : 'Aún no hay artefactos aquí.'}</p>{filtered && <a href={readerHref(query, { q: '', status: 'all' })}>Limpiar filtros</a>}</div>}
+      <div class="reader-rows">
+        {empty ? <div class="reader-empty">{
+          empty.kind === 'continued' ? <p>Llegaste al final de los resultados.</p>
+          : empty.kind === 'filtered' ? <><p>No hay artefactos con estos filtros.</p><a href={readerHref(query, { q: '', status: 'all' })}>Limpiar filtros</a></>
+          : empty.kind === 'noArtifacts' ? <><p>Aún no tienes artefactos propios. Crea el primero desde Claude Code o Codex.</p><a href="#connect-tools" data-open-tools>Conectar herramientas</a></>
+          : empty.kind === 'emptyProject' ? <CreateHere project={empty.project} />
+          : <p>Aún no hay artefactos aquí.</p>
+        }</div> : <nav aria-label="Artefactos">{groups.map((item) => <div class="reader-group">
+          {item.project !== undefined && <h2><span class="project-dot" data-tone={item.project === null ? undefined : tone(item.project)} aria-hidden="true"></span><span>{item.project ?? 'Sin proyecto'}</span> <span class="reader-group-count">{item.cards.length}{paged && ' en esta página'}</span></h2>}
+          <ol class="reader-items">{rowsOf(item.cards).map(({ card, href }) => <li>
+            <a class="reader-item" href={href} aria-current={selected?.card.artifactId === card.artifactId ? 'page' : undefined} data-reader-item data-artifact-id={card.artifactId}>
+              <span class="reader-item-title" title={card.title}>{card.title}</span>
+              <time datetime={card.head.createdAt.toISOString()} title={absoluteTime(card.head.createdAt)}>{relativeTime(card.head.createdAt, now)}</time>
+              <span class="reader-item-meta"><span class="artifact-status" data-state={card.publication.state}>{publicationStates[card.publication.state].label}</span><span>Rev. {card.head.sequence}</span><span class="artifact-kind">{contentLabels[card.kind]}</span></span>
+            </a>
+            <RowActions card={card} list={readerHref(query)} />
+          </li>)}</ol>
+        </div>)}</nav>}
+        {shared.length > 0 && <section class="reader-group" id="shared-with-me" aria-labelledby="shared-with-me-heading">
+          <h2 id="shared-with-me-heading"><Icon name="share" size={12} /><span>Compartidos conmigo</span> <span class="reader-group-count">{shared.length}</span></h2>
+          <ul class="reader-items">{shared.map((item) => <li><a class="reader-item" href={item.url}><span class="reader-item-title" title={item.title}>{item.title}</span><span class="reader-item-meta">Compartido por {item.ownerName}</span></a></li>)}</ul>
+        </section>}
+      </div>
       {paged && <div class="reader-pagination">
         {page.continued && <a class="button secondary" href={readerHref(query)}>Volver al inicio</a>}
         {page.next && <a class="button secondary" href={readerHref(query, { cursor: page.next, offset: nextOffset(offset, page) })}>Ver más artefactos<Icon name="chevron-right" size={16} /></a>}
@@ -74,4 +92,5 @@ const picker: PickerData = {
 </Panel>
 <script>
   import './reader.ts';
+  import './copy.ts';
 </script>

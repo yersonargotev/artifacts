@@ -1,0 +1,13 @@
+---
+import { defaultDirections, librarySorts, type LibraryPage, type LibraryQuery, type SortDirection } from '@artifacts/artifacts/panel/model';
+import { sortLabels } from '../../presentation.ts';
+import { readerHref } from '../../urls.ts';
+import ChoiceMenu from './ChoiceMenu.astro';
+import Icon from '../Icon.astro';
+interface Props { page: LibraryPage; query: LibraryQuery }
+const { page, query } = Astro.props;
+const sortNames = { updated: 'Actualizado', title: 'Título', state: 'Estado', revision: 'Revisión' } as const;
+const opposite = (direction: SortDirection): SortDirection => direction === 'asc' ? 'desc' : 'asc';
+const sorts = librarySorts.flatMap((sort) => [defaultDirections[sort], opposite(defaultDirections[sort])].map((direction) => ({ label: sortLabels[sort][direction], href: readerHref(query, { sort, direction }), current: page.sort === sort && page.direction === direction })));
+---
+<ChoiceMenu class="reader-sort" label="Ordenar" links={sorts}><span class="sr-only">Orden: </span>{sortNames[page.sort]}<Icon name={page.direction === 'asc' ? 'arrow-up' : 'arrow-down'} size={14} /><span class="sr-only">, {sortLabels[page.sort][page.direction]}</span></ChoiceMenu>

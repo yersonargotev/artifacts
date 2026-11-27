@@ -5,10 +5,16 @@ import { getRuntime } from '../../../runtime.ts';
 import { reportError } from '@artifacts/monitoring';
 import { artifactErrorResponse, panelActor } from '../../../publication.ts';
 import { parseDeletionForm } from '../../../delete.ts';
+import { localReturnPath } from '../../../identity.ts';
 import { workspaceQuery } from '../../../presentation.ts';
+import { deleteHref } from '../../../urls.ts';
 if (!['GET', 'POST'].includes(Astro.request.method)) return new Response('Método no permitido.', { status: 405, headers: { allow: 'GET, POST' } });
 if (!Astro.locals.identity) return new Response('Acceso denegado.', { status: 401 });
 const actor = panelActor(Astro.locals.identity);
+const { config } = await getRuntime();
+const named = Astro.url.searchParams.get('return');
+let returnPath: string | undefined;
+try { returnPath = named ? localReturnPath(named, config.origin) : undefined; } catch {}
 let command: DeleteInput;
 let title: string | undefined;
 let outcome: 'confirm' | 'conflict' | 'uncertain' = 'confirm';
@@ -18,7 +24,7 @@ if (Astro.request.method === 'POST') {
   command = parsed;
   try {
     await (await getRuntime()).artifacts.delete(actor, command);
-    return Astro.redirect('/', 303);
+    return Astro.redirect(returnPath ?? '/', 303);
   } catch (error) {
     if (error instanceof ArtifactError) {
       if (error.code !== 'conflict' && error.code !== 'request_conflict') return artifactErrorResponse(error);
@@ -36,7 +42,7 @@ if (Astro.request.method === 'POST') {
   title = current.revision.snapshot.metadata.title;
   command = { requestId: crypto.randomUUID(), artifactId: current.artifactId, expectedRevisionId: current.headRevisionId, expectedPublicationVersion: current.publication?.version ?? 0 };
 }
-const confirmationUrl = `/artifacts/${encodeURIComponent(command.artifactId)}/delete`;
+const confirmationUrl = deleteHref(command.artifactId, returnPath);
 const heading = { confirm: 'Eliminar artefacto', conflict: 'El artefacto cambió', uncertain: 'No pudimos confirmar la eliminación' }[outcome];
 const snapshot = await getRuntime().then(({ panel }) => panel.library(actor, workspaceQuery)).catch((error: unknown) => outcome === 'uncertain' ? undefined : artifactErrorResponse(error));
 if (snapshot instanceof Response) return snapshot;
@@ -50,7 +56,7 @@ if (snapshot instanceof Response) return snapshot;
     {outcome === 'uncertain' && <p role="alert">La solicitud pudo haberse completado. Reintenta la misma solicitud para confirmar el resultado.</p>}
     <p class="muted deletion-id">Identificador del artefacto <code>{command.artifactId}</code></p>
     <div class="deletion-actions">
-      <a class="button secondary" href="/">Cancelar</a>
+      <a class="button secondary" href={returnPath ?? '/'}>Cancelar</a>
       {outcome === 'conflict' ? <a class="button secondary" href={confirmationUrl}>Revisar nueva confirmación</a> : <form method="post" action={confirmationUrl}>
         <input type="hidden" name="artifactId" value={command.artifactId} />
         <input type="hidden" name="expectedRevisionId" value={command.expectedRevisionId} />

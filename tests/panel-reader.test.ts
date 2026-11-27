@@ -8,10 +8,11 @@ import { createArtifactStore } from '../packages/artifacts/src/index.ts';
 import type { Actor, Snapshot } from '../packages/contracts/src/index.ts';
 import { createPanel, panelLibraryQuerySchema } from '../packages/artifacts/src/panel/index.ts';
 import { revisionMetadata } from '../packages/artifacts/src/revision.ts';
-import { readDetailUrl, detailQuery, detailHref, previewHref, exportHref, scopeHref, readReaderUrl, readerHref, pageOffset, nextOffset, loginHref } from '../apps/dashboard/src/urls.ts';
+import { readDetailUrl, detailQuery, detailHref, previewHref, exportHref, scopeHref, readReaderUrl, readerHref, pageOffset, nextOffset, loginHref, deleteHref } from '../apps/dashboard/src/urls.ts';
 import { detachedRow, readerRows } from '../apps/dashboard/src/components/reader/rows.ts';
 import { artifact, artifactShare, session } from '../packages/db/src/schema.ts';
 import { groupCards } from '../apps/dashboard/src/components/reader/groups.ts';
+import { emptyList } from '../apps/dashboard/src/components/reader/list-state.ts';
 import type { ArtifactCard, LibraryPage, ProjectName, Workspace } from '../packages/artifacts/src/panel/model.ts';
 import { fixture } from './helpers.ts';
 
@@ -144,6 +145,27 @@ test('read mode groups a page by workspace project order', () => {
   const groups = groupCards([card('b1', 'beta'), card('u1', null), card('g1', 'Gamma'), card('a1', 'Alpha'), card('b2', 'Beta')], projects);
   assert.deepEqual(groups.map(({ project, cards }) => [project, cards.map(({ title }) => title)]), [['Alpha', ['a1']], ['Beta', ['b1', 'b2']], ['Gamma', ['g1']], [null, ['u1']]]);
   assert.deepEqual(groupCards([], projects), []);
+});
+
+test('an empty reading list says why, preferring the end of the results, then the filters, then an owner with no artifacts', () => {
+  const projects: Workspace['projects'] = [{ name: 'Alpha' as ProjectName, updatedAt: new Date(0), count: 2, published: 0, pending: 0 }];
+  const tally = { count: 0, published: 0, pending: 0 };
+  const workspace = (count: number): Workspace => ({ total: { ...tally, count }, unfiled: tally, projects: count ? projects : [] });
+  const page = (patch: Partial<LibraryPage> = {}): LibraryPage => ({ status: 'all', counts: { all: 0, published: 0, unpublished: 0, pending: 0 }, cards: [], continued: false, next: null, scope: { kind: 'all' }, q: '', sort: 'updated', direction: 'desc', ...patch });
+  assert.equal(emptyList(page({ cards: [{ artifactId: 'a1' } as ArtifactCard] }), workspace(2)), undefined, 'a page with rows is not empty');
+  assert.deepEqual(emptyList(page({ continued: true, q: 'x' }), workspace(0)), { kind: 'continued' });
+  assert.deepEqual(emptyList(page({ q: 'x' }), workspace(0)), { kind: 'filtered' });
+  assert.deepEqual(emptyList(page({ status: 'published', scope: { kind: 'vanishedProject', name: 'Gone' } }), workspace(2)), { kind: 'filtered' });
+  assert.deepEqual(emptyList(page(), workspace(0)), { kind: 'noArtifacts' });
+  assert.deepEqual(emptyList(page({ scope: { kind: 'vanishedProject', name: 'Gone' } }), workspace(0)), { kind: 'noArtifacts' }, 'an owner with no artifacts learns to connect tools before anything about a project');
+  assert.deepEqual(emptyList(page({ scope: { kind: 'vanishedProject', name: 'Gone' } }), workspace(2)), { kind: 'emptyProject', project: 'Gone' });
+  assert.deepEqual(emptyList(page({ scope: { kind: 'project', project: projects[0]! } }), workspace(2)), { kind: 'emptyProject', project: 'Alpha' });
+  assert.deepEqual(emptyList(page({ scope: { kind: 'unfiled', tally } }), workspace(2)), { kind: 'empty' });
+});
+
+test('a delete link carries the page to return to only when one is given', () => {
+  assert.equal(deleteHref('a/1'), '/artifacts/a%2F1/delete');
+  assert.equal(deleteHref('a1', '/?project=Beta&sort=title'), '/artifacts/a1/delete?return=%2F%3Fproject%3DBeta%26sort%3Dtitle');
 });
 
 test('panel URLs validate explicit scopes and cursors and reset cursors when filters change', () => {

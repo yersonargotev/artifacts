@@ -1,0 +1,21 @@
+---
+import type { ArtifactCard } from '@artifacts/artifacts/panel/model';
+import { deleteHref, moveHref, shareHref } from '../../urls.ts';
+import type { MenuLink } from '../menu.ts';
+import ArtifactMenu from '../ArtifactMenu.tsx';
+import ChoiceMenu from './ChoiceMenu.astro';
+import Icon from '../Icon.astro';
+/** `list` is the reading list without a selection, where a deletion returns. */
+interface Props { card: ArtifactCard; list: string }
+const { card, list } = Astro.props;
+const label = `Acciones de ${card.title}`;
+const links: MenuLink[] = [
+  { label: 'Mover a proyecto…', href: moveHref([card.artifactId]), moveItems: JSON.stringify([{ artifactId: card.artifactId, title: card.title, project: card.project }]) },
+  { label: 'Compartir…', href: shareHref(card.artifactId), share: true },
+  { label: 'Eliminar…', href: deleteHref(card.artifactId, list), destructive: true },
+];
+---
+<div class="reader-row-actions">
+  <ArtifactMenu label={label} className="reader-row-trigger" title={card.title} revisionLabel={`Revisión ${card.head.sequence}`} actions={JSON.stringify(links)} client:load />
+  <noscript><ChoiceMenu class="menu-fallback" label={label} summaryLabel={label} links={links}><Icon name="dots" size={16} /></ChoiceMenu></noscript>
+</div>
