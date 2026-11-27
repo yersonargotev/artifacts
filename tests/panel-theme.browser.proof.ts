@@ -277,8 +277,8 @@ try {
   const setup = await context(undefined);
   const setupPage = await setup.newPage();
   await login(setupPage);
-  await setupPage.goto(`${instance.panel}/projects`);
-  const renderedTones = await setupPage.locator('.project-card').evaluateAll((cards) => cards.map((card) => card.getAttribute('data-tone')));
+  await setupPage.goto(instance.panel);
+  const renderedTones = await setupPage.getByRole('region', { name: 'Lista de lectura', exact: true }).locator('.reader-group h2 .project-dot[data-tone]').evaluateAll((dots) => dots.map((dot) => dot.getAttribute('data-tone')));
   assert.equal(new Set(renderedTones).size, projectPalette.length, 'the seed covers every project tone');
   const owner = await setup.storageState();
 
@@ -288,7 +288,7 @@ try {
     ['read', '/'], ['read-filter', '/?status=pending'], ['read-project', '/?project=Alpha'],
     ['unfiled', '/?unfiled=1'], ['no-match', '/?q=sin-coincidencias'], ['read-pending', `/?project=Alpha&artifact=${overview}`],
     ['detail-preview', `/artifacts/${overview}`], ['detail-files', `/artifacts/${overview}?tab=files`], ['detail-compare', `/artifacts/${overview}?tab=compare`], ['detail-information', `/artifacts/${overview}?tab=information`],
-    ['detail-links', `/artifacts/${delivery}`], ['projects', '/projects'], ['move', `/move?artifactId=${overview}`], ['delete', `/artifacts/${overview}/delete`], ['share', `/artifacts/${overview}/share`],
+    ['detail-links', `/artifacts/${delivery}`], ['move', `/move?artifactId=${overview}`], ['delete', `/artifacts/${overview}/delete`], ['share', `/artifacts/${overview}/share`],
   ] as const;
   const previews: Record<Theme, unknown> = { dark: undefined, light: undefined };
   // Each theme and width runs in its own contexts at the same time; none of them changes data on the server.
@@ -511,7 +511,7 @@ try {
   assert.equal(await selected(), 'Alpha notes', 'The page keeps its read mode selection');
   await page.reload();
   assert.deepEqual(await theme(), ['light', '#eff1f5']);
-  await page.goto(`${instance.panel}/projects`);
+  await page.goto(`${instance.panel}/artifacts/${delivery}`);
   assert.deepEqual(await theme(), ['light', '#eff1f5']);
   assert.match(await (await owned.request.get(instance.panel)).text(), /^<!DOCTYPE html><html lang="es" data-theme="light">/i, 'The server renders the stored theme in the first byte of markup, so the first paint has it');
   await page.getByRole('button', { name: 'Cambiar a tema oscuro', exact: true }).click();
@@ -530,10 +530,10 @@ try {
   await noScript.waitForURL(start);
   assert.equal(await noScript.locator('html').getAttribute('data-theme'), 'light');
   assert.equal(await stored(plain), 'light');
-  await noScript.goto(`${instance.panel}/projects`);
+  await noScript.goto(`${instance.panel}/artifacts/${delivery}`);
   assert.equal(await noScript.locator('html').getAttribute('data-theme'), 'light');
   await noScript.getByRole('button', { name: 'Cambiar a tema oscuro', exact: true }).click();
-  await noScript.waitForURL(`${instance.panel}/projects`);
+  await noScript.waitForURL(`${instance.panel}/artifacts/${delivery}`);
   assert.equal(await noScript.locator('html').getAttribute('data-theme'), 'dark');
   checks.push('without JavaScript the form posts, sets the cookie, returns to the same page and query, and the next page keeps the theme');
 

@@ -77,13 +77,13 @@ try {
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
 
   const csp: Record<string, string> = {};
-  for (const [label, path] of [['read', '/?project=Lectura'], ['projects', '/projects'], ['detail', `/artifacts/${draft.artifactId}`]] as const) {
+  for (const [label, path] of [['read', '/?project=Lectura'], ['detail', `/artifacts/${draft.artifactId}`]] as const) {
     const header = (await page.goto(`${app.dashboard}${path}`))!.headers()['content-security-policy']!;
     csp[label] = header;
     assert.equal(maskCsp(header), parentCsp, `${label}: the CSP keeps the parent's directives and sources; only script hashes differ`);
   }
   await json('csp.json', csp);
-  checks.push('the CSP of read mode, projects, and detail keeps the parent branch directives and sources, with script-src-attr none; only the script hashes differ');
+  checks.push('the CSP of read mode and detail keeps the parent branch directives and sources, with script-src-attr none; only the script hashes differ');
 
   await page.goto(`${app.dashboard}/?project=Lectura`);
   await hydrated(page);
@@ -103,8 +103,8 @@ try {
   const input = paletteInput(page);
   assert.equal(await input.getAttribute('placeholder'), 'Buscar artefactos, proyectos o acciones…');
   assert.deepEqual(await palette(page).locator('.palette-eyebrow').allTextContents(), ['Artefactos', 'Proyectos', 'Acciones']);
-  assert.equal(await options(page).count(), 3 + 2 + 3, 'the palette lists the page artifacts, the workspace projects, and three actions');
-  assert.deepEqual(await palette(page).locator('[role=option] .palette-label').evaluateAll((labels) => labels.slice(-3).map((label) => label.textContent)), ['Ir a Proyectos', 'Cambiar a tema claro', 'Conectar herramientas'], 'read mode offers no Abrir Modo lectura');
+  assert.equal(await options(page).count(), 3 + 2 + 2, 'the palette lists the page artifacts, the workspace projects, and two actions');
+  assert.deepEqual(await palette(page).locator('[role=option] .palette-label').evaluateAll((labels) => labels.slice(-2).map((label) => label.textContent)), ['Cambiar a tema claro', 'Conectar herramientas'], 'read mode offers no Abrir Modo lectura');
   assert.equal(await highlighted(page), await options(page).first().locator('.palette-label').textContent(), 'the first option starts highlighted');
   const activeId = await input.getAttribute('aria-activedescendant');
   assert(activeId, 'the input names the highlighted option through aria-activedescendant');
@@ -128,7 +128,7 @@ try {
   await page.keyboard.press('ControlOrMeta+k');
   await palette(page).waitFor({ state: 'detached' });
   assert.equal(await opener.evaluate((element) => element === document.activeElement), true, 'the same chord closes it and returns focus');
-  checks.push('⌘K opens the palette as a modal dialog named Paleta de comandos with focus in its combobox, read mode lists Ir a Proyectos, the theme toggle, and Conectar herramientas without Abrir Modo lectura, aria-activedescendant follows ArrowDown and ArrowUp, Tab and Shift+Tab stay inside, and Escape or ⌘K close it and return focus to the opener');
+  checks.push('⌘K opens the palette as a modal dialog named Paleta de comandos with focus in its combobox, read mode lists the theme toggle and Conectar herramientas without Abrir Modo lectura, aria-activedescendant follows ArrowDown and ArrowUp, Tab and Shift+Tab stay inside, and Escape or ⌘K close it and return focus to the opener');
 
   await openPalette(page);
   await input.fill('nota');
@@ -137,6 +137,8 @@ try {
   await input.fill('lect');
   assert.deepEqual(await optionTexts(page), ['Lectura', 'Buscar «lect» en todos tus artefactos'], 'projects filter too, and read mode has no Abrir Modo lectura to match');
   assert.deepEqual(await palette(page).locator('.palette-eyebrow').allTextContents(), ['Proyectos', 'Buscar']);
+  await input.fill('proyectos');
+  assert.deepEqual(await optionTexts(page), ['Buscar «proyectos» en todos tus artefactos'], 'no action goes to a Proyectos page');
   await input.fill('herra');
   assert.deepEqual(await optionTexts(page), ['Conectar herramientas', 'Buscar «herra» en todos tus artefactos'], 'actions filter too');
   await input.fill('nota');
@@ -148,7 +150,7 @@ try {
   assert.equal(await palette(page).getByRole('status').textContent(), 'Nada en esta página coincide con «zzz inexistente».', 'an empty filter says so and keeps the full search');
   await Promise.all([page.waitForURL(`${app.dashboard}/?q=zzz+inexistente`), input.press('Enter')]);
   assert.equal(await page.getByRole('searchbox', { name: 'Buscar artefactos', exact: true }).inputValue(), 'zzz inexistente', 'the full search lands on the read mode GET search');
-  checks.push('typing filters the page artifacts, projects, and actions ignoring case and accents, marks the match, says when nothing on the page matches, and always offers Buscar «q» en todos tus artefactos, which opens the read mode GET search');
+  checks.push('typing filters the page artifacts, projects, and actions ignoring case and accents, finds no Ir a Proyectos, marks the match, says when nothing on the page matches, and always offers Buscar «q» en todos tus artefactos, which opens the read mode GET search');
 
   const go = async (from: string, query: string, label: string, url: string) => {
     await record('Palette result', { from, query, label, url });
@@ -162,10 +164,8 @@ try {
   };
   await go('/?project=Lectura', 'notas', 'Notas sin publicar', `/?project=Lectura&artifact=${draft.artifactId}`);
   assert.equal(await current(page), 'Notas sin publicar', 'an artifact opens in read mode');
-  await go('/projects', 'otro', 'Otro', '/?project=Otro');
+  await go(`/artifacts/${draft.artifactId}`, 'otro', 'Otro', '/?project=Otro');
   assert.equal(await current(page), 'Otra nota', 'a project opens its read mode list');
-  await go('/?project=Lectura', 'proyectos', 'Ir a Proyectos', '/projects');
-  await go('/projects', 'modo', 'Abrir Modo lectura', '/');
   await go(`/artifacts/${draft.artifactId}`, 'modo', 'Abrir Modo lectura', '/?project=Lectura');
   await page.goto(`${app.dashboard}/?project=Lectura`);
   await hydrated(page);
@@ -186,7 +186,7 @@ try {
   assert.equal(await page.locator('#connect-tools > summary').evaluate((element) => element === document.activeElement), true, 'Conectar herramientas opens the tools panel and focuses its rail button');
   await page.keyboard.press('Escape');
   await page.locator('#connect-tools .rail-panel').waitFor({ state: 'hidden' });
-  checks.push('each result kind goes where it says: an artifact to read mode on that artifact, a project to its read mode list, Ir a Proyectos to Proyectos, Abrir Modo lectura from Proyectos and from a detail page to read mode for that scope, the theme action flips the theme in place, and Conectar herramientas opens the tools panel');
+  checks.push('each result kind goes where it says: an artifact to read mode on that artifact, a project from a detail page to its read mode list, Abrir Modo lectura from a detail page to read mode for that scope, the theme action flips the theme in place, and Conectar herramientas opens the tools panel');
 
   await page.goto(`${app.dashboard}/?project=Lectura`);
   await hydrated(page);
