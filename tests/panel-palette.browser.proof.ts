@@ -298,7 +298,7 @@ try {
     motion[label] = { palette: paletteAnimations, readerDocument: document_ };
   }
   await json('motion.json', motion);
-  assert.deepEqual(motion.reduce, { palette: [], readerDocument: 'none' }, 'with reduced motion the palette and the reader document do not animate');
+  assert.deepEqual(motion.reduce, { palette: [], readerDocument: 'fade' }, 'with reduced motion the palette does not animate and the document only fades');
   assert.deepEqual(motion['no-preference'], { palette: [], readerDocument: 'rise' }, 'without a preference the palette appears at once and the document rises');
   checks.push(`the palette never animates, and the reader document rises only without reduced motion: ${JSON.stringify(motion)}`);
 

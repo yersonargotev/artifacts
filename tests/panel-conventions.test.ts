@@ -231,12 +231,12 @@ test('panel styles and markup follow the effects and scale policy', async () => 
   assert.deepEqual(issues, []);
 });
 
-test('tokens define the type, radius, and motion scales and the reduced-motion rule removes all motion', async () => {
+test('tokens define the type, radius, and motion scales and the reduced-motion rule keeps only fades', async () => {
   const tokens = await readFile(resolve(styleRoot, 'tokens.css'), 'utf8');
   const defined = Object.fromEntries([...tokens.matchAll(/(--(?:text-\d?x?[sml]\w*|r-\w+|dur-\d|ease-[\w-]+)):\s*([^;]+);/g)].map((match) => [match[1], match[2].trim()]));
   assert.deepEqual(defined, scaleValues);
   const panel = await readFile(resolve(styleRoot, 'panel.css'), 'utf8');
-  assert.match(panel, /@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after \{[^}]*transition: none !important;[^}]*animation: none !important;/);
+  assert.match(panel, /@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after \{[^}]*transition-property: opacity, color, background-color, border-color, visibility !important;[^}]*animation-name: fade !important;/);
 });
 
 function themeBlocks(tokens: string) {
