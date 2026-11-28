@@ -62,7 +62,7 @@ button, .button {
   cursor: pointer;
 }
 a, button, .button, summary, select, [data-slot=input], [data-slot=dropdown-menu-item], .combobox-item {
-  transition: color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out), filter var(--dur-1) var(--ease-out);
+  transition: color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), transform var(--dur-2) var(--ease-out), filter var(--dur-1) var(--ease-out);
 }
 button:hover, .button:hover { background: var(--bg-hover); border-color: var(--border-strong); }
 button:active, .button:active { transform: scale(.97); }

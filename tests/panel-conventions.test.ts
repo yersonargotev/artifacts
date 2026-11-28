@@ -57,12 +57,12 @@ const isShadowToken = (name: string) => name.startsWith('--shadow-');
 const scales = {
   'font-size': ['--text-2xs', '--text-xs', '--text-sm', '--text-md', '--text-lg', '--text-xl', '--text-2xl'],
   'border-radius': ['--r-sm', '--r-md', '--r-lg', '--r-full'],
-  motion: ['--dur-1', '--dur-2', '--dur-3', '--ease-out', '--ease-in-out'],
+  motion: ['--dur-1', '--dur-2', '--dur-3', '--ease-out', '--ease-in-out', '--ease-drawer'],
 };
 const scaleValues = {
   '--text-2xs': '11px', '--text-xs': '12px', '--text-sm': '13px', '--text-md': '14px', '--text-lg': '16px', '--text-xl': '20px', '--text-2xl': '28px',
   '--r-sm': '6px', '--r-md': '8px', '--r-lg': '12px', '--r-full': '999px',
-  '--dur-1': '90ms', '--dur-2': '160ms', '--dur-3': '260ms', '--ease-out': 'cubic-bezier(.2, .8, .2, 1)', '--ease-in-out': 'cubic-bezier(.4, 0, .2, 1)',
+  '--dur-1': '90ms', '--dur-2': '160ms', '--dur-3': '260ms', '--ease-out': 'cubic-bezier(.23, 1, .32, 1)', '--ease-in-out': 'cubic-bezier(.77, 0, .175, 1)', '--ease-drawer': 'cubic-bezier(.32, .72, 0, 1)',
 };
 const fontTokens = ['--font-sans', '--font-mono'];
 const fontKeywords = new Set(['inherit', 'normal', 'italic', 'bold']);
