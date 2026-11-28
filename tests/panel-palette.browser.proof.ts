@@ -299,8 +299,8 @@ try {
   }
   await json('motion.json', motion);
   assert.deepEqual(motion.reduce, { palette: [], readerDocument: 'none' }, 'with reduced motion the palette and the reader document do not animate');
-  assert.deepEqual(motion['no-preference'], { palette: ['fade', 'pop'], readerDocument: 'rise' }, 'without a preference the palette pops and the document rises');
-  checks.push(`with reduced motion the palette and the reader document do not move; without a preference they do: ${JSON.stringify(motion)}`);
+  assert.deepEqual(motion['no-preference'], { palette: [], readerDocument: 'rise' }, 'without a preference the palette appears at once and the document rises');
+  checks.push(`the palette never animates, and the reader document rises only without reduced motion: ${JSON.stringify(motion)}`);
 
   const phone = await browser.newContext({ storageState: state, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   contexts.push(phone);

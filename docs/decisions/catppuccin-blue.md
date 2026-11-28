@@ -50,7 +50,7 @@ The focus ring is `2px solid var(--accent)` with a 2px offset. Shadows come only
 
 ## Motion
 
-Motion uses three durations, `--dur-1` (90ms), `--dur-2` (160ms), and `--dur-3` (260ms), and three curves, `--ease-out`, `--ease-in-out`, and `--ease-drawer` for sheets that rise from the bottom of a phone. Buttons, links, rows, inputs, and menu items transition color, background, border, and transform over `--dur-1` with `--ease-out`. A pressed button scales to 97% over `--dur-2`. The command palette fades its scrim and pops in over `--dur-2`, and the publish confirmation pops in the same way. The reader's document rises in over `--dur-3`. Navigations between panel pages do not animate. Under `prefers-reduced-motion: reduce`, the panel removes every transition and animation.
+Motion uses three durations, `--dur-1` (90ms), `--dur-2` (160ms), and `--dur-3` (260ms), and three curves, `--ease-out`, `--ease-in-out`, and `--ease-drawer` for sheets that rise from the bottom of a phone. Buttons, links, rows, inputs, and menu items transition color, background, border, and transform over `--dur-1` with `--ease-out`. A pressed button scales to 97% over `--dur-2`. The command palette opens and closes at once, because it is opened from the keyboard many times a day; hiding or showing the reading list is also instant. The publish confirmation pops in over `--dur-2`. The reader's document rises in over `--dur-3`. Navigations between panel pages do not animate. Under `prefers-reduced-motion: reduce`, the panel removes every transition and animation.
 
 ## Conventions test
 
