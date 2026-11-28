@@ -184,6 +184,7 @@ try {
   await modal.waitFor();
   await project.fill('pag');
   await next.getByRole('option', { name: 'Crear proyecto «pag»', exact: true }).waitFor();
+  await modal.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
   assert.equal(await modal.evaluate((element) => { const box = element.getBoundingClientRect(); return box.x >= 0 && box.right <= innerWidth && box.bottom <= innerHeight && element.scrollWidth <= element.clientWidth; }), true);
   await capture(next, 'dialog-390-options');
   await next.getByRole('option', { name: 'Crear proyecto «pag»', exact: true }).click();

@@ -201,6 +201,7 @@ async function settle(page: Page) {
   await page.evaluate(() => document.fonts.ready);
 }
 async function measure(page: Page, theme: Theme, label: string, state: string, root: Locator = page.locator('body'), mode: Mode = 'text') {
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity).map((animation) => animation.finished.catch(() => undefined))));
   const rows = await root.evaluate(textContrast, mode);
   const width = page.viewportSize()!.width;
   measured.push(...rows.map((row) => ({ ...row, theme, width, page: label, state })));
