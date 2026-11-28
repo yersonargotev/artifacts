@@ -689,9 +689,12 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-
 .palette-item[data-highlighted] .palette-enter { display: inline-block; }
 .palette-empty { margin: 0; padding: 12px 18px 2px; color: var(--text-2); font-size: var(--text-sm); }
 .palette-footer { display: flex; flex: none; flex-wrap: nowrap; gap: 14px; margin: 6px 0 0; padding: 8px 18px; border-top: 1px solid var(--border-subtle); background: var(--bg-chrome); color: var(--text-3); font-size: var(--text-xs); }
-.publish-dialog { width: min(520px, calc(100vw - 32px)); max-width: none; margin: auto; padding: 0; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-chrome); color: var(--text); box-shadow: var(--shadow-2); }
-.publish-dialog[open] { animation: pop var(--dur-2) var(--ease-out) both; }
-.publish-dialog::backdrop { background: var(--scrim); }
+.publish-dialog { width: min(520px, calc(100vw - 32px)); max-width: none; margin: auto; padding: 0; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-chrome); color: var(--text); box-shadow: var(--shadow-2); opacity: 0; scale: .97; transition: opacity var(--dur-2) var(--ease-out), scale var(--dur-2) var(--ease-out), overlay var(--dur-2) allow-discrete, display var(--dur-2) allow-discrete; }
+.publish-dialog[open] { opacity: 1; scale: 1; transition-duration: var(--dur-3); }
+@starting-style { .publish-dialog[open] { opacity: 0; scale: .97; } }
+.publish-dialog::backdrop { background: var(--scrim); opacity: 0; transition: opacity var(--dur-2) var(--ease-out), overlay var(--dur-2) allow-discrete, display var(--dur-2) allow-discrete; }
+.publish-dialog[open]::backdrop { opacity: 1; transition-duration: var(--dur-3); }
+@starting-style { .publish-dialog[open]::backdrop { opacity: 0; } }
 .publish-dialog-body { padding: 28px; }
 .publish-dialog h2 { margin: 0; font-size: var(--text-xl); }
 .publish-dialog p { margin: 8px 0 20px; color: var(--text-2); }
@@ -708,4 +711,3 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-
 }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 @keyframes fade { from { opacity: 0; } }
-@keyframes pop { from { opacity: 0; transform: translateY(-8px) scale(.98); } }
