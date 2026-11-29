@@ -670,9 +670,10 @@ async function drive(feature: Feature) {
               await page.setViewportSize(viewport);
               await page.goto(instance.panel);
               await showReadingList(page);
+              const titles = (await readRows(page)).map(([title]) => title);
               await readRow(page, 'Guía de revisión de entregas').click();
               const strip = await readStrip(page);
-              assert.deepEqual([strip.titles, strip.current], [(await readRows(page)).map(([title]) => title), 'Guía de revisión de entregas'], 'The reading strip has one segment per row and marks the chosen one');
+              assert.deepEqual([strip.titles, strip.current], [titles, 'Guía de revisión de entregas'], 'The reading strip has one segment per row and marks the chosen one');
               const menu = await openArtifactMenu(page, 'Guía de revisión de entregas');
               assert.equal(await menu.getByRole('menuitem', { name: 'Abrir publicación', exact: true }).getAttribute('href'), readDemo.publication.url, 'The bar ⋯ links the stable publication');
               assert.equal(await menu.getByRole('menuitem', { name: 'Ver detalle', exact: true }).getAttribute('href'), `/artifacts/${readDemo.artifact.artifactId}`, 'The bar ⋯ links the detail');
