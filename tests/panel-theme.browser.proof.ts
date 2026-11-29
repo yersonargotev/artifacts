@@ -494,8 +494,9 @@ try {
   })));
   for (const state of readerStates) {
     const label = `${state.theme} ${state.width} reader ${state.state}`;
-    assert.equal(state.height, 55, `${label}: a reader row is 55px tall, as in the prototype`);
-    assert.deepEqual([state.indicator, state.indicatorHeight], state.state === 'selected' ? ['3px', state.height - 1] : ['auto', 0], `${label}: ${state.state === 'selected' ? 'a 3px side indicator over the whole row above its bottom border' : 'no indicator'}`);
+    const phone = state.width <= 760;
+    assert.equal(state.height, phone ? 55 : 36, `${label}: a reader row is ${phone ? '55px tall in the phone sheet' : '36px tall, one line beside its favicon in the card'}`);
+    assert.deepEqual([state.indicator, state.indicatorHeight], state.state === 'selected' && phone ? ['3px', state.height - 1] : ['auto', 0], `${label}: ${state.state === 'selected' && phone ? 'a 3px side indicator over the whole row above its bottom border' : 'no side indicator, since the card marks the current row with its filled favicon'}`);
     assert.equal(state.shadow, 'none', `${label}: no glow`);
   }
   for (const theme of themes) for (const width of widths) {
@@ -503,7 +504,7 @@ try {
     assert.equal(new Set([paint.rest, paint.hover, paint.selected]).size, 3, `${theme} ${width}: rest, hover, and selected reader rows paint differently`);
   }
   await writeFile(join(evidence, 'reader-rows.json'), JSON.stringify(readerStates, null, 1));
-  checks.push('a reader row is 55px in both themes at 1440, 1024, and 390; rest, hover, and selected paint differently, only the selected row carries the 3px indicator over its whole height, and none has a glow; for the pending artifact the bar offers Anterior, Siguiente, Compartir, and Publicar rev. 2 above 760px and Publicar rev. 2 below, where the rows are measured in the list sheet and Anterior, Lista, Siguiente, and Compartir sit in the dock, and its ⋯ menu offers Ver detalle, Abrir publicación, Pantalla completa, Mover a proyecto…, and Eliminar…');
+  checks.push('a reader row is 36px in the card at 1440 and 1024 and 55px in the 390 sheet in both themes; rest, hover, and selected paint differently, only the selected row in the sheet carries the 3px indicator over its whole height, and none has a glow; for the pending artifact the bar offers Anterior, Siguiente, Compartir, and Publicar rev. 2 above 760px and Publicar rev. 2 below, where the rows are measured in the list sheet and Anterior, Lista, Siguiente, and Compartir sit in the dock, and its ⋯ menu offers Ver detalle, Abrir publicación, Pantalla completa, Mover a proyecto…, and Eliminar…');
   for (const shell of bars) {
     const label = `${shell.theme} ${shell.width} ${shell.page}${shell.scrolled ? ' scrolled' : ''}`;
     const { bar, tokens, title, global, viewport } = shell;
