@@ -18,6 +18,7 @@ import CreateHere from './CreateHere.astro';
 import { emptyList } from './list-state.ts';
 import { listCookie, listToggle, readListState } from './list-toggle.ts';
 import Icon from '../Icon.astro';
+import '../../styles/reader-transition.css';
 /** `detached` is the named artifact when it is not on this page of the list. `shared` is what other owners shared with this one, listed after the own rows. */
 interface Props { snapshot: LibrarySnapshot; cursor: string | undefined; artifactId: string | undefined; at: 'last' | undefined; offset: number | undefined; detached: ArtifactCard | undefined; shared: readonly SharedArtifactSummary[] }
 const { snapshot: { workspace, page }, cursor, artifactId, at, detached, shared } = Astro.props;
