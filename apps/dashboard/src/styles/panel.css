@@ -290,6 +290,9 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-
   .reader-shell .panel-main { height: auto; }
 }
 /* Restricting transition-property drops transform, scale, translate, height, and grid transitions but keeps fades and color changes; replacing animation-name with fade turns every entrance into a fade of the same duration; elements without a transition or animation keep a zero duration, so nothing new animates. */
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--dur-2); animation-timing-function: var(--ease-out); }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-property: opacity, color, background-color, border-color, visibility !important; animation-name: fade !important; }
 }

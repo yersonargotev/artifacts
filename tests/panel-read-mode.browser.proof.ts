@@ -140,8 +140,7 @@ try {
     }, () => { root.dataset.reveal = 'skipped'; });
   }));
   const page = active = await context.newPage();
-  // Chrome rejects the transition on a page that does not opt in, such as a detail page reached from read mode, and reports it as unhandled.
-  page.on('pageerror', (error) => { if (!/ViewTransition opt-in disabled/.test(error.message)) errors.push(error.message); });
+  page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
 
   const root = await page.goto(`${app.dashboard}/`);
@@ -225,9 +224,9 @@ try {
   assert.deepEqual(await titles(page), ['Borrador con cambios', 'Notas sin publicar', 'Guía publicada']);
   const detailMenu = await openBarMenu(page);
   await Promise.all([page.waitForURL(`${app.dashboard}/artifacts/${pending.artifactId}`), detailMenu.menu.getByRole('menuitem', { name: 'Ver detalle', exact: true }).click()]);
-  assert.equal(await reveal(page), 'none', 'leaving read mode for a detail page does not animate');
+  assert.equal(await reveal(page), '::view-transition-new(root) 160, ::view-transition-old(root) 160', 'opening a detail page from read mode crossfades too');
   await page.goto(`${app.dashboard}/?project=Lectura`);
-  checks.push('the status filter narrows the list and stays in read mode, the filter and the project picker crossfade over --dur-2 with a cross-document view transition, and opening a detail page from read mode does not');
+  checks.push('the status filter narrows the list and stays in read mode, the filter and the project picker crossfade over --dur-2 with a cross-document view transition, and so does opening a detail page');
 
   const sort = page.locator('.reader-sort');
   const sorts = page.getByRole('navigation', { name: 'Ordenar', exact: true });
