@@ -9,7 +9,7 @@ import type { Actor, Snapshot } from '../packages/contracts/src/index.ts';
 import { createPanel, panelLibraryQuerySchema } from '../packages/artifacts/src/panel/index.ts';
 import { revisionMetadata } from '../packages/artifacts/src/revision.ts';
 import { readDetailUrl, detailQuery, detailHref, previewHref, exportHref, scopeHref, readReaderUrl, readerHref, pageOffset, nextOffset, loginHref, deleteHref } from '../apps/dashboard/src/urls.ts';
-import { detachedRow, readerRows, readingStrip } from '../apps/dashboard/src/components/reader/rows.ts';
+import { detachedRow, initials, readerRows, readingStrip } from '../apps/dashboard/src/components/reader/rows.ts';
 import { projectTones } from '../packages/palette/src/index.ts';
 import { artifact, artifactShare, session } from '../packages/db/src/schema.ts';
 import { groupCards } from '../apps/dashboard/src/components/reader/groups.ts';
@@ -165,9 +165,14 @@ test('an empty reading list says why, preferring the end of the results, then th
   assert.deepEqual(emptyList(page({ scope: { kind: 'unfiled', tally } }), workspace(2)), { kind: 'empty' });
 });
 
-test('the reading list opens unless its cookie says closed, and each state names the other', () => {
-  assert.deepEqual([undefined, '', 'open', 'closed', 'CLOSED', 'sideways'].map(readListState), ['open', 'open', 'open', 'closed', 'open', 'open']);
-  assert.deepEqual(listStates.map((state) => [listToggle[state].next, listToggle[state].label]), [['closed', 'Ocultar lista'], ['open', 'Mostrar lista']]);
+test('the reading list is pinned unless its cookie says rail or the older closed, and each state names the other', () => {
+  assert.deepEqual([undefined, '', 'pinned', 'open', 'rail', 'closed', 'RAIL', 'sideways'].map(readListState), ['pinned', 'pinned', 'pinned', 'pinned', 'rail', 'rail', 'pinned', 'pinned']);
+  assert.deepEqual(listStates.map((state) => [listToggle[state].next, listToggle[state].label]), [['rail', 'Contraer a riel'], ['pinned', 'Fijar lista']]);
+});
+
+test('a row favicon takes the initials of its first two telling words, else its first letter, else a question mark', () => {
+  const cases = { 'Prompts para agentes': 'PP', 'TanStack Start y Next.js · Laboratorio': 'TS', 'La cocina de agentes · Poteto × Matt': 'LC', 'Outer loop, en simple': 'OL', 'Archivo 00': 'A', 'el ok': 'E', 'Ñandú ártico': 'ÑÁ', '日本 語': '日', '· — ·': '?', '': '?' };
+  assert.deepEqual(Object.keys(cases).map(initials), Object.values(cases));
 });
 
 test('a delete link carries the page to return to only when one is given', () => {

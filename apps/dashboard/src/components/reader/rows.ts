@@ -23,6 +23,16 @@ export function readerRows(cards: readonly ArtifactCard[], page: LibraryPage, of
 /** A selection from another page keeps its own URL but has no place on this page, so it shows no position and no neighbors. */
 export const detachedRow = (card: ArtifactCard, href: string): ReaderRow => ({ card, href, position: undefined, previous: undefined, next: undefined });
 
+const word = /[^\p{L}\p{N} ]/gu;
+
+/** A row's favicon letters: the first letters of its first two words that are longer than two letters or capitalized, else its first letter, else `?`. */
+export function initials(title: string): string {
+  const words = title.replace(word, '').split(/\s+/).filter(Boolean);
+  const picked = words.filter((item) => item.length > 2 || /^\p{Lu}/u.test(item)).slice(0, 2);
+  const letters = (picked.length ? picked : words.slice(0, 1)).map((item) => [...item][0]).join('');
+  return letters ? letters.toUpperCase() : '?';
+}
+
 /** One row of the page in the reading strip. `tone` is undefined for Sin proyecto, and `gap` marks a row whose project differs from the row before it. */
 export type StripSegment = { readonly artifactId: string; readonly title: string; readonly href: string; readonly tone: ProjectTone | undefined; readonly gap: boolean };
 

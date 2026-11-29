@@ -2,10 +2,10 @@
 import { libraryPageSize, type ArtifactCard, type LibrarySnapshot } from '@artifacts/artifacts/panel/model';
 import type { SharedArtifactSummary } from '@yargote/artifacts-contracts';
 import { projectTones } from '@artifacts/palette';
-import { absoluteTime, contentLabels, publicationStates, relativeTime, searchFor } from '../../presentation.ts';
+import { absoluteTime, contentLabels, publicationStates, relativeTime, searchFor, sortLabels, statusTabs } from '../../presentation.ts';
 import { nextOffset, pageOffset, readerHref } from '../../urls.ts';
 import { groupCards } from './groups.ts';
-import { detachedRow, readerRows, readingStrip } from './rows.ts';
+import { detachedRow, initials, readerRows, readingStrip } from './rows.ts';
 import Panel from '../../layouts/Panel.astro';
 import StatusTabs from './StatusTabs.astro';
 import SortMenu from './SortMenu.astro';
@@ -40,6 +40,8 @@ const list = readerHref(query);
 const empty = emptyList(page, workspace);
 const paged = Boolean(page.next || page.continued);
 const listState = readListState(Astro.cookies.get(listCookie)?.value);
+const filterTip = `Filtrar: ${statusTabs.find((item) => item.value === page.status)!.label} (${page.counts[page.status]})`;
+const sortTip = `Orden: ${sortLabels[page.sort][page.direction]}`;
 const picker: PickerData = {
   current: query.scope.kind === 'project' ? `project:${query.scope.name}` : query.scope.kind,
   choices: [
@@ -50,12 +52,12 @@ const picker: PickerData = {
 };
 ---
 <Panel share move title={selected?.card.title} workspace={workspace} location={{ kind: 'read', scope: query.scope }} search={query} artifacts={rows.map(({ card, href }) => ({ title: card.title, project: card.project, tone: card.project ? tone(card.project) : undefined, href }))}>
-  <Fragment slot="trail"><button type="button" class="top-bar-icon reader-list-toggle" data-list-toggle aria-pressed={listState === 'open' ? 'true' : 'false'} aria-controls="reader-list" aria-label={listToggle[listState].label} title={`${listToggle[listState].label} (l)`} aria-keyshortcuts="L"><Icon name="layout-sidebar" size={18} /></button><ProjectPicker data={JSON.stringify(picker)} client:load />{selected ? <ReaderBar part="title" row={selected} list={list} /> : <h1 class="sr-only">Modo lectura</h1>}</Fragment>
+  <Fragment slot="trail"><button type="button" class="top-bar-icon reader-list-toggle" data-list-toggle aria-pressed={listState === 'pinned' ? 'true' : 'false'} aria-controls="reader-list" aria-label={listToggle[listState].label} title={`${listToggle[listState].label} (l)`} aria-keyshortcuts="L"><Icon name="layout-sidebar" size={18} /></button><ProjectPicker data={JSON.stringify(picker)} client:load />{selected ? <ReaderBar part="title" row={selected} list={list} /> : <h1 class="sr-only">Modo lectura</h1>}</Fragment>
   {selected && <ReaderBar slot="walk" part="walk" row={selected} list={list} />}
   {selected && <ReaderBar slot="actions" part="actions" row={selected} list={list} />}
   <noscript><style is:inline>
-    @media (min-width: 761px) { .reader[data-list="closed"] { grid-template-columns: var(--list-width) minmax(0, 1fr); } .reader[data-list="closed"] .reader-list { visibility: visible; } }
-    .reader-list-toggle, .reader-edge, .reader-dock-list, .reader-scrim { display: none !important; }
+    @media (min-width: 761px) { .reader[data-list] { --slot: var(--wide) !important; --clip: none !important; --label: 1 !important; --chip: 16px !important; --group-tint: 14% !important; --row-tint: 12% !important; } }
+    .reader-list-toggle, .reader-search, .reader-group-toggle, .reader-dock-list, .reader-scrim { display: none !important; }
     @media (max-width: 760px) {
       .reader-shell .panel-main:has(.reader-dock) { display: block; height: auto; }
       .reader:has(> .reader-dock) .reader-list { position: static; max-height: none; border: 0; border-bottom: 1px solid var(--border-subtle); border-radius: 0; box-shadow: none; opacity: 1; visibility: visible; transform: none; }
@@ -68,11 +70,11 @@ const picker: PickerData = {
       {strip.map((segment) => <a tabindex="-1" href={segment.href} aria-label={segment.title} aria-current={selected?.card.artifactId === segment.artifactId ? 'page' : undefined} data-artifact-id={segment.artifactId} data-tone={segment.tone} data-gap={segment.gap ? '' : undefined}></a>)}
       <span class="reader-strip-tip" role="tooltip" hidden data-strip-tip></span>
     </nav>}
-    <div class="reader-edge" data-reader-edge aria-hidden="true"></div>
     <section class="reader-list" id="reader-list" aria-label="Lista de lectura">
       <div class="reader-filters">
-        <StatusTabs page={page} query={query} />
-        <SortMenu page={page} query={query} />
+        <button type="button" class="reader-action reader-search" aria-haspopup="dialog" data-palette-open data-tip="Buscar artefactos" hidden><span class="reader-icon"><Icon name="search" size={18} /></span><span class="reader-label">Buscar artefactos</span><kbd class="kbd reader-label">⌘K</kbd></button>
+        <div class="reader-action" data-tip={filterTip}><span class="reader-icon"><Icon name="filter" size={18} /></span><StatusTabs page={page} query={query} /></div>
+        <div class="reader-action" data-tip={sortTip}><SortMenu page={page} query={query} /></div>
       </div>
       <div class="reader-rows">
         {empty ? <div class="reader-empty">{
@@ -81,10 +83,11 @@ const picker: PickerData = {
           : empty.kind === 'noArtifacts' ? <><p>Aún no tienes artefactos propios. Crea el primero desde Claude Code o Codex.</p><a href="#connect-tools" data-open-tools>Conectar herramientas</a></>
           : empty.kind === 'emptyProject' ? <CreateHere project={empty.project} />
           : <p>Aún no hay artefactos aquí.</p>
-        }</div> : <nav aria-label="Artefactos">{groups.map((item) => <div class="reader-group">
-          {item.project !== undefined && <h2><span class="project-dot" data-tone={item.project === null ? undefined : tone(item.project)} aria-hidden="true"></span><span>{item.project ?? 'Sin proyecto'}</span> <span class="reader-group-count">{item.cards.length}{paged && ' en esta página'}</span></h2>}
-          <ol class="reader-items">{rowsOf(item.cards).map(({ card, href }) => <li>
-            <a class="reader-item" href={href} aria-current={selected?.card.artifactId === card.artifactId ? 'page' : undefined} data-reader-item data-artifact-id={card.artifactId}>
+        }</div> : <nav aria-label="Artefactos">{groups.map((item, index) => <div class="reader-group" data-tone={item.project ? tone(item.project) : undefined}>
+          {item.project !== undefined && <h2 data-tip={`${item.project ?? 'Sin proyecto'} · ${item.cards.length}`}><span class="reader-group-slot"><span class="project-dot" data-tone={item.project === null ? undefined : tone(item.project)} aria-hidden="true"></span></span><span>{item.project ?? 'Sin proyecto'}</span> <span class="reader-group-count">{item.cards.length}{paged && ' en esta página'}</span><button type="button" class="reader-group-toggle" aria-expanded="true" aria-controls={`reader-group-${index}`} aria-label={item.project ?? 'Sin proyecto'}><Icon name="chevron-down" size={14} /></button></h2>}
+          <ol class="reader-items" id={`reader-group-${index}`}>{rowsOf(item.cards).map(({ card, href }) => <li data-tone={card.project === null ? undefined : tone(card.project)}>
+            <a class="reader-item" href={href} aria-current={selected?.card.artifactId === card.artifactId ? 'page' : undefined} data-reader-item data-artifact-id={card.artifactId} data-tip={card.title}>
+              <span class="reader-fav" aria-hidden="true" data-published={card.publication.state === 'published' ? '' : undefined}>{initials(card.title)}</span>
               <span class="reader-item-title" title={card.title}>{card.title}</span>
               <time datetime={card.head.createdAt.toISOString()} title={absoluteTime(card.head.createdAt)}>{relativeTime(card.head.createdAt, now)}</time>
               <span class="reader-item-meta"><span class="artifact-status" data-state={card.publication.state}>{publicationStates[card.publication.state].label}</span><span>Rev. {card.head.sequence}</span><span class="artifact-kind">{contentLabels[card.kind]}</span></span>
@@ -93,8 +96,8 @@ const picker: PickerData = {
           </li>)}</ol>
         </div>)}</nav>}
         {shared.length > 0 && <section class="reader-group" id="shared-with-me" aria-labelledby="shared-with-me-heading">
-          <h2 id="shared-with-me-heading"><Icon name="share" size={12} /><span>Compartidos conmigo</span> <span class="reader-group-count">{shared.length}</span></h2>
-          <ul class="reader-items">{shared.map((item) => <li><a class="reader-item" href={item.url}><span class="reader-item-title" title={item.title}>{item.title}</span><span class="reader-item-meta">Compartido por {item.ownerName}</span></a></li>)}</ul>
+          <h2 id="shared-with-me-heading" data-tip={`Compartidos conmigo · ${shared.length}`}><span class="reader-group-slot"><Icon name="share" size={12} /></span><span>Compartidos conmigo</span> <span class="reader-group-count">{shared.length}</span></h2>
+          <ul class="reader-items">{shared.map((item) => <li><a class="reader-item" href={item.url} data-tip={item.title}><span class="reader-fav" aria-hidden="true">{initials(item.title)}</span><span class="reader-item-title" title={item.title}>{item.title}</span><span class="reader-item-meta">Compartido por {item.ownerName}</span></a></li>)}</ul>
         </section>}
       </div>
       {paged && <div class="reader-pagination">
@@ -102,6 +105,7 @@ const picker: PickerData = {
         {page.next && <a class="button secondary" href={readerHref(query, { cursor: page.next, offset: nextOffset(offset, page) })}>Ver más artefactos<Icon name="chevron-right" size={16} /></a>}
       </div>}
     </section>
+    <span class="reader-tip" role="tooltip" hidden data-rail-tip></span>
     {selected && <div class="reader-scrim" data-reader-scrim aria-hidden="true"></div>}
     {selected ? <ReaderPane row={selected} /> : <section class="reader-pane reader-pane-empty" id="reader-document" tabindex="-1" aria-label="Vista previa"><p>Aquí verás la vista previa del artefacto que elijas.</p></section>}
     {selected && <ReaderBar part="dock" row={selected} list={list} />}
