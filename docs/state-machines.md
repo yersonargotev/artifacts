@@ -221,19 +221,19 @@ The share dialog moves `Loading → Ready → Submitting → Ready | Uncertain |
 
 ## Panel reading list
 
-On a desktop width the reading list at `/` is `open` or `closed` (`apps/dashboard/src/components/reader/list-toggle.ts`). The `panel_list` cookie holds the state, and `ReadMode.astro` reads it, so the first HTML already has it as `data-list` on `.reader`; any value other than `closed` renders `open`. While `closed`, the list can peek: a `data-peek` attribute that floats it over the document and is never stored (`list-toggle-client.ts`).
+On a desktop width the reading list at `/` is `pinned` or `rail` (`apps/dashboard/src/components/reader/list-toggle.ts`). The `panel_list` cookie holds the state, and `ReadMode.astro` reads it, so the first HTML already has it as `data-list` on `.reader`. `rail` and the older `closed` render `rail`; any other value, the older `open` included, renders `pinned`. The rail can unfold: a `data-open` attribute that shows the whole card over the document and is never stored (`list-toggle-client.ts`). So the list is in one of three states: `pinned`, `rail` folded, or `rail` unfolded.
 
 At 760 px or less, with an artifact selected, the list is a bottom sheet that is `closed` or `open`, the `data-sheet` attribute on `.reader`. The same script owns it. It is never stored, and the server never renders it, so every page load starts `closed`. The dock's Lista button carries it as `aria-expanded`.
 
-Invariants: `data-peek` is present only while `data-list="closed"`. A closed list without the peek is hidden from sight and focus. The toggle's `aria-pressed`, name, and tooltip derive from `data-list`. At 760 px or less `data-list` has no effect and the toggle is hidden. The sheet changes neither `data-list` nor the cookie. Lista's `aria-expanded` derives from `data-sheet`, and a selection swap closes the sheet before anyone reads it, because the swapped-in dock renders `false`. An open sheet sits above the dock, so Lista stays visible and closes it. Without JavaScript the list shows open whatever the cookie says, and on a phone it is page content with no sheet and no Lista button.
+Invariants: `data-open` is present only while `data-list="rail"`. The card always measures 312 px; the rail clips it to 60 px with `clip-path`, so neither the mode nor the unfolding moves the document, and the folded part takes no pointer. Switching modes runs no animation; only unfolding and folding the rail animate, and not under reduced motion. While the rail is unfolded or the card is hovered, the document frame ignores the pointer, because a pointer that jumps into a sandboxed frame leaves no `pointerleave` in the panel. The toggle's `aria-pressed`, name, and tooltip derive from `data-list`. At 760 px or less `data-list` has no effect and the toggle is hidden. The sheet changes neither `data-list` nor the cookie. Lista's `aria-expanded` derives from `data-sheet`, and a selection swap closes the sheet before anyone reads it, because the swapped-in dock renders `false`. An open sheet sits above the dock, so Lista stays visible and closes it. Without JavaScript the list shows pinned whatever the cookie says, and on a phone it is page content with no sheet and no Lista button.
 
 | From | Event | Guard | To |
 | --- | --- | --- | --- |
-| `open` | the toggle, or `l` outside a text field and an open overlay | width over 760 px for `l` | `closed`; writes the cookie |
-| `closed`, peeking or not | the toggle, or `l` | same | `open`; writes the cookie |
-| `closed` | the pointer rests 120 ms on the 8 px left edge | — | `closed` peeking |
-| `closed` | the pointer leaves the edge before 120 ms | — | unchanged |
-| `closed` peeking | the pointer leaves the list, Escape, or a row chosen | — | `closed` |
+| `pinned` | the toggle, or `l` outside a text field and an open overlay | width over 760 px for `l` | `rail` folded; writes the cookie |
+| `rail`, folded or unfolded | the toggle, or `l` | same | `pinned`; writes the cookie |
+| `rail` folded | the pointer rests 140 ms on the rail, or keyboard focus enters the card | — | `rail` unfolded |
+| `rail` folded | the pointer leaves the rail before 140 ms | — | unchanged |
+| `rail` unfolded | the pointer stays off the card for 220 ms, focus leaves the card, Escape, or a row chosen | — | `rail` folded |
 
 The phone sheet:
 

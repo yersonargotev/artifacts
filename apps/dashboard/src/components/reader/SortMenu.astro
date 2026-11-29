@@ -10,4 +10,4 @@ const sortNames = { updated: 'Actualizado', title: 'Título', state: 'Estado', r
 const opposite = (direction: SortDirection): SortDirection => direction === 'asc' ? 'desc' : 'asc';
 const sorts = librarySorts.flatMap((sort) => [defaultDirections[sort], opposite(defaultDirections[sort])].map((direction) => ({ label: sortLabels[sort][direction], href: readerHref(query, { sort, direction }), current: page.sort === sort && page.direction === direction })));
 ---
-<ChoiceMenu class="reader-sort" label="Ordenar" links={sorts}><span class="sr-only">Orden: </span>{sortNames[page.sort]}<Icon name={page.direction === 'asc' ? 'arrow-up' : 'arrow-down'} size={14} /><span class="sr-only">, {sortLabels[page.sort][page.direction]}</span></ChoiceMenu>
+<ChoiceMenu class="reader-sort" label="Ordenar" links={sorts}><span class="reader-icon"><Icon name="sort-descending" size={18} /></span><span class="reader-label"><span class="sr-only">Orden: </span>{sortNames[page.sort]}</span><Icon name={page.direction === 'asc' ? 'arrow-up' : 'arrow-down'} size={14} /><span class="sr-only">, {sortLabels[page.sort][page.direction]}</span></ChoiceMenu>

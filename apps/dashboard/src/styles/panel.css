@@ -515,18 +515,19 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-
   .project-filter a { min-height: 40px; }
 }
 .reader-shell .panel-main { display: flex; height: calc(100dvh - var(--bar)); max-width: none; min-height: 0; padding: 0; }
-.reader { --list-width: 388px; position: relative; display: grid; flex: 1; grid-template-columns: var(--list-width) minmax(0, 1fr); min-width: 0; min-height: 0; }
-.reader-edge, .reader-scrim, .reader-dock { display: none; }
-/* The reading strip reserves only its resting height. On hover it grows over the list and the document instead of pushing them down, above the peeked list and below the phone's sheet. */
+.reader { position: relative; display: grid; flex: 1; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
+.reader-scrim, .reader-dock, .reader-fav, .reader-icon, .reader-search, .reader-group-toggle { display: none; }
+.reader-action, .reader-group-slot { display: contents; }
+/* The reading strip reserves only its resting height. On hover it grows over the list and the document instead of pushing them down, above the list card and below the phone's sheet. */
 .reader:has(> .reader-strip) { --strip: 4px; padding-top: var(--strip); }
 .reader-strip { position: absolute; inset: 0 0 auto; z-index: 4; display: flex; gap: 1px; height: var(--strip); background: var(--bg); }
 .reader-strip > a { flex: 1; min-width: 0; background: var(--tone, var(--text-3)); opacity: .35; }
 .reader-strip > a[data-gap] { margin-left: 4px; }
 .reader-strip > a[aria-current] { opacity: 1; }
-.reader-strip-tip { position: absolute; top: calc(100% + 6px); max-width: 360px; padding: 4px 8px; overflow: hidden; border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--bg-chrome); color: var(--text); font-size: var(--text-xs); text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+.reader-strip-tip, .reader-tip { max-width: 360px; padding: 4px 8px; overflow: hidden; border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--bg-chrome); color: var(--text); font-size: var(--text-xs); text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
 @media (hover: hover) and (min-width: 761px) {
   .reader-strip:hover { height: 12px; }
-  /* Like the peek, a pointer that jumps from the strip into the sandboxed frame leaves no pointerleave here, so the frame ignores the pointer while the strip is hovered. */
+  /* Like the unfolded rail, a pointer that jumps from the strip into the sandboxed frame leaves no pointerleave here, so the frame ignores the pointer while the strip is hovered. */
   .reader:has(> .reader-strip:hover) .reader-preview { pointer-events: none; }
   .reader-strip > a:not([aria-current]):hover { opacity: .7; }
 }
@@ -536,7 +537,9 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-
 @media print {
   .reader-strip { display: none; }
 }
-.reader-list { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--border-subtle); }
+.reader-strip-tip { position: absolute; top: calc(100% + 6px); }
+.reader-tip { position: fixed; z-index: 20; }
+.reader-list { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .reader-filters { display: grid; flex: none; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--border-subtle); }
 .reader-filters .status-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
 .reader-filters .status-tabs a { gap: 4px; height: 24px; padding: 0 8px; border-radius: var(--r-full); font-size: var(--text-xs); }
@@ -616,7 +619,7 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-
 .create-here strong { color: var(--text); font-weight: 600; }
 .create-here code { display: block; box-sizing: border-box; width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg); font-size: var(--text-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
 .create-here .button { min-height: 30px; padding: 0 11px; font-size: var(--text-xs); font-weight: 500; }
-#shared-with-me h2 > svg { flex: none; color: var(--text-3); }
+#shared-with-me h2 svg { flex: none; color: var(--text-3); }
 .reader-pagination { display: flex; flex: none; flex-wrap: wrap; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border-subtle); }
 .reader-pagination .button { min-height: 30px; padding: 0 11px; font-size: var(--text-xs); font-weight: 500; }
 .reader-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg-sunken); }
@@ -625,17 +628,74 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-
 .reader-document { display: flex; flex: 1; min-height: 0; margin: 16px 20px 20px; overflow: hidden; border: 1px solid var(--border-subtle); border-radius: var(--r-lg); background: var(--preview-background); box-shadow: var(--shadow-1); }
 .reader-preview { display: block; flex: 1; width: 100%; min-height: 0; border: 0; background: var(--preview-background); }
 .reader-pane-empty { align-items: center; justify-content: center; padding: 24px; color: var(--text-2); text-align: center; }
-@media (max-width: 1120px) {
-  .reader { --list-width: 320px; }
-}
 @media (min-width: 761px) {
+  /* One gap separates the window, the card, and the document. The card always measures --wide and the rail only clips it, so neither the rail nor its unfolding moves the document. The rail's look is these properties, which the noscript block in ReadMode.astro resets to the pinned values. */
+  .reader { --g: 12px; --rail: 60px; --wide: 312px; --slot: var(--wide); --clip: none; --label: 1; --chip: 16px; --group-tint: 14%; --row-tint: 12%; grid-template-columns: calc(var(--g) + var(--slot)) minmax(0, 1fr); background: var(--bg-sunken); }
+  .reader[data-list="rail"] { --slot: var(--rail); }
+  .reader[data-list="rail"]:not([data-open]) { --clip: inset(0 calc(100% - var(--rail)) 0 0 round var(--r-lg)); --label: 0; --chip: 5px; --group-tint: 0%; --row-tint: 0%; }
+  .reader[data-list="rail"][data-open] { --clip: inset(-40px -40px -40px 0 round var(--r-lg)); }
   .reader-pane { grid-column: 2; grid-row: 1; }
-  .reader[data-list="closed"] { grid-template-columns: 0 minmax(0, 1fr); }
-  .reader[data-list="closed"] .reader-list { overflow: hidden; visibility: hidden; }
-  .reader[data-list="closed"] .reader-edge { position: absolute; inset: var(--strip, 0) auto 0 0; z-index: 2; display: block; width: 8px; }
-  .reader[data-list="closed"][data-peek] .reader-list { position: absolute; inset: var(--strip, 0) auto 0 0; z-index: 3; width: var(--list-width); visibility: visible; background: var(--bg-raised); box-shadow: var(--shadow-2); }
-  /* A pointer that moves straight from the list into the sandboxed frame leaves no mouseleave in this document, so the frame ignores the pointer while the list floats. */
-  .reader[data-list="closed"][data-peek] .reader-preview { pointer-events: none; }
+  .reader-static-notice { margin: var(--g) var(--g) 0; }
+  .reader-document { margin: var(--g); }
+  /* clip-path also clips hit testing, so the folded part of the card takes no pointer. */
+  .reader-list { position: absolute; inset: calc(var(--strip, 0px) + var(--g)) auto var(--g) var(--g); z-index: 3; width: var(--wide); border: 1px solid var(--border-subtle); border-radius: var(--r-lg); background: color-mix(in srgb, var(--bg-raised) 88%, transparent); backdrop-filter: blur(20px) saturate(1.4); clip-path: var(--clip); }
+  .reader[data-list="rail"][data-open] .reader-list { border-color: var(--border); box-shadow: var(--shadow-2); }
+  .reader-label, .reader-filters .status-tabs, .reader-sort > summary > svg, .reader-item-title, .reader-item > time, .reader-item-meta, .reader-group h2 > span:not(.reader-group-slot), .reader-group-toggle, .reader-empty, .reader-pagination { opacity: var(--label); }
+  /* Every icon sits on one column: card padding 10 plus 10 plus half a 20px icon, or plus 6 plus half a 28px chip slot or favicon. */
+  .reader-filters { display: flex; flex-direction: column; gap: 2px; padding: 10px; }
+  .reader-action { display: flex; align-items: center; gap: 12px; min-width: 0; height: 36px; padding: 0 0 0 10px; border-radius: var(--r-md); color: var(--text-2); }
+  .reader-action[hidden] { display: none; }
+  .reader-icon { display: grid; flex: none; place-items: center; width: 20px; height: 20px; }
+  .reader-search { width: 100%; min-height: 0; padding-right: 10px; border: 0; background: transparent; font-size: var(--text-sm); font-weight: 500; text-align: left; white-space: nowrap; cursor: pointer; }
+  .reader-search:hover { background: var(--bg-hover); color: var(--text); }
+  .reader-search > .kbd { margin-left: auto; }
+  .reader-filters .status-tabs { flex: 1; scrollbar-width: none; }
+  .reader-action:has(> .reader-sort) { padding-left: 0; }
+  .reader-sort { flex: 1; min-width: 0; }
+  .reader-sort > summary { width: 100%; height: 36px; padding: 0 10px; border: 0; border-radius: var(--r-md); background: transparent; }
+  .reader-sort .reader-icon { margin-right: 6px; }
+  .reader-rows { padding: 4px 10px 10px; overflow-x: hidden; scrollbar-width: none; }
+  .reader-group { margin-top: 8px; }
+  .reader-group h2 { position: relative; gap: 12px; height: 30px; padding: 0 6px; border: 0; border-radius: var(--r-md); background: color-mix(in srgb, var(--tone, var(--text-3)) var(--group-tint), transparent); color: color-mix(in srgb, var(--tone, var(--text-3)) 80%, var(--text)); font-weight: 650; white-space: nowrap; }
+  .reader-group-slot { display: grid; flex: none; place-items: center; width: 28px; }
+  .reader-group .project-dot { width: 16px; height: var(--chip); border-radius: var(--r-sm); }
+  .reader-group-count { color: inherit; font-weight: 500; }
+  .reader-group-toggle { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; min-height: 0; padding: 0 10px; border: 0; background: transparent; color: var(--text-3); cursor: pointer; }
+  .reader-group-toggle:hover { background: transparent; color: var(--text); }
+  .reader-search:active, .reader-group-toggle:active { transform: none; }
+  .reader-group[data-collapsed] .reader-group-toggle > svg { rotate: -90deg; }
+  .reader-group[data-collapsed] > .reader-items { display: none; }
+  .reader-items { margin-top: 2px; }
+  .reader-item { grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 0 12px; height: 36px; padding: 0 6px; border: 0; border-radius: var(--r-md); color: var(--text-2); }
+  .reader-items > li > .reader-item[aria-current] { background: color-mix(in srgb, var(--tone, var(--text-3)) var(--row-tint), transparent); color: var(--text); }
+  .reader-item-title { font-weight: 450; }
+  .reader-item[aria-current] > .reader-item-title { font-weight: 600; }
+  .reader-item-meta { display: none; }
+  .reader-fav { position: relative; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-md); background: color-mix(in srgb, var(--tone, var(--text-3)) 14%, var(--bg-raised)); color: var(--tone, var(--text-3)); font-size: var(--text-2xs); font-weight: 700; letter-spacing: .02em; line-height: 1; }
+  .reader-item[aria-current]::before { display: none; }
+  .reader-item[aria-current] > .reader-fav { background: var(--tone, var(--text-3)); color: var(--bg-raised); }
+  .reader-fav[data-published]::after { content: ''; position: absolute; right: -4px; bottom: -4px; width: 12px; height: 12px; border: 2px solid var(--bg-raised); border-radius: 50%; background: var(--ok); }
+  .reader-items > li:has(> .reader-row-actions) > .reader-item { padding-right: 6px; }
+  .reader-row-actions { right: 4px; }
+  #shared-with-me .reader-item { grid-template-rows: auto auto; height: auto; min-height: 36px; padding-block: 4px; }
+  #shared-with-me .reader-fav { grid-row: span 2; }
+  #shared-with-me .reader-item-meta { display: flex; grid-column: 2; }
+  .reader-empty, .reader-pagination { padding-inline: 10px; }
+  .reader-pagination { border-top-color: transparent; }
+  /* The row's ⋯ takes the place of its time. */
+  .reader-items > li:has(> .reader-row-actions) > .reader-item > time { visibility: hidden; }
+  /* A pointer that moves straight from the card into the sandboxed frame leaves no pointerleave in this document, so the frame ignores the pointer while the card is hovered or unfolded. */
+  .reader[data-open] .reader-preview, .reader:has(.reader-list:hover) .reader-preview { pointer-events: none; }
+}
+@media (min-width: 761px) and (hover: hover) {
+  .reader-items > li:has(> .reader-row-actions):not(:hover, :focus-within, :has(> .reader-item[aria-current]), :has([data-popup-open]), :has(details[open])) > .reader-item > time { visibility: visible; }
+}
+@media (min-width: 761px) and (prefers-reduced-motion: no-preference) {
+  .reader[data-list="rail"] :is(.reader-label, .reader-filters .status-tabs, .reader-sort > summary > svg, .reader-item-title, .reader-item > time, .reader-item-meta, .reader-group h2 > span:not(.reader-group-slot), .reader-group-toggle, .reader-empty, .reader-pagination) { transition: opacity var(--dur-2) var(--ease-out); }
+  .reader[data-list="rail"] .reader-list { transition: clip-path var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out); }
+  .reader[data-list="rail"][data-open] .reader-list { transition-duration: var(--dur-3); transition-timing-function: var(--ease-drawer); }
+  .reader[data-list="rail"] .reader-group .project-dot { transition: height var(--dur-2) var(--ease-out); }
+  .reader-group-toggle > svg { transition: rotate var(--dur-2) var(--ease-out); }
 }
 @media (max-width: 760px) {
   .reader-shell .panel-main { display: block; height: auto; }
@@ -644,7 +704,7 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-
   /* On a phone the strip only shows where the reader is, so it never takes a touch meant for scrolling or the document. */
   .reader:has(> .reader-strip) { --strip: 3px; }
   .reader-strip { pointer-events: none; }
-  .reader-list { border-right: 0; border-bottom: 1px solid var(--border-subtle); }
+  .reader-list { border-bottom: 1px solid var(--border-subtle); }
   .reader-filters { padding-inline: 0; }
   .reader-sort { margin-left: var(--gutter); }
   .reader-sort > summary { height: 40px; }
