@@ -75,6 +75,11 @@ const closeBarMenu = async (page: Page) => {
   await page.keyboard.press('Escape');
   await page.getByRole('menu').waitFor({ state: 'hidden' });
 };
+/** What the last pagereveal saw: none without a view transition, otherwise each root pseudo-element with its animation duration. */
+const reveal = async (page: Page) => {
+  await page.waitForFunction(() => document.documentElement.dataset.reveal !== undefined);
+  return page.evaluate(() => document.documentElement.dataset.reveal);
+};
 const tab = (page: Page) => page.getByRole('navigation', { name: 'Filtrar por publicación', exact: true }).locator('[aria-current=page]').getAttribute('aria-label');
 const rowHref = (page: Page, title: string) => list(page).getByRole('link', { name: new RegExp(`^${title}`) }).getAttribute('href');
 const showsPreview = async (page: Page, read: { artifactId: string; headRevisionId: string }, text: string) => {
@@ -126,8 +131,17 @@ try {
   checks.push('logged out, / shows the welcome page with the login=failed and revoked notices, its Iniciar sesión link carries returnTo without them, and signing in from a deep link lands on that exact URL with its row selected');
 
   const context = await browser.newContext({ storageState: state, viewport: { width: 1440, height: 900 } });
+  await context.addInitScript(() => addEventListener('pagereveal', (event) => {
+    const root = document.documentElement;
+    if (!event.viewTransition) return void (root.dataset.reveal = 'none');
+    event.viewTransition.ready.then(() => {
+      const roots = document.getAnimations().flatMap(({ effect }) => effect instanceof KeyframeEffect && /^::view-transition-(?:old|new)\(root\)$/.test(effect.pseudoElement ?? '') ? [`${effect.pseudoElement} ${effect.getTiming().duration}`] : []);
+      root.dataset.reveal = [...new Set(roots)].sort().join(', ');
+    }, () => { root.dataset.reveal = 'skipped'; });
+  }));
   const page = active = await context.newPage();
-  page.on('pageerror', (error) => errors.push(error.message));
+  // Chrome rejects the transition on a page that does not opt in, such as a detail page reached from read mode, and reports it as unhandled.
+  page.on('pageerror', (error) => { if (!/ViewTransition opt-in disabled/.test(error.message)) errors.push(error.message); });
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
 
   const root = await page.goto(`${app.dashboard}/`);
@@ -191,6 +205,7 @@ try {
   await pickerInput.fill('otro');
   await Promise.all([page.waitForURL(`${app.dashboard}/?project=Otro`), pickerInput.press('Enter')]);
   assert.deepEqual(await titles(page), ['Otra nota']);
+  assert.equal(await reveal(page), '::view-transition-new(root) 160, ::view-transition-old(root) 160', 'choosing a project crossfades into it');
   await bar(page).getByRole('button', { name: 'Proyecto: Otro. Cambiar de proyecto', exact: true }).click();
   await page.getByRole('dialog', { name: 'Elegir proyecto', exact: true }).waitFor();
   await page.keyboard.press('Escape');
@@ -205,9 +220,14 @@ try {
   assert.deepEqual(await titles(page), ['Guía publicada']);
   assert.deepEqual(await current(page), ['Guía publicada']);
   await showsPreview(page, published, 'Cuerpo de Guía publicada');
+  assert.equal(await reveal(page), '::view-transition-new(root) 160, ::view-transition-old(root) 160', 'the status filter crossfades the root over --dur-2');
   await Promise.all([page.waitForURL(`${app.dashboard}/?project=Lectura`), filters.getByRole('link', { name: 'Todos (3)', exact: true }).click()]);
   assert.deepEqual(await titles(page), ['Borrador con cambios', 'Notas sin publicar', 'Guía publicada']);
-  checks.push('the status filter narrows the list and stays in read mode');
+  const detailMenu = await openBarMenu(page);
+  await Promise.all([page.waitForURL(`${app.dashboard}/artifacts/${pending.artifactId}`), detailMenu.menu.getByRole('menuitem', { name: 'Ver detalle', exact: true }).click()]);
+  assert.equal(await reveal(page), 'none', 'leaving read mode for a detail page does not animate');
+  await page.goto(`${app.dashboard}/?project=Lectura`);
+  checks.push('the status filter narrows the list and stays in read mode, the filter and the project picker crossfade over --dur-2 with a cross-document view transition, and opening a detail page from read mode does not');
 
   const sort = page.locator('.reader-sort');
   const sorts = page.getByRole('navigation', { name: 'Ordenar', exact: true });
