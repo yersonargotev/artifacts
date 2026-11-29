@@ -516,8 +516,8 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-
 }
 .reader-shell .panel-main { display: flex; height: calc(100dvh - var(--bar)); max-width: none; min-height: 0; padding: 0; }
 .reader { position: relative; display: grid; flex: 1; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
-.reader-scrim, .reader-dock, .reader-fav, .reader-icon, .reader-search, .reader-group-toggle { display: none; }
 .reader-action, .reader-group-slot { display: contents; }
+.reader-scrim, .reader-dock, .reader-fav, .reader-icon, .reader-search, .reader-group-toggle { display: none; }
 /* The reading strip reserves only its resting height. On hover it grows over the list and the document instead of pushing them down, above the list card and below the phone's sheet. */
 .reader:has(> .reader-strip) { --strip: 4px; padding-top: var(--strip); }
 .reader-strip { position: absolute; inset: 0 0 auto; z-index: 4; display: flex; gap: 1px; height: var(--strip); background: var(--bg); }
