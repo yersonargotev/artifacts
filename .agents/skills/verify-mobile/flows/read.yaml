@@ -15,8 +15,15 @@ appId: com.sparkydevs.artifacts
     timeout: 30000
 - tapOn: Correo electrónico
 - inputText: owner@example.test
-# Taps in the sign-in sheet miss while the keyboard animates. Enter on the email makes the browser's validation focus the empty password.
+# Taps in the sign-in sheet miss while the keyboard animates. Enter on the email continues to the code step, which offers the password.
 - pressKey: Enter
+- extendedWaitUntil:
+    visible: Usar contraseña
+    timeout: 10000
+# hideKeyboard fails in the system sheet; a tap on static text dismisses it instead.
+- tapOn: Revisa tu correo
+- waitForAnimationToEnd
+- tapOn: Usar contraseña
 - extendedWaitUntil:
     visible:
       text: Contraseña
@@ -24,11 +31,16 @@ appId: com.sparkydevs.artifacts
     timeout: 10000
 - inputText: ${MAESTRO_PASSWORD}
 - pressKey: Enter
-- runFlow:
-    when:
-      visible: Not Now
-    commands:
-      - tapOn: Not Now
+# The two-step form lets iOS offer to save the password, and the offer can arrive after the consent page.
+# The offer belongs to another process, so Maestro cannot see it or the consent page behind it. Tap where its Not Now button sits; without the offer, that point is plain consent text.
+- extendedWaitUntil:
+    visible: Permitir acceso
+    timeout: 8000
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    point: 32%,62%
 - extendedWaitUntil:
     visible: Permitir acceso
     timeout: 30000

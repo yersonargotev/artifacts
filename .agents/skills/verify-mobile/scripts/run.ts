@@ -92,7 +92,7 @@ let failure: unknown;
 try {
   assert(existsSync(join(java, 'bin/java')), `Maestro needs Java 17 or later. Set JAVA_HOME, or run brew install openjdk@17.`);
   udid = await step('simulator', simulator);
-  await step('launch', () => sh(process.execPath, ['--import', 'tsx', control, 'launch', '--secure-view', '--run', run]));
+  await step('launch', () => sh(process.execPath, ['--import', 'tsx', control, 'launch', '--secure-view', '--email-code', '--run', run]));
   launched = true;
   const instance = JSON.parse(await readFile(join(run, 'instance.json'), 'utf8')) as Instance;
   assert(instance.viewCa, 'The instance has no viewCa; control.ts launch --secure-view did not serve HTTPS');

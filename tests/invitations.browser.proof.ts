@@ -45,6 +45,8 @@ async function login(page: Page) {
   await page.goto(app.dashboard);
   await page.getByRole('link', { name: 'Iniciar sesión', exact: true }).click();
   await page.getByLabel('Correo electrónico', { exact: true }).fill('owner@example.test');
+  await page.getByRole('button', { name: 'Continuar', exact: true }).click();
+  await page.getByRole('button', { name: 'Usar contraseña', exact: true }).click();
   await page.getByLabel('Contraseña', { exact: true }).fill(app.password);
   await page.getByRole('button', { name: 'Iniciar sesión', exact: true }).click();
   await page.getByRole('region', { name: 'Lista de lectura', exact: true }).waitFor();
@@ -101,8 +103,8 @@ try {
   if (await guestPage.getByRole('link', { name: 'Iniciar sesión', exact: true }).isVisible()) await guestPage.getByRole('link', { name: 'Iniciar sesión', exact: true }).click();
   await guestPage.getByLabel('Correo electrónico', { exact: true }).fill('invited@example.test');
   await pause(5000);
-  await guestPage.getByRole('button', { name: 'Recibir código', exact: true }).click();
-  await guestPage.getByText('Te enviamos un código', { exact: true }).waitFor();
+  await guestPage.getByRole('button', { name: 'Continuar', exact: true }).click();
+  await guestPage.getByText('Revisa tu correo', { exact: true }).waitFor();
   await capture(guestPage, 'invite-signin', 'guest-signin');
   await pause(5000);
   let code: string | undefined;

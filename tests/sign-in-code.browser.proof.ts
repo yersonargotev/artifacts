@@ -55,8 +55,9 @@ async function openSignIn(current: Page) {
 }
 async function sent(current: Page, email: string) {
   await current.getByLabel('Correo electrónico', { exact: true }).fill(email);
-  await current.getByRole('button', { name: 'Recibir código', exact: true }).click();
-  await current.getByText('Te enviamos un código', { exact: true }).waitFor();
+  await current.getByRole('button', { name: 'Continuar', exact: true }).click();
+  await current.getByText('Revisa tu correo', { exact: true }).waitFor();
+  assert.equal(await current.locator('#identity-email').textContent(), email);
   assert.equal(await current.locator('#otp').evaluate((element) => element === document.activeElement), true);
   assert.equal(await current.locator('#password').isVisible(), false);
   assert.equal(await current.locator('#password').isDisabled(), true);
@@ -108,12 +109,32 @@ try {
   browser = await chromium.launch({ channel: 'chrome', headless: !headed });
   const password = await page();
   await openSignIn(password);
-  await password.getByLabel('Correo electrónico', { exact: true }).fill('owner@example.test');
+  if (!passwordOnly) {
+    assert.equal(await password.getByLabel('Contraseña', { exact: true }).isVisible(), false, 'The first step asks only for the email');
+    await sent(password, 'owner@example.test');
+    await password.getByRole('button', { name: 'Usar contraseña', exact: true }).click();
+    assert.equal(await password.locator('#password').evaluate((element) => element === document.activeElement), true);
+    assert.equal(await password.locator('#email').inputValue(), 'owner@example.test');
+    assert.equal(await password.locator('#email').getAttribute('autocomplete'), 'username');
+  } else await password.getByLabel('Correo electrónico', { exact: true }).fill('owner@example.test');
   await password.getByLabel('Contraseña', { exact: true }).fill(credentials.password);
   await password.locator('#signin').getByRole('button', { name: 'Iniciar sesión', exact: true }).click();
   await password.getByRole('region', { name: 'Lista de lectura', exact: true }).waitFor();
   await capture(password, passwordOnly ? 'password-trunk' : 'password-head');
   pass(1, 'Password form reaches actual panel read mode');
+  if (!passwordOnly) {
+    let remembered = 0;
+    await password.route('**/api/auth/email-otp/send-verification-otp', async (route) => { remembered++; await route.continue(); });
+    await password.goto(`${instance.auth}/sign-in`);
+    await password.getByLabel('Correo electrónico', { exact: true }).fill('OWNER@example.test');
+    await password.getByRole('button', { name: 'Continuar', exact: true }).click();
+    await password.getByLabel('Contraseña', { exact: true }).waitFor();
+    assert.equal(await password.locator('#password').evaluate((element) => element === document.activeElement), true);
+    assert.equal(await password.getByRole('button', { name: 'Recibir código', exact: true }).isVisible(), true);
+    assert.equal(remembered, 0);
+    await password.unroute('**/api/auth/email-otp/send-verification-otp');
+    pass('remembered', 'A browser that last signed in with the password opens the password step without sending a code');
+  }
   if (passwordOnly) {
     const initial = await page();
     await initial.goto(`${instance.auth}/sign-in`);
@@ -130,14 +151,14 @@ try {
     const recovery = await continuationFailure(desktop);
     await openSignIn(desktop);
     recovery.rememberQuery();
-    assert.equal(await desktop.getByRole('button', { name: 'Recibir código', exact: true }).count(), 1, 'Enabled sign-in exposes a real code request form');
+    assert.equal(await desktop.getByRole('button', { name: 'Continuar', exact: true }).count(), 1, 'Enabled sign-in starts with the email step');
+    assert.equal(await desktop.locator('#password').isVisible(), false);
     assert.equal(await desktop.locator('input[type=email]').count(), 1);
     assert.equal(await desktop.locator('#signin').getAttribute('method'), 'post');
     assert.equal(await desktop.locator('#signin').getAttribute('action'), '/api/auth/sign-in/email');
     assert.equal(await desktop.locator('#email-code').getAttribute('method'), 'post');
     assert.equal(await desktop.locator('#email-code').getAttribute('action'), '/api/auth/sign-in/email-otp');
     if (headed) await delay(9500);
-    await desktop.getByLabel('Contraseña', { exact: true }).fill('discarded-secret');
     let sends = 0;
     let releaseSend!: () => void;
     const sendingGate = new Promise<void>((done) => { releaseSend = done; });
@@ -145,8 +166,8 @@ try {
     const sending = sent(desktop, email);
     await desktop.waitForFunction(() => document.querySelector<HTMLInputElement>('#email')!.disabled);
     assert.equal(await desktop.locator('#password').isDisabled(), true);
-    assert.equal(await desktop.locator('#request-code').isDisabled(), true);
-    await desktop.locator('#email-code').evaluate((form: HTMLFormElement) => form.requestSubmit());
+    assert.equal(await desktop.locator('#signin button').isDisabled(), true);
+    await desktop.locator('#signin').evaluate((form: HTMLFormElement) => form.requestSubmit());
     await delay(50);
     assert.equal(sends, 1, 'Pending code requests cannot duplicate submission');
     releaseSend();
@@ -184,13 +205,13 @@ try {
     const redeemGate = new Promise<void>((done) => { releaseRedeem = done; });
     await desktop.route('**/api/auth/sign-in/email-otp', async (route) => { redeemRequests++; await redeemGate; await route.continue(); });
     await desktop.locator('#email-code').getByRole('button', { name: 'Iniciar sesión', exact: true }).click();
-    assert.equal(await desktop.locator('#back-password').isDisabled(), true);
+    assert.equal(await desktop.locator('#use-password').isDisabled(), true);
     assert.equal(await desktop.locator('#otp').isDisabled(), true);
     await desktop.locator('#email-code').evaluate((form: HTMLFormElement) => form.requestSubmit());
     await delay(50);
     assert.equal(redeemRequests, 1);
     releaseRedeem();
-    pass('pending-redeem', 'A real delayed redemption disables Back and duplicate submission does not redeem again');
+    pass('pending-redeem', 'A real delayed redemption disables Usar contraseña and duplicate submission does not redeem again');
     await desktop.getByRole('button', { name: 'Continuar', exact: true }).waitFor();
     if (headed) await delay(4500);
     await recovery.recover();
@@ -214,19 +235,27 @@ try {
     const uninvited = await page();
     await uninvited.goto(`${instance.auth}/sign-in`);
     await sent(uninvited, 'uninvited@example.com');
-    assert.equal(await uninvited.locator('#code-status').textContent(), 'Te enviamos un código');
+    assert.equal(await uninvited.locator('#code-status').textContent(), 'Revisa tu correo');
+    assert.equal(await uninvited.locator('#code-hint').textContent(), 'Si este correo tiene acceso, te enviamos un código de 6 dígitos.');
     await capture(uninvited, 'uninvited-form');
     pass(6, 'Uninvited email receives the same confirmation and active form');
-    const back = uninvited.getByRole('button', { name: 'Volver a la contraseña', exact: true });
     await uninvited.locator('#otp').fill('000123');
-    await back.click();
+    await uninvited.getByRole('button', { name: 'Usar contraseña', exact: true }).click();
     assert.equal(await uninvited.locator('#email').inputValue(), 'uninvited@example.com');
+    assert.equal(await uninvited.locator('#identity-email').textContent(), 'uninvited@example.com');
     assert.equal(await uninvited.locator('#password').inputValue(), '');
     assert.equal(await uninvited.locator('#otp').inputValue(), '');
     assert.equal(await uninvited.locator('#otp').isDisabled(), true);
     assert.equal(await uninvited.locator('#password').evaluate((element) => element === document.activeElement), true);
     await capture(uninvited, 'back');
-    pass(10, 'Back preserves email, clears both secrets and disables the hidden code field');
+    await uninvited.locator('#password').fill('discarded-secret');
+    await uninvited.getByRole('button', { name: 'Cambiar', exact: true }).click();
+    assert.equal(await uninvited.locator('#email').inputValue(), 'uninvited@example.com');
+    assert.equal(await uninvited.locator('#email').evaluate((element) => element === document.activeElement), true);
+    assert.equal(await uninvited.locator('#password').inputValue(), '');
+    assert.equal(await uninvited.locator('#password').isVisible(), false);
+    assert.equal(await uninvited.locator('#identity').isVisible(), false);
+    pass(10, 'Use password keeps the email and clears both secrets; Cambiar returns to the email step');
     const mobileEmail = 'mobile@example.com';
     await invite(mobileEmail);
     const mobile = await page(390);
@@ -259,12 +288,8 @@ try {
     assert.equal(await keyboard.locator('#email').evaluate((element) => element === document.activeElement), true);
     await keyboard.keyboard.type(keyboardEmail);
     await keyboard.keyboard.press('Tab');
-    assert.equal(await keyboard.locator('#password').evaluate((element) => element === document.activeElement), true);
-    await keyboard.keyboard.press('Tab');
     assert.equal(await keyboard.locator('#signin button').evaluate((element) => element === document.activeElement), true);
-    await keyboard.keyboard.press('Tab');
-    assert.equal(await keyboard.locator('#request-code').evaluate((element) => element === document.activeElement), true);
-    assert.equal(await keyboard.locator('#request-code').evaluate((element) => getComputedStyle(element).outlineStyle), 'solid');
+    assert.equal(await keyboard.locator('#signin button').evaluate((element) => getComputedStyle(element).outlineStyle), 'solid');
     await capture(keyboard, 'keyboard');
     await keyboard.keyboard.press('Enter');
     await keyboard.locator('#otp').waitFor({ state: 'visible' });
@@ -316,8 +341,8 @@ try {
     await limited.clock.install();
     await limited.goto(`${instance.auth}/sign-in`);
     await limited.locator('#email').fill('limit@example.com');
-    await limited.getByRole('button', { name: 'Recibir código', exact: true }).click();
-    await limited.getByText('Te enviamos un código', { exact: true }).waitFor();
+    await limited.getByRole('button', { name: 'Continuar', exact: true }).click();
+    await limited.getByText('Revisa tu correo', { exact: true }).waitFor();
     for (let attempt = 0; attempt < 2; attempt++) {
       const accepted = limited.waitForResponse((response) => new URL(response.url()).pathname.endsWith('/send-verification-otp'));
       await limited.getByRole('button', { name: 'Recibir otro código', exact: true }).click();
@@ -332,9 +357,9 @@ try {
     assert(retryAfter > 0);
     await limited.getByText('Has hecho demasiados intentos. Espera un momento y vuelve a intentarlo.', { exact: true }).waitFor();
     assert.equal(await limited.locator('#resend-code').isDisabled(), true);
-    assert.equal(await limited.locator('#back-password').isEnabled(), true);
-    await limited.locator('#back-password').click();
-    assert.equal(await limited.locator('#email').inputValue(), 'limit@example.com');
+    assert.equal(await limited.locator('#use-password').isEnabled(), true);
+    await limited.locator('#use-password').click();
+    assert.equal(await limited.locator('#identity-email').textContent(), 'limit@example.com');
     assert.equal(await limited.locator('#request-code').isDisabled(), true);
     await delay(300);
     assert.equal(await limited.locator('#request-code').isDisabled(), true);
@@ -349,7 +374,7 @@ try {
     const resumed = limited.waitForResponse((response) => new URL(response.url()).pathname.endsWith('/send-verification-otp'));
     await limited.locator('#request-code').click();
     assert.equal((await resumed).status(), 200);
-    pass(9, 'Actual fourth per-email request returns 429 with X-Retry-After; back remains available, early retry is blocked and retry succeeds once the advertised X-Retry-After elapses on the server and page clocks');
+    pass(9, 'Actual fourth per-email request returns 429 with X-Retry-After; Usar contraseña remains available, early retry is blocked and retry succeeds once the advertised X-Retry-After elapses on the server and page clocks');
     const direct = await page();
     await direct.goto(`${instance.auth}/sign-in`);
     await sent(direct, 'owner@example.test');
@@ -366,11 +391,16 @@ try {
       await route.fulfill({ status: 429, headers: { 'X-Retry-After': 'invalid', 'Retry-After': faults === 1 ? '1' : new Date(Date.now() + 2500).toUTCString() }, contentType: 'text/plain', body: 'Controlled non-JSON response' });
     });
     await metadata.locator('#email').fill('metadata@example.com');
+    await metadata.getByRole('button', { name: 'Continuar', exact: true }).click();
+    await metadata.getByText('Has hecho demasiados intentos. Espera un momento y vuelve a intentarlo.', { exact: true }).waitFor();
+    assert.equal(await metadata.locator('#use-password').isEnabled(), true, 'A failed first send still reaches the step with the password');
     for (let attempt = 0; attempt < 2; attempt++) {
-      await metadata.locator('#request-code').click();
-      await metadata.getByText('Has hecho demasiados intentos. Espera un momento y vuelve a intentarlo.', { exact: true }).waitFor();
-      assert.equal(await metadata.locator('#request-code').isDisabled(), true);
-      await metadata.waitForFunction(() => !document.querySelector<HTMLButtonElement>('#request-code')!.disabled);
+      if (attempt) {
+        await metadata.locator('#resend-code').click();
+        await metadata.getByText('Has hecho demasiados intentos. Espera un momento y vuelve a intentarlo.', { exact: true }).waitFor();
+      }
+      assert.equal(await metadata.locator('#resend-code').isDisabled(), true);
+      await metadata.waitForFunction(() => !document.querySelector<HTMLButtonElement>('#resend-code')!.disabled);
     }
     assert.equal(faults, 2);
     pass('retry-metadata-control', 'Labeled UI fault control preserves non-JSON429 metadata and honors numeric and HTTP-date Retry-After despite an invalid X-Retry-After');
