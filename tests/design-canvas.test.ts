@@ -119,10 +119,14 @@ test('board and note widths and heights stay within 40 to 8000', () => {
   ]);
 });
 
-test('a 33-board canvas breaks both the file limit and the board cap', () => {
+test('a 33-board canvas breaks the file limit before its index is read', () => {
   assert.equal(snapshotSchema.safeParse(designSnapshot(32)).success, true);
-  assert.deepEqual(rejection(designSnapshot(33)).map(({ path, code }) => ({ path, code })), [
-    { path: ['files'], code: 'too_big' },
+  assert.deepEqual(rejection(designSnapshot(33)).map(({ path, code }) => ({ path, code })), [{ path: ['files'], code: 'too_big' }]);
+});
+
+test('a canvas index caps boards at 32 even when the files fit', () => {
+  const oversized = designSnapshot(33);
+  assert.deepEqual(rejection({ ...oversized, files: oversized.files.slice(0, 32) }).map(({ path, code }) => ({ path, code })), [
     { path: ['content', 'text', 'boards'], code: 'too_big' },
     { path: ['content', 'text', 'order'], code: 'too_big' },
   ]);
