@@ -66,7 +66,7 @@ async function codeSignIn(page: Page, email: string) {
   await page.goto(dashboard);
   await page.getByRole('link', { name: 'Iniciar sesión', exact: true }).click();
   await page.getByLabel('Correo electrónico', { exact: true }).fill(email);
-  await page.getByRole('button', { name: 'Recibir código', exact: true }).click();
+  await page.getByRole('button', { name: 'Continuar', exact: true }).click();
   await page.getByLabel('Código de acceso', { exact: true }).waitFor();
   let otp: string | undefined;
   for (let attempt = 0; attempt < 100 && !otp; attempt++) {
@@ -96,6 +96,8 @@ try {
   await owner.goto(dashboard);
   await owner.getByRole('link', { name: 'Iniciar sesión', exact: true }).click();
   await owner.getByLabel('Correo electrónico', { exact: true }).fill('owner@example.test');
+  await owner.getByRole('button', { name: 'Continuar', exact: true }).click();
+  await owner.getByRole('button', { name: 'Usar contraseña', exact: true }).click();
   await owner.getByLabel('Contraseña', { exact: true }).fill(app.password);
   await owner.getByRole('button', { name: 'Iniciar sesión', exact: true }).first().click();
   await owner.getByRole('region', { name: 'Lista de lectura', exact: true }).waitFor();

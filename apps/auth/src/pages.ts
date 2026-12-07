@@ -18,7 +18,7 @@ export function authPage(url: URL, dashboard: string, name?: string, emailCodeEn
     ? `<p>Se cerrarán tus sesiones en el panel y en las herramientas conectadas.</p><form method="post" action="/revoke-all"><button>Cerrar todas las sesiones</button></form><a href="${escape(dashboard)}">Volver al panel</a>`
     : consent
     ? `<p id="client">Revisando la solicitud…</p>${consentDetails(url)}<ul id="scopes"></ul><form id="consent"><button name="accept" value="true">Permitir acceso</button><button name="accept" value="false" class="secondary">Cancelar</button></form>`
-    : `<p>Inicia sesión para abrir tu espacio y conectar tus herramientas.</p><form id="signin" method="post" action="/api/auth/sign-in/email"><label for="email">Correo electrónico</label><input id="email" name="email" type="email" autocomplete="username" required><label for="password">Contraseña</label><input id="password" name="password" type="password" autocomplete="current-password" required><button>Iniciar sesión</button></form>${emailCodeEnabled ? `<form id="email-code" method="post" action="/api/auth/sign-in/email-otp"><button id="request-code" class="secondary">Recibir código</button><fieldset id="code-fields" hidden disabled><p id="code-status" role="status">Te enviamos un código</p><p id="code-email"></p><label for="otp">Código de acceso</label><p id="code-hint">Ingresa el código que recibiste por correo.</p><input id="otp" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" aria-describedby="code-hint code-error" required><p id="code-error" class="field-error" role="alert"></p><button>Iniciar sesión</button><button id="resend-code" type="button" class="secondary">Recibir otro código</button><button id="back-password" type="button" class="secondary">Volver a la contraseña</button></fieldset></form>` : ''}<form id="continuation" method="post" action="/api/auth/oauth2/continue" hidden><button>Continuar</button></form>${name ? `<p>Sesión actual de ${escape(name)}.</p><a href="${escape(dashboard)}">Abrir el panel</a>` : ''}`;
+    : `<p>Inicia sesión para abrir tu espacio y conectar tus herramientas.</p>${emailCodeEnabled ? `<p id="identity" hidden><span id="identity-email"></span> <button id="change-email" type="button" class="link">Cambiar</button></p>` : ''}<form id="signin" method="post" action="/api/auth/sign-in/email"><label for="email" id="email-label">Correo electrónico</label><input id="email" name="email" type="email" autocomplete="username" required><label for="password" id="password-label">Contraseña</label><input id="password" name="password" type="password" autocomplete="current-password" required><button>Iniciar sesión</button></form>${emailCodeEnabled ? `<form id="email-code" method="post" action="/api/auth/sign-in/email-otp"><button id="request-code" class="secondary">Recibir código</button><fieldset id="code-fields" hidden disabled><p id="code-status" role="status">Revisa tu correo</p><label for="otp">Código de acceso</label><p id="code-hint">Si este correo tiene acceso, te enviamos un código de 6 dígitos.</p><input id="otp" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" aria-describedby="code-hint code-error" required><p id="code-error" class="field-error" role="alert"></p><button>Iniciar sesión</button><button id="resend-code" type="button" class="secondary">Recibir otro código</button><button id="use-password" type="button" class="secondary">Usar contraseña</button></fieldset></form>` : ''}<form id="continuation" method="post" action="/api/auth/oauth2/continue" hidden><button>Continuar</button></form>${name ? `<p>Sesión actual de ${escape(name)}.</p><a href="${escape(dashboard)}">Abrir el panel</a>` : ''}`;
   const script = `
 const error = document.querySelector('#error');
 const query = location.search.slice(1);
@@ -42,45 +42,86 @@ const signIn = document.querySelector('#signin');
 if (signIn) {
   const email = document.querySelector('#email');
   const password = document.querySelector('#password');
+  const submit = signIn.querySelector('button');
   const continuation = document.querySelector('#continuation');
   const codeForm = document.querySelector('#email-code');
   const otp = document.querySelector('#otp');
   const codeError = document.querySelector('#code-error');
   const requestCode = document.querySelector('#request-code');
   const resendCode = document.querySelector('#resend-code');
-  const back = document.querySelector('#back-password');
-  const state = {phase:'password', email:'', retryAt:{request:0, redeem:0}};
+  const usePassword = document.querySelector('#use-password');
+  const identity = document.querySelector('#identity');
+  const changeEmail = document.querySelector('#change-email');
+  // Screens: email, password, code, continuation. Pending: send, signIn, redeem, continue.
+  const state = {screen:codeForm ? 'email' : 'password', pending:'', email:'', retryAt:{request:0, redeem:0}};
   let retryTimer;
   function render() {
     clearTimeout(retryTimer);
-    const code = ['code', 'redeeming', 'sendingAgain'].includes(state.phase);
-    const continuing = ['continuing', 'continuationFailed'].includes(state.phase);
-    const busy = ['passwordSubmitting', 'sending', 'sendingAgain', 'redeeming', 'continuing'].includes(state.phase);
-    signIn.hidden = code || continuing;
+    const {screen, pending} = state;
+    const busy = Boolean(pending);
+    const continuing = screen === 'continuation';
+    signIn.hidden = screen === 'code' || continuing;
     signIn.setAttribute('aria-busy', String(busy));
-    for (const control of signIn.elements) control.disabled = busy || code || continuing;
-    continuation.hidden = state.phase !== 'continuationFailed';
-    continuation.querySelector('button').disabled = state.phase !== 'continuationFailed';
+    for (const control of signIn.elements) control.disabled = busy || screen === 'code' || continuing;
+    continuation.hidden = !continuing || busy;
+    continuation.querySelector('button').disabled = !continuing || busy;
     if (!codeForm) return;
-    codeForm.hidden = continuing;
+    const identified = screen !== 'email';
+    identity.hidden = !identified || continuing;
+    document.querySelector('#identity-email').textContent = state.email;
+    changeEmail.disabled = busy;
+    for (const element of [document.querySelector('#email-label'), email]) element.hidden = identified;
+    for (const element of [document.querySelector('#password-label'), password]) element.hidden = screen !== 'password';
+    if (screen !== 'password') password.disabled = true;
+    if (screen === 'email' && Date.now() < state.retryAt.request) submit.disabled = true;
+    submit.textContent = screen === 'email' ? (pending === 'send' ? 'Enviando código…' : 'Continuar') : 'Iniciar sesión';
+    codeForm.hidden = screen === 'email' || continuing;
     codeForm.setAttribute('aria-busy', String(busy));
-    requestCode.hidden = code;
-    requestCode.type = code ? 'button' : 'submit';
-    requestCode.disabled = busy || code || continuing || Date.now() < state.retryAt.request;
-    requestCode.textContent = state.phase === 'sending' ? 'Solicitando código…' : 'Recibir código';
-    document.querySelector('#code-fields').hidden = !code;
-    document.querySelector('#code-fields').disabled = !code || busy;
-    otp.disabled = !code || busy;
-    codeForm.querySelector('#code-fields > button').disabled = !code || busy || Date.now() < state.retryAt.redeem;
-    codeForm.querySelector('#code-fields > button').textContent = state.phase === 'redeeming' ? 'Verificando…' : 'Iniciar sesión';
-    resendCode.disabled = !code || busy || Date.now() < state.retryAt.request;
-    back.disabled = !code || busy;
+    requestCode.hidden = screen !== 'password';
+    // The first submit button is the form's default, so Enter in the code field needs this one out of the way.
+    requestCode.type = screen === 'password' ? 'submit' : 'button';
+    requestCode.disabled = busy || screen !== 'password' || Date.now() < state.retryAt.request;
+    requestCode.textContent = pending === 'send' ? 'Solicitando código…' : 'Recibir código';
+    const fields = document.querySelector('#code-fields');
+    fields.hidden = screen !== 'code';
+    fields.disabled = screen !== 'code' || busy;
+    otp.disabled = screen !== 'code' || busy;
+    fields.querySelector(':scope > button').disabled = screen !== 'code' || busy || Date.now() < state.retryAt.redeem;
+    fields.querySelector(':scope > button').textContent = pending === 'redeem' ? 'Verificando…' : 'Iniciar sesión';
+    resendCode.disabled = screen !== 'code' || busy || Date.now() < state.retryAt.request;
+    usePassword.disabled = screen !== 'code' || busy;
     const deadlines = Object.values(state.retryAt).filter(deadline => deadline > Date.now());
     if (deadlines.length) retryTimer = setTimeout(render, Math.min(...deadlines) - Date.now() + 20);
   }
   function clearSecrets() { password.value = ''; if (otp) otp.value = ''; }
+  function clearErrors() {
+    error.textContent = '';
+    if (!codeError) return;
+    codeError.textContent = '';
+    otp.removeAttribute('aria-invalid');
+  }
+  // Only this device remembers that an address last signed in with its password, so the server never says which method an address has.
+  const passwordMemory = 'artifacts-sign-in-password';
+  function rememberMethod(address, usedPassword) {
+    try {
+      const key = address.trim().toLowerCase();
+      if (usedPassword) localStorage.setItem(passwordMemory, key);
+      else if (localStorage.getItem(passwordMemory) === key) localStorage.removeItem(passwordMemory);
+    } catch {}
+  }
+  function prefersPassword(address) {
+    try { return localStorage.getItem(passwordMemory) === address.trim().toLowerCase(); } catch { return false; }
+  }
+  function show(screen, focus) {
+    state.screen = screen;
+    clearSecrets();
+    clearErrors();
+    render();
+    focus.focus();
+  }
   async function continueAfterSignIn() {
-    state.phase = 'continuing';
+    state.screen = 'continuation';
+    state.pending = 'continue';
     clearSecrets();
     error.textContent = '';
     render();
@@ -89,7 +130,7 @@ if (signIn) {
       const result = await post('/api/auth/oauth2/continue', {postLogin:true, oauth_query:query});
       location.assign(result.url || result.redirect_uri);
     } catch {
-      state.phase = 'continuationFailed';
+      state.pending = '';
       error.textContent = 'No se pudo continuar. Inténtalo de nuevo.';
       render();
       continuation.querySelector('button').focus();
@@ -97,45 +138,52 @@ if (signIn) {
   }
   continuation.addEventListener('submit', event => {
     event.preventDefault();
-    if (state.phase === 'continuationFailed') void continueAfterSignIn();
+    if (state.screen === 'continuation' && !state.pending) void continueAfterSignIn();
   });
   signIn.addEventListener('submit', async event => {
     event.preventDefault();
-    if (state.phase !== 'password') return;
-    state.phase = 'passwordSubmitting';
+    if (state.pending) return;
+    if (state.screen === 'email') {
+      state.email = email.value.trim();
+      if (prefersPassword(state.email)) show('password', password);
+      else await sendCode();
+      return;
+    }
+    if (state.screen !== 'password') return;
+    state.pending = 'signIn';
     error.textContent = '';
     const body = {email:email.value, password:password.value};
     render();
     try {
       await post('/api/auth/sign-in/email', body);
+      if (codeForm) rememberMethod(body.email, true);
+      state.pending = '';
       await continueAfterSignIn();
-    } catch (failure) {
-      state.phase = 'password';
+    } catch {
+      state.pending = '';
       error.textContent = 'No se pudo completar la solicitud. Revisa tus datos e inténtalo de nuevo.';
       render();
     }
   });
   ${emailCodeEnabled ? `async function sendCode() {
-    if (!['password', 'code'].includes(state.phase) || Date.now() < state.retryAt.request) return;
-    if (state.phase === 'password' && !email.reportValidity()) return;
-    const previous = state.phase;
-    if (previous === 'password') state.email = email.value;
-    state.phase = previous === 'code' ? 'sendingAgain' : 'sending';
+    if (state.pending || state.screen === 'continuation' || Date.now() < state.retryAt.request) return;
+    state.pending = 'send';
     clearSecrets();
-    codeError.textContent = '';
-    otp.removeAttribute('aria-invalid');
-    error.textContent = '';
+    clearErrors();
     render();
     try {
       await post('/api/auth/email-otp/send-verification-otp', {email:state.email, type:'sign-in'});
-      state.phase = 'code';
-      document.querySelector('#code-email').textContent = state.email;
+      state.pending = '';
+      state.screen = 'code';
       render();
       otp.focus();
     } catch (failure) {
-      state.phase = previous;
+      state.pending = '';
+      // A failed send from the first screen still advances, so the password stays one step away.
+      if (state.screen === 'email') state.screen = 'code';
       showFailure(failure, 'request');
       render();
+      if (state.screen === 'code') otp.focus();
     }
   }
   function showFailure(failure, action) {
@@ -149,35 +197,27 @@ if (signIn) {
   }
   codeForm.addEventListener('submit', async event => {
     event.preventDefault();
-    if (state.phase === 'password') { await sendCode(); return; }
-    if (state.phase !== 'code' || Date.now() < state.retryAt.redeem) return;
+    if (state.screen === 'password') { await sendCode(); return; }
+    if (state.screen !== 'code' || state.pending || Date.now() < state.retryAt.redeem) return;
     const body = {email:state.email, otp:otp.value};
-    state.phase = 'redeeming';
-    error.textContent = '';
-    codeError.textContent = '';
-    otp.removeAttribute('aria-invalid');
+    state.pending = 'redeem';
+    clearErrors();
     render();
     try {
       await post('/api/auth/sign-in/email-otp', body);
+      rememberMethod(body.email, false);
+      state.pending = '';
       await continueAfterSignIn();
     } catch (failure) {
-      state.phase = 'code';
+      state.pending = '';
       showFailure(failure, 'redeem');
       render();
       otp.focus();
     }
   });
   resendCode.addEventListener('click', () => void sendCode());
-  back.addEventListener('click', () => {
-    if (state.phase !== 'code') return;
-    state.phase = 'password';
-    clearSecrets();
-    error.textContent = '';
-    codeError.textContent = '';
-    otp.removeAttribute('aria-invalid');
-    render();
-    password.focus();
-  });` : ''}
+  usePassword.addEventListener('click', () => { if (state.screen === 'code' && !state.pending) show('password', password); });
+  changeEmail.addEventListener('click', () => { if (!state.pending) show('email', email); });` : ''}
   render();
 }
 const consentForm = document.querySelector('#consent');
@@ -192,5 +232,5 @@ if (consentForm) {
   consentForm.addEventListener('submit', async event => { event.preventDefault(); try { const result = await post('/api/auth/oauth2/consent', {accept:event.submitter.value === 'true', oauth_query:query}); location.assign(result.url || result.redirect_uri); } catch(failure) { error.textContent = failure.message; } });
 }`;
   return new Response(`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · Artifacts</title><style>
-:root{font-family:Optima,Candara,'Segoe UI',sans-serif;color:#132943;background:#eaf0f5}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;grid-template-columns:minmax(220px,1fr) minmax(320px,1.4fr)}aside{padding:clamp(28px,6vw,90px);display:flex;flex-direction:column;justify-content:space-between;background:#dce6ef;border-right:1px solid #c7d5e3}aside strong{font-size:28px;font-weight:600;letter-spacing:-1px}.mark{font-family:Georgia,serif;font-size:clamp(140px,20vw,300px);line-height:1;color:#3154d9}aside p{max-width:25ch;line-height:1.5}main{align-self:center;padding:48px clamp(28px,7vw,110px);max-width:690px}h1{font-size:clamp(30px,4vw,44px);font-weight:500;line-height:1.1;letter-spacing:-1px;margin:0 0 24px}p,li{line-height:1.6}[hidden]{display:none!important}fieldset{border:0;padding:0;margin:0;min-width:0;display:grid;gap:12px}#code-email{overflow-wrap:anywhere}#code-status{font-weight:600;margin:0}#code-hint{margin:0}button:disabled{opacity:.55;cursor:default}.field-error{color:#a32035;margin:0}.field-error:empty{display:none}form{display:grid;gap:12px;margin:28px 0}input{font:inherit;padding:13px;background:white;border:1px solid #9baec2;border-radius:4px;width:100%}button{font:inherit;font-weight:600;background:#3154d9;color:white;border:0;border-radius:4px;padding:14px 20px;cursor:pointer;margin-top:8px}.secondary{background:transparent;border:1px solid #9baec2;color:#132943}a{color:#2546c0}input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #6885ff;outline-offset:3px}#error{color:#a32035;min-height:24px}@media(max-width:650px){body{display:block}aside{padding:24px;border-right:0;border-bottom:1px solid #c7d5e3}aside .mark,aside p{display:none}main{padding:40px 24px}}</style></head><body><aside><strong>Artifacts</strong><div class="mark" aria-hidden="true">a.</div><p>Un espacio propio para lo que creas.</p></aside><main><h1>${title}</h1>${content}<p id="error" role="alert"></p></main><script>${script}</script></body></html>`, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin' } });
+:root{font-family:Optima,Candara,'Segoe UI',sans-serif;color:#132943;background:#eaf0f5}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;grid-template-columns:minmax(220px,1fr) minmax(320px,1.4fr)}aside{padding:clamp(28px,6vw,90px);display:flex;flex-direction:column;justify-content:space-between;background:#dce6ef;border-right:1px solid #c7d5e3}aside strong{font-size:28px;font-weight:600;letter-spacing:-1px}.mark{font-family:Georgia,serif;font-size:clamp(140px,20vw,300px);line-height:1;color:#3154d9}aside p{max-width:25ch;line-height:1.5}main{align-self:center;padding:48px clamp(28px,7vw,110px);max-width:690px}h1{font-size:clamp(30px,4vw,44px);font-weight:500;line-height:1.1;letter-spacing:-1px;margin:0 0 24px}p,li{line-height:1.6}[hidden]{display:none!important}fieldset{border:0;padding:0;margin:0;min-width:0;display:grid;gap:12px}#code-email{overflow-wrap:anywhere}#code-status{font-weight:600;margin:0}#code-hint{margin:0}button:disabled{opacity:.55;cursor:default}.field-error{color:#a32035;margin:0}.field-error:empty{display:none}form{display:grid;gap:12px;margin:28px 0}input{font:inherit;padding:13px;background:white;border:1px solid #9baec2;border-radius:4px;width:100%}button{font:inherit;font-weight:600;background:#3154d9;color:white;border:0;border-radius:4px;padding:14px 20px;cursor:pointer;margin-top:8px}.secondary{background:transparent;border:1px solid #9baec2;color:#132943}a{color:#2546c0}.link{background:none;border:0;padding:0;margin:0;color:#2546c0;font-weight:500;text-decoration:underline}#identity{overflow-wrap:anywhere}input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #6885ff;outline-offset:3px}#error{color:#a32035;min-height:24px}@media(max-width:650px){body{display:block}aside{padding:24px;border-right:0;border-bottom:1px solid #c7d5e3}aside .mark,aside p{display:none}main{padding:40px 24px}}</style></head><body><aside><strong>Artifacts</strong><div class="mark" aria-hidden="true">a.</div><p>Un espacio propio para lo que creas.</p></aside><main><h1>${title}</h1>${content}<p id="error" role="alert"></p></main><script>${script}</script></body></html>`, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin' } });
 }

@@ -364,6 +364,11 @@ async function drive(feature: Feature) {
       await page.getByRole('link', { name: 'Iniciar sesión', exact: true }).click();
     }
     await page.getByLabel('Correo electrónico').fill(email);
+    // With email codes on, the page asks for the email first and offers the password on the next step.
+    if (await page.locator('#email-code').count()) {
+      await page.getByRole('button', { name: 'Continuar', exact: true }).click();
+      await page.getByRole('button', { name: 'Usar contraseña', exact: true }).click();
+    }
     await page.getByLabel('Contraseña').fill(credentials.password);
     await record('Submit Iniciar sesión', { email, password: 'omitted' });
     await page.getByRole('button', { name: 'Iniciar sesión', exact: true }).click();
