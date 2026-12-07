@@ -15,9 +15,10 @@ export type PanelIdentity = Readonly<{ userId: string; sessionId: string; name: 
 
 export function localReturnPath(value: string, origin: string) {
   // oxlint-disable-next-line no-control-regex -- rejecting control characters is the point of this pattern
-  if (!value.startsWith('/') || value.startsWith('//') || /[\\\x00-\x1f\x7f]/.test(value)) throw new Error('Login return path must be local');
+  if (!value.startsWith('/') || /[\\\x00-\x1f\x7f]/.test(value)) throw new Error('Login return path must be local');
   const url = new URL(value, origin);
-  if (url.origin !== origin || url.hash) throw new Error('Login return path must be local');
+  // Check the normalized path: '/.//host', '/a/..//host' and '/%2e//host' all normalize to the protocol-relative '//host'.
+  if (url.origin !== origin || url.hash || /^\/[/\\]/.test(url.pathname)) throw new Error('Login return path must be local');
   return `${url.pathname}${url.search}`;
 }
 

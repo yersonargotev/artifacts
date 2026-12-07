@@ -3,6 +3,7 @@ import type { authConfig } from '@artifacts/config';
 import type { Auth } from './auth-core.ts';
 import { revokeUserIdentity } from './revocation.ts';
 import { authPage } from './pages.ts';
+import { isLoopbackRedirect } from './redirects.ts';
 
 export function createAuthHandler(db: Database, config: ReturnType<typeof authConfig>, auth: Auth) {
   return async (request: Request): Promise<Response> => {
@@ -25,10 +26,7 @@ export function createAuthHandler(db: Database, config: ReturnType<typeof authCo
     }
     if (url.pathname === '/api/auth/oauth2/register' && request.method === 'POST') {
       const body: unknown = await request.clone().json().catch(() => null);
-      if (body && typeof body === 'object' && 'redirect_uris' in body && Array.isArray(body.redirect_uris) && 'token_endpoint_auth_method' in body && body.token_endpoint_auth_method === 'none' && !('application_type' in body) && body.redirect_uris.length && body.redirect_uris.every((uri: unknown) => {
-        if (typeof uri !== 'string') return false;
-        try { const parsed = new URL(uri); return parsed.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname) && !parsed.username && !parsed.password && !parsed.hash; } catch { return false; }
-      })) {
+      if (body && typeof body === 'object' && 'redirect_uris' in body && Array.isArray(body.redirect_uris) && 'token_endpoint_auth_method' in body && body.token_endpoint_auth_method === 'none' && !('application_type' in body) && body.redirect_uris.length && body.redirect_uris.every(isLoopbackRedirect)) {
         request = new Request(request, { method: 'POST', body: JSON.stringify({ ...body, application_type: 'native' }), headers: { ...Object.fromEntries(request.headers), 'content-type': 'application/json' } });
       }
     }

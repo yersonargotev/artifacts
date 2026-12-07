@@ -314,7 +314,7 @@ test('service admission precedes browser Origin exemption and OIDC return paths 
   assert(!publicationServiceAuthorized(new Request(`${dashboard}/internal/publication/read`, { method: 'POST', headers: { authorization: `Bearer ${secret}x` } }), secret));
   assert(!publicationServiceAuthorized(new Request(`${dashboard}/internal/publication/read`, { method: 'GET', headers: { authorization: `Bearer ${secret}` } }), secret));
   assert.equal(localReturnPath('/publication/open?artifactId=a&state=b', dashboard), '/publication/open?artifactId=a&state=b');
-  for (const target of ['https://attacker.example', '//attacker.example', '/\\attacker.example', '/\nattacker', '/#hidden']) assert.throws(() => localReturnPath(target, dashboard));
+  for (const target of ['https://attacker.example', '//attacker.example', '/\\attacker.example', '/\nattacker', '/#hidden', '/.//attacker.example', '/a/..//attacker.example', '/%2e//attacker.example', '/%2e%2e//attacker.example']) assert.throws(() => localReturnPath(target, dashboard));
 });
 
 test('canvasDocument renders indexed boards as escaped srcdoc frames and notes as escaped text', () => {
