@@ -13,6 +13,7 @@ import type { Database } from '@artifacts/db';
 import * as schema from '@artifacts/db/schema';
 import type { EmailSender } from '@artifacts/config/email';
 import { createEmailCode, emailCodePaths } from './email-code.ts';
+import { isRegistrableRedirect } from './redirects.ts';
 
 export type ClientMetadataTransport = Pick<Parameters<typeof cimd>[0], 'fetchClientMetadataResource' | 'isMetadataDocumentUrlAllowed'>;
 
@@ -28,6 +29,12 @@ export function createAuth(db: Database, config: ReturnType<typeof authConfig>, 
     disabledPaths: ['/token', ...(!codes ? emailCodePaths : [])],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === '/oauth2/register') {
+          const redirects: unknown = ctx.body?.redirect_uris;
+          if (!Array.isArray(redirects) || !redirects.length || !redirects.every(isRegistrableRedirect)) {
+            throw new APIError('BAD_REQUEST', { error: 'invalid_redirect_uri', error_description: 'Dynamic registration accepts only HTTP loopback redirects or the Artifacts app scheme. Web clients must use an approved client metadata document.' });
+          }
+        }
         if (ctx.path === '/oauth2/token' && ctx.body?.grant_type === 'refresh_token' && typeof ctx.body.refresh_token === 'string') {
           const token = await db.select({ userId: schema.oauthRefreshToken.userId }).from(schema.oauthRefreshToken).where(eq(schema.oauthRefreshToken.token, tokenHash(ctx.body.refresh_token))).get();
           if (token && !await admission.user(token.userId)) throw new APIError('BAD_REQUEST', { error: 'invalid_grant', error_description: 'Account access is disabled' });

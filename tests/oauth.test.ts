@@ -189,3 +189,44 @@ test('authorization codes are single-use, signup is closed, and global revocatio
     assert.equal((await callWhoami(app.config.resource, original.access_token)).status, 401);
   } finally { await app.close(); }
 });
+
+test('dynamic registration accepts only loopback and app-scheme redirects, and consent names the destination', async () => {
+  const app = await fixture();
+  try {
+    // Registration is rate limited per address, so each attempt starts a fresh window.
+    const register = async (body: Record<string, unknown>) => {
+      await app.client.execute("DELETE FROM verification WHERE id LIKE 'artifacts:auth-rate:%'");
+      return fetch(`${app.config.issuer}/oauth2/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'Claude Code', token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], ...body }) });
+    };
+    for (const body of [
+      { redirect_uris: ['https://attacker.example/callback'] },
+      { application_type: 'native', redirect_uris: ['https://attacker.example/callback'] },
+      { application_type: 'web', redirect_uris: ['https://attacker.example/callback'] },
+      { redirect_uris: ['http://127.0.0.1:49999/callback', 'https://attacker.example/callback'] },
+      { redirect_uris: ['http://attacker.example/callback'] },
+      { redirect_uris: ['http://user@127.0.0.1/callback'] },
+      { application_type: 'native', redirect_uris: ['com.attacker.app:/callback'] },
+      { redirect_uris: [] },
+      {},
+    ]) {
+      const response = await register(body);
+      assert.equal(response.status, 400, JSON.stringify(body));
+      assert.equal((await response.json() as { error?: string }).error, 'invalid_redirect_uri');
+    }
+    const loopback = await register({ redirect_uris: ['http://localhost:49999/callback'] });
+    assert.equal(loopback.status, 201);
+    const mobile = await register({ application_type: 'native', redirect_uris: ['com.sparkydevs.artifacts:/oauth/callback'] });
+    assert.equal(mobile.status, 201);
+    const { client_id } = await mobile.json() as { client_id: string };
+
+    const consent = (params: Record<string, string>) => fetch(`${app.config.origin}/consent?${new URLSearchParams(params)}`, { headers: { cookie: app.cookie } }).then((response) => response.text());
+    const unverified = await consent({ client_id, redirect_uri: 'com.sparkydevs.artifacts:/oauth/callback' });
+    assert.match(unverified, /Cliente no verificado/);
+    assert.match(unverified, /la app Artifacts en este dispositivo/);
+    assert.match(await consent({ client_id, redirect_uri: 'http://127.0.0.1:49999/callback' }), /127\.0\.0\.1:49999, una aplicación en este equipo/);
+    const remote = await consent({ client_id, redirect_uri: 'https://attacker.example/cb?<script>' });
+    assert.match(remote, /<strong>attacker\.example<\/strong>/);
+    const verified = await consent({ client_id: 'https://claude.ai/oauth/claude-code-client-metadata', redirect_uri: 'http://localhost:5555/callback' });
+    assert.match(verified, /Cliente verificado de claude\.ai/);
+  } finally { await app.close(); }
+});

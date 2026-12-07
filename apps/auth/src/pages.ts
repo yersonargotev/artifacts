@@ -1,3 +1,13 @@
+import { isMetadataDocumentUrlAllowed } from './metadata-worker.ts';
+import { redirectDestination } from './redirects.ts';
+
+function consentDetails(url: URL): string {
+  const clientId = url.searchParams.get('client_id') ?? '';
+  const verified = isMetadataDocumentUrlAllowed(clientId);
+  const badge = verified ? `Cliente verificado de ${new URL(clientId).host}` : 'Cliente no verificado';
+  return `<p id="verification">${escape(badge)}</p><p id="redirect">Si aceptas, el acceso se enviará a <strong>${escape(redirectDestination(url.searchParams.get('redirect_uri')))}</strong>.</p>`;
+}
+
 function escape(value: string) { return value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!); }
 
 export function authPage(url: URL, dashboard: string, name?: string, emailCodeEnabled = false): Response {
@@ -7,7 +17,7 @@ export function authPage(url: URL, dashboard: string, name?: string, emailCodeEn
   const content = revoke
     ? `<p>Se cerrarán tus sesiones en el panel y en las herramientas conectadas.</p><form method="post" action="/revoke-all"><button>Cerrar todas las sesiones</button></form><a href="${escape(dashboard)}">Volver al panel</a>`
     : consent
-    ? `<p id="client">Revisando la solicitud…</p><ul id="scopes"></ul><form id="consent"><button name="accept" value="true">Permitir acceso</button><button name="accept" value="false" class="secondary">Cancelar</button></form>`
+    ? `<p id="client">Revisando la solicitud…</p>${consentDetails(url)}<ul id="scopes"></ul><form id="consent"><button name="accept" value="true">Permitir acceso</button><button name="accept" value="false" class="secondary">Cancelar</button></form>`
     : `<p>Inicia sesión para abrir tu espacio y conectar tus herramientas.</p><form id="signin" method="post" action="/api/auth/sign-in/email"><label for="email">Correo electrónico</label><input id="email" name="email" type="email" autocomplete="username" required><label for="password">Contraseña</label><input id="password" name="password" type="password" autocomplete="current-password" required><button>Iniciar sesión</button></form>${emailCodeEnabled ? `<form id="email-code" method="post" action="/api/auth/sign-in/email-otp"><button id="request-code" class="secondary">Recibir código</button><fieldset id="code-fields" hidden disabled><p id="code-status" role="status">Te enviamos un código</p><p id="code-email"></p><label for="otp">Código de acceso</label><p id="code-hint">Ingresa el código que recibiste por correo.</p><input id="otp" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" aria-describedby="code-hint code-error" required><p id="code-error" class="field-error" role="alert"></p><button>Iniciar sesión</button><button id="resend-code" type="button" class="secondary">Recibir otro código</button><button id="back-password" type="button" class="secondary">Volver a la contraseña</button></fieldset></form>` : ''}<form id="continuation" method="post" action="/api/auth/oauth2/continue" hidden><button>Continuar</button></form>${name ? `<p>Sesión actual de ${escape(name)}.</p><a href="${escape(dashboard)}">Abrir el panel</a>` : ''}`;
   const script = `
 const error = document.querySelector('#error');
