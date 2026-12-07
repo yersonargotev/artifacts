@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { eq } from 'drizzle-orm';
+import { session } from '../packages/db/src/schema.ts';
 import { createArtifactStore } from '../packages/artifacts/src/index.ts';
 import { ArtifactError, type Actor } from '../packages/contracts/src/index.ts';
 import { createPanel } from '../packages/artifacts/src/panel/index.ts';
 import { loadShareView, parseShareForm, submitShare, encodeShareCommand, type ShareCommand } from '../apps/dashboard/src/share.ts';
-import { fixture } from './helpers.ts';
+import { panelActor } from '../apps/dashboard/src/publication.ts';
+import { fixture, historicalSignIn } from './helpers.ts';
 
 const request = (body: string | Uint8Array, contentType = 'application/x-www-form-urlencoded') => new Request('https://panel.example.test/artifacts/artifact/share', { method: 'POST', headers: { 'content-type': contentType }, body: body as BodyInit });
 const encode = (command: ShareCommand) => encodeShareCommand(command).toString();
@@ -107,5 +110,28 @@ test('a second tab removing an already removed share confirms it, while a missin
     const stale: ShareCommand = { intent: 'unshare', requestId: randomUUID(), shareId };
     await assert.rejects(submitShare(store, actor, 'missing-artifact', stale), (error: unknown) => error instanceof ArtifactError && error.code === 'not_found');
     await assert.rejects(submitShare(store, { ...actor, userId: 'foreign-owner' }, artifactId, stale), (error: unknown) => error instanceof ArtifactError);
+  } finally { await app.close(); }
+});
+
+test('a guest gets not_found from the share view of an artifact it does not own, even when the share list denies first', async () => {
+  const app = await fixture({ allowGuests: true });
+  try {
+    const signedIn = await app.auth.api.getSession({ headers: new Headers({ cookie: app.cookie }) });
+    assert(signedIn);
+    const owner: Actor = { userId: app.ownerId, sessionId: signedIn.session.id, clientId: 'share-form-test', scopes: ['artifacts:read', 'artifacts:write', 'artifacts:publish'] };
+    const options = { access: app.config.access, publishOrigin: 'https://publication.example.test' };
+    const store = createArtifactStore(app.db, options);
+    const panel = createPanel(app.db, options);
+    const { artifactId } = await store.create(owner, { requestId: randomUUID(), snapshot: { metadata: { title: 'Shared document', description: '' }, content: { kind: 'text', text: 'Document' }, files: [] } });
+    await store.share(owner, { requestId: randomUUID(), artifactId, email: 'guest@example.test' });
+    const created = await app.auth.api.signUpEmail({ body: { name: 'Guest', email: 'guest@example.test', password: app.password } });
+    await historicalSignIn(app, 'guest@example.test');
+    const [guestSession] = await app.db.select().from(session).where(eq(session.userId, created.user.id));
+    const guest = panelActor({ userId: created.user.id, sessionId: guestSession!.id, name: 'Guest', clientId: 'panel-client', scopes: [], expiresAt: guestSession!.expiresAt });
+    const slowArtifact: Pick<typeof panel, 'artifact'> = { artifact: async (...args) => { await new Promise((resolve) => setTimeout(resolve, 50)); return panel.artifact(...args); } };
+    for (const id of [artifactId, 'missing-artifact']) {
+      await assert.rejects(loadShareView(panel, store, guest, id), { code: 'not_found' }, id);
+      await assert.rejects(loadShareView(slowArtifact, store, guest, id), { code: 'not_found' }, `${id} with a slow artifact read`);
+    }
   } finally { await app.close(); }
 });
