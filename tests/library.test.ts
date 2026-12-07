@@ -197,9 +197,10 @@ test('shared library lists only current published shares, keeps published titles
     await app.store.update(app.owner, { requestId: randomUUID(), artifactId: first.artifactId, expectedRevisionId: first.revision.id, snapshot: snapshot('Secret draft title') });
     const never = await app.create(app.owner, 'Not published');
     await app.share(never.artifactId);
-    const own = await app.create(app.guest, 'Guest own artifact');
-    await app.store.publish(app.guest, { requestId: randomUUID(), artifactId: own.artifactId, revisionId: own.revision.id, expectedPublicationVersion: 0 });
-    await app.store.share(app.guest, { requestId: randomUUID(), artifactId: own.artifactId, email: 'guest@example.test' });
+    const guestStore = createArtifactStore(app.db, { access: { ...app.config.access, ownerEmail: 'guest@example.test' }, publishOrigin: 'https://published.example.test' });
+    const own = await guestStore.create(app.guest, { requestId: randomUUID(), snapshot: snapshot('Guest own artifact'), project: 'Private project' });
+    await guestStore.publish(app.guest, { requestId: randomUUID(), artifactId: own.artifactId, revisionId: own.revision.id, expectedPublicationVersion: 0 });
+    await guestStore.share(app.guest, { requestId: randomUUID(), artifactId: own.artifactId, email: 'guest@example.test' });
     const expected = { artifactId: first.artifactId, title: 'Published title', ownerName: 'Ana <Equipo>', url: publication.url };
     assert.deepEqual(await app.store.listSharedWithMe(app.guest), { items: [expected] });
     assert.deepEqual((await app.store.list(app.guest)).items.map(({ title }) => title), ['Guest own artifact']);

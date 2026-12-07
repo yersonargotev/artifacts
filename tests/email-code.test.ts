@@ -375,7 +375,7 @@ test('independent database connections atomically share send allowance and survi
   } finally { second.client.close(); await app.close(); }
 });
 
-test('revocation denies delivery and redemption while owned artifacts retain former-guest admission', async () => {
+test('revocation denies delivery and redemption, and a guest cannot create an artifact to keep admission', async () => {
   const app = await setup();
   try {
     const email = 'former@example.test';
@@ -400,12 +400,10 @@ test('revocation denies delivery and redemption while owned artifacts retain for
     const renewed = await app.auth.api.getSession({ headers: new Headers({ cookie: again.headers.getSetCookie()[0].split(';')[0] }) });
     assert(renewed);
     const actor = { ...app.actor, userId: guest.user.id, sessionId: renewed.session.id };
-    const owned = await app.store.create(actor, { requestId: randomUUID(), snapshot });
+    await assert.rejects(app.store.create(actor, { requestId: randomUUID(), snapshot }), { code: 'forbidden' });
     await app.store.unshare(app.actor, { requestId: randomUUID(), artifactId: app.artifact.artifactId, shareId: restored.shareId });
     assert.equal((await app.post('/email-otp/send-verification-otp', { email, type: 'sign-in' })).status, 200);
-    assert.equal((await app.messages()).length, 1);
-    assert.equal((await app.post('/sign-in/email-otp', { email, otp: await app.seed(email) })).status, 200);
-    await app.store.delete(actor, { requestId: randomUUID(), artifactId: owned.artifactId, expectedRevisionId: owned.headRevisionId, expectedPublicationVersion: 0 });
+    assert.equal((await app.messages()).length, 0);
     assert.equal((await app.post('/sign-in/email-otp', { email, otp: await app.seed(email) })).status, 400);
   } finally { await app.close(); }
 });

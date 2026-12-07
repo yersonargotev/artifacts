@@ -124,7 +124,7 @@ States: `Pending`, `Expired` (row present, past `expiresAt`), `Consumed` (row de
 
 ## Panel session
 
-A `panel_session` row: `Live`, `Expired`, `Orphaned` (the central session expired, or a guest lost admission another way, such as deleting their last owned artifact, row present), `Deleted`. Every page load joins the central session and rechecks admission, so `Expired` and `Orphaned` rows deny access.
+A `panel_session` row: `Live`, `Expired`, `Orphaned` (the central session expired, or a guest lost admission another way, such as the server closing guest access, row present), `Deleted`. Every page load joins the central session and rechecks admission, so `Expired` and `Orphaned` rows deny access.
 
 | From | Event | Guard | To | Code |
 | --- | --- | --- | --- | --- |
@@ -142,8 +142,10 @@ Better Auth owns these rows. The app adds admission checks on sign-in, refresh, 
 | --- | --- | --- | --- | --- |
 | — | password or email-code sign-in | admitted; verified for email code | session | `apps/auth/src/auth-core.ts`, `email-code.ts` |
 | session | revoke-all | Origin check, live session | sessions deleted, then token cleanup | `apps/auth/src/http-core.ts`, `revocation.ts` |
+| authorization request | consent | admitted; a guest loses `artifacts:write` and `artifacts:publish` | authorization code with the accepted scopes | `auth-core.ts` |
 | refresh token | refresh | admitted | new access token | `auth-core.ts` |
 | access token | MCP or REST request | JWT valid, introspection active, admitted | principal | `packages/rest/src/identity.ts` |
+| principal | write or publish command | the scope is granted and the account is the owner | command runs; a guest gets `forbidden` | `packages/artifacts/src/access.ts` `admitted` |
 | one-time code | redeem | consumed atomically by Better Auth | session | `email-code.ts` |
 
 ## Publication handoff

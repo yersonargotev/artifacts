@@ -1,6 +1,6 @@
 import { and, count, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import type { AccessPolicy } from '@artifacts/config';
+import { ownerScopes, type AccessPolicy } from '@artifacts/config';
 import { createAdmission } from '@artifacts/db/admission';
 import type { Database } from '@artifacts/db';
 import { artifact, artifactCommand, session, user } from '@artifacts/db/schema';
@@ -38,16 +38,14 @@ export function createAccess(db: Database, options: { publishOrigin: string; acc
 
   const liveSessionRow = (connection: Connection, userId: string, sessionId: string) => connection.select().from(session).where(and(eq(session.id, sessionId), eq(session.userId, userId), gt(session.expiresAt, new Date()))).limit(1);
 
-  async function liveSession(connection: Connection, userId: string, sessionId: string) {
-    const [found] = await liveSessionRow(connection, userId, sessionId);
-    if (!found || !await admission.user(userId, connection)) throw new ArtifactError('forbidden', 'A live owner session is required');
-    return found;
-  }
-
-  // The two reads of liveSession as statements, so a caller can send them in its own batch and check them with admitted.
-  const sessionReads = (userId: string, sessionId: string) => [liveSessionRow(db, userId, sessionId), db.select({ email: user.email }).from(user).where(eq(user.id, userId)).limit(1)] as const;
-  async function admitted(found: typeof session.$inferSelect | undefined, account: { email: string } | undefined) {
-    if (!found || !account || !await admission.email(account.email)) throw new ArtifactError('forbidden', 'A live owner session is required');
+  const accountRow = (connection: Connection, userId: string) => connection.select({ email: user.email }).from(user).where(eq(user.id, userId)).limit(1);
+  // The two reads of a live session as statements, so a caller can send them in its own batch and check them with admitted.
+  const sessionReads = (userId: string, sessionId: string) => [liveSessionRow(db, userId, sessionId), accountRow(db, userId)] as const;
+  async function admitted(found: typeof session.$inferSelect | undefined, account: { email: string } | undefined, scope?: string) {
+    const role = account && await admission.email(account.email);
+    if (!found || !role) throw new ArtifactError('forbidden', 'A live owner session is required');
+    // The panel acts with every scope and an older token can carry the owner scopes, so consent alone does not keep a guest read-only.
+    if (role === 'guest' && scope && ownerScopes.includes(scope)) throw new ArtifactError('forbidden', `The ${scope} scope is reserved for the owner`, { requiredScope: scope });
     return found;
   }
 
@@ -57,7 +55,9 @@ export function createAccess(db: Database, options: { publishOrigin: string; acc
 
   async function authorize(connection: Connection, actor: Actor, scope: string) {
     requireScope(actor, scope);
-    return liveSession(connection, actor.userId, actor.sessionId);
+    const [found] = await liveSessionRow(connection, actor.userId, actor.sessionId);
+    const [account] = await accountRow(connection, actor.userId);
+    return admitted(found, account, scope);
   }
 
   async function ownedProjects(connection: Connection, ownerId: string): Promise<ProjectSummary[]> {
@@ -114,5 +114,5 @@ export function createAccess(db: Database, options: { publishOrigin: string; acc
     return receipt(actor, 'artifacts:write', 'panel_move', input, output, work).then(({ result }) => result);
   }
 
-  return { transaction, read, authorize, requireScope, liveSession, sessionReads, admitted, command, receipt, replay, panelMove, projectSpelling, ownedProjects, bySlug, claimSlug, callback: `${origin}/callback`, previewCallback: `${origin}/preview`, publicationUrl: (artifactId: string) => `${origin}/a/${encodeURIComponent(artifactId)}` };
+  return { transaction, read, authorize, requireScope, sessionReads, admitted, command, receipt, replay, panelMove, projectSpelling, ownedProjects, bySlug, claimSlug, callback: `${origin}/callback`, previewCallback: `${origin}/preview`, publicationUrl: (artifactId: string) => `${origin}/a/${encodeURIComponent(artifactId)}` };
 }

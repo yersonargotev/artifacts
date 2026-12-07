@@ -180,7 +180,7 @@ test('REST sharing enforces publish-only authority, ownership, artifact binding,
     const signIn = await app.auth.api.signInEmail({ body: { email: 'sharing-guest@example.test', password: app.password }, returnHeaders: true });
     const cookie = signIn.headers.getSetCookie().map((value) => value.split(';')[0]).join('; ');
     const guest = api(app, (await grant({ ...app, cookie }, fullScope)).access_token);
-    for (const [suffix, method, body] of [['', 'GET', undefined], ['', 'POST', command], [`/${share.shareId}`, 'DELETE', { requestId: 'sharing-guest-remove' }]] as const) await error(await guest(`${path}${suffix}`, method, body), 404, 'not_found');
+    for (const [suffix, method, body] of [['', 'GET', undefined], ['', 'POST', command], [`/${share.shareId}`, 'DELETE', { requestId: 'sharing-guest-remove' }]] as const) assert.deepEqual((await error(await guest(`${path}${suffix}`, method, body), 403, 'forbidden')).details, { requiredScopes: ['artifacts:publish'] });
     const remove = { requestId: 'sharing-authority-remove' };
     assert.equal((await publisher(`${path}/${share.shareId}`, 'DELETE', remove)).status, 204);
     const revoked = await fetch(`${app.config.origin}/revoke-all`, { method: 'POST', headers: { cookie: app.cookie, origin: app.config.origin }, redirect: 'manual' });
@@ -232,9 +232,7 @@ test('REST lists published artifacts shared with the caller without the owner pr
     const cookie = signIn.headers.getSetCookie().map((value) => value.split(';')[0]).join('; ');
     const guestToken = (await grant({ ...app, cookie }, fullScope)).access_token;
     const guest = api(app, guestToken);
-    const own = await create('shared-list-guest-own', guest);
-    await publish(own, guest);
-    await share(own, guest);
+    await error(await guest('/artifacts', 'POST', { requestId: 'shared-list-guest-own', snapshot }), 403, 'forbidden');
 
     const response = await guest('/shared');
     assert.equal(response.status, 200);
@@ -688,7 +686,7 @@ test('REST ownership, scopes, and central revocation apply before command receip
     const outsider = await grant({ ...app, cookie: outsiderCookie }, fullScope);
     const other = api(app, outsider.access_token);
     for (const path of [`/artifacts/${created.artifactId}`, `/artifacts/${created.artifactId}/history`, `/artifacts/${created.artifactId}/revisions/${created.revision.id}/export`]) await error(await other(path), 404, 'not_found');
-    await error(await other(`/artifacts/${created.artifactId}/publication`, 'PUT', publication), 404, 'not_found');
+    await error(await other(`/artifacts/${created.artifactId}/publication`, 'PUT', publication), 403, 'forbidden');
     const revoked = await fetch(`${app.config.origin}/revoke-all`, { method: 'POST', headers: { cookie: app.cookie, origin: app.config.origin }, redirect: 'manual' });
     assert.equal(revoked.status, 303);
     await error(await call('/artifacts', 'POST', command), 401, 'unauthenticated');

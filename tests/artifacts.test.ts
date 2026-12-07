@@ -287,8 +287,10 @@ test('projects group case-insensitively, move without new revisions, and vanish 
     const [outsiderSession] = await app.db.select().from(session).where(eq(session.userId, outsider.user.id));
     const other = { ...app.actor, userId: outsider.user.id, sessionId: outsiderSession.id };
     assert.deepEqual(await app.store.projects(other), { items: [] });
-    await assert.rejects(app.store.move(other, { requestId: randomUUID(), artifactId: accented.artifactId, project: null }), { code: 'not_found' });
-    assert.equal((await app.store.create(other, { ...createInput(), project: 'éxito' })).project, 'éxito');
+    await assert.rejects(app.store.move(other, { requestId: randomUUID(), artifactId: accented.artifactId, project: null }), { code: 'forbidden' });
+    const otherStore = createArtifactStore(app.db, { access: { ...app.config.access, ownerEmail: 'projects-other@example.test' }, publishOrigin: 'https://published.example.test' });
+    await assert.rejects(otherStore.move(other, { requestId: randomUUID(), artifactId: accented.artifactId, project: null }), { code: 'not_found' });
+    assert.equal((await otherStore.create(other, { ...createInput(), project: 'éxito' })).project, 'éxito');
   } finally { await app.close(); }
 });
 
@@ -346,7 +348,8 @@ test('slugs are unique per owner and canonical project, and read back by project
     const [outsiderSession] = await app.db.select().from(session).where(eq(session.userId, outsider.user.id));
     const other = { ...app.actor, userId: outsider.user.id, sessionId: outsiderSession!.id };
     await assert.rejects(app.store.read(other, { project: 'Mi-Wiki', slug: 'concepts/rag' }), { code: 'not_found' });
-    assert.equal((await app.store.create(other, { ...createInput(), project: 'Mi-Wiki', slug: 'concepts/rag' })).slug, 'concepts/rag', 'another owner has its own namespace');
+    const otherStore = createArtifactStore(app.db, { access: { ...app.config.access, ownerEmail: 'slugs-other@example.test' }, publishOrigin: 'https://published.example.test' });
+    assert.equal((await otherStore.create(other, { ...createInput(), project: 'Mi-Wiki', slug: 'concepts/rag' })).slug, 'concepts/rag', 'another owner has its own namespace');
   } finally { await app.close(); }
 });
 
@@ -512,7 +515,7 @@ test('MCP share tools share, list, and revoke an owned artifact, and a retry rep
   } finally { await app.close(); }
 });
 
-test('MCP share tools require artifacts:publish and ownership, and reject an invalid email without writing', async () => {
+test('MCP share tools require artifacts:publish, which a guest never gets, and reject an invalid email without writing', async () => {
   const app = await artifactFixture();
   try {
     const owner = await grant(app, allScopes);
@@ -527,22 +530,21 @@ test('MCP share tools require artifacts:publish and ownership, and reject an inv
     ] as const;
 
     const writer = await grant(app, 'openid profile artifacts:read artifacts:write');
-    for (const [name, input] of calls) {
-      const denied = await tool(writer.access_token, name, input);
-      assert.equal(denied.isError, true, name);
-      assert.deepEqual(denied.structuredContent, { error: 'forbidden', message: 'The artifacts:publish scope is required', requiredScope: 'artifacts:publish' }, name);
-    }
+    const deniedPublish = async (token: string) => {
+      for (const [name, input] of calls) {
+        const denied = await tool(token, name, input);
+        assert.equal(denied.isError, true, name);
+        assert.deepEqual(denied.structuredContent, { error: 'forbidden', message: 'The artifacts:publish scope is required', requiredScope: 'artifacts:publish' }, name);
+      }
+    };
+    await deniedPublish(writer.access_token);
 
     const signedUp = await app.auth.api.signUpEmail({ body: { name: 'Shared guest', email: 'guest@example.test', password: app.password } });
     await app.db.update(user).set({ emailVerified: true }).where(eq(user.id, signedUp.user.id));
     await app.db.insert(artifactShare).values({ id: randomUUID(), artifactId: (await app.db.select({ id: artifact.id }).from(artifact).where(eq(artifact.ownerId, app.ownerId)).limit(1))[0]!.id, kind: 'email', value: 'guest@example.test', createdBy: app.ownerId, createdAt: new Date() }).onConflictDoNothing();
     const signIn = await app.auth.api.signInEmail({ body: { email: 'guest@example.test', password: app.password }, returnHeaders: true });
     const guest = await grant({ ...app, cookie: signIn.headers.getSetCookie().map((value) => value.split(';')[0]).join('; ') }, allScopes);
-    for (const [name, input] of calls) {
-      const denied = await tool(guest.access_token, name, input);
-      assert.equal(denied.isError, true, name);
-      assert.deepEqual(denied.structuredContent, { error: 'not_found', message: 'Artifact not found' }, name);
-    }
+    await deniedPublish(guest.access_token);
 
     const invalid = await tool(owner.access_token, 'artifacts_share', { requestId: randomUUID(), artifactId, email: 'not-an-email' });
     assert.equal(invalid.isError, true);
@@ -711,7 +713,8 @@ test('search returns only the caller\'s owned artifacts and authorizes artifacts
     await app.auth.api.signInEmail({ body: { email: 'search-other@example.test', password: app.password } });
     const [outsiderSession] = await app.db.select().from(session).where(eq(session.userId, outsider.user.id));
     const other = { ...app.actor, userId: outsider.user.id, sessionId: outsiderSession!.id };
-    const theirs = await app.store.create(other, { requestId: randomUUID(), snapshot: page('Theirs', 'mango') });
+    const otherStore = createArtifactStore(app.db, { access: { ...app.config.access, ownerEmail: 'search-other@example.test' }, publishOrigin: 'https://published.example.test' });
+    const theirs = await otherStore.create(other, { requestId: randomUUID(), snapshot: page('Theirs', 'mango') });
     await app.store.publish(app.actor, { requestId: randomUUID(), artifactId: mine.artifactId, revisionId: mine.revision.id, expectedPublicationVersion: 0 });
     assert.deepEqual((await app.store.search(app.actor, { query: 'mango' })).items.map((item) => item.artifactId), [mine.artifactId]);
     assert.deepEqual((await app.store.search(other, { query: 'mango' })).items.map((item) => item.artifactId), [theirs.artifactId], 'a shared artifact never appears');
