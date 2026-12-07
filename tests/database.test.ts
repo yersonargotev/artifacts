@@ -10,7 +10,8 @@ import { openDatabase } from '../packages/db/src/index.ts';
 import { migrateDatabase } from '../packages/db/src/migrate.ts';
 import { panelSession, session, user } from '../packages/db/src/schema.ts';
 import { reindexSearch } from '../packages/artifacts/src/index.ts';
-import type { Snapshot } from '../packages/contracts/src/index.ts';
+import { snapshotBytes, type Snapshot } from '../packages/contracts/src/index.ts';
+import { canonicalJson } from '../packages/contracts/src/serialization.ts';
 import { designSnapshot } from './helpers.ts';
 
 test('migrations are repeatable and central-session deletion cascades to panel sessions', async () => {
@@ -155,6 +156,48 @@ test('reindexSearch rebuilds one row per head for every kind and converges when 
     assert.deepEqual(await search('caldas'), ['a2']);
     assert.deepEqual(await search('obsoleto'), [], 'a drifted row is replaced');
     assert.deepEqual((await client.execute('SELECT artifact_id, count(*) AS total FROM artifact_search GROUP BY artifact_id ORDER BY artifact_id')).rows.map((row) => [row.artifact_id, row.total]), [['a0', 1], ['a1', 1], ['a2', 1]]);
+  } finally {
+    client.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('the revision bytes migration backfills snapshotBytes for every revision and keeps revisions immutable', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'artifacts-db-'));
+  const migrations = fileURLToPath(new URL('../packages/db/migrations', import.meta.url));
+  const before = join(directory, 'migrations');
+  await cp(migrations, before, { recursive: true });
+  const journal = JSON.parse(await readFile(join(before, 'meta/_journal.json'), 'utf8'));
+  journal.entries = journal.entries.filter((entry: { tag: string }) => entry.tag < '0009');
+  await writeFile(join(before, 'meta/_journal.json'), JSON.stringify(journal));
+  const url = `file:${join(directory, 'bytes.db')}`;
+  const { db, client } = await openDatabase({ url });
+  try {
+    await migrate(db, { migrationsFolder: before });
+    await client.execute("INSERT INTO user (id, name, email) VALUES ('owner', 'Owner', 'owner@example.test')");
+    const snapshots: Snapshot[] = [
+      { metadata: { title: 'Ñandú "citado"', description: 'Línea\nnueva 🌎', custom: { orden: [1, 2.5, null], 'clave\t': true } }, content: { kind: 'markdown', text: 'Texto con acentos: áéíóú 🌎' }, files: [] },
+      { metadata: { title: 'Adjuntos', description: '' }, content: { kind: 'html', text: '<p>Uno</p>' }, files: [
+        { path: 'a.bin', mediaType: 'application/octet-stream', encoding: 'base64', data: 'AAECAw==' },
+        { path: 'b.bin', mediaType: 'application/octet-stream', encoding: 'base64', data: 'AAECAwQ=' },
+        { path: 'c.bin', mediaType: 'application/octet-stream', encoding: 'base64', data: 'AAECAwQF' },
+        { path: 'notas/ñ.txt', mediaType: 'text/plain', encoding: 'utf8', data: 'Hola, mundo 🌎\n' },
+      ] },
+      designSnapshot(),
+    ];
+    for (const [position, snapshot] of snapshots.entries()) {
+      await client.batch([
+        { sql: 'INSERT INTO artifact (id, owner_id, head_revision_id, created_at) VALUES (?, ?, ?, 0)', args: [`a${position}`, 'owner', `r${position}`] },
+        { sql: "INSERT INTO artifact_revision (id, artifact_id, parent_revision_id, sequence, author_user_id, author_client_id, created_at, sha256, snapshot) VALUES (?, ?, NULL, 1, 'owner', 'client', 0, '', ?)", args: [`r${position}`, `a${position}`, canonicalJson(snapshot)] },
+      ], 'write');
+    }
+    await migrateDatabase(url);
+    await migrateDatabase(url);
+    const rows = (await client.execute('SELECT id, bytes FROM artifact_revision ORDER BY id')).rows;
+    assert.deepEqual(rows.map(({ id, bytes }) => ({ id, bytes })), snapshots.map((snapshot, position) => ({ id: `r${position}`, bytes: snapshotBytes(snapshot) })));
+    await assert.rejects(client.execute("UPDATE artifact_revision SET bytes = 0 WHERE id = 'r0'"), /immutable/);
+    const plan = (await client.execute("EXPLAIN QUERY PLAN SELECT coalesce(sum(r.bytes), 0) FROM artifact_revision r JOIN artifact a ON a.id = r.artifact_id WHERE a.owner_id = 'owner'")).rows.map(({ detail }) => String(detail));
+    assert(plan.some((detail) => detail.includes('COVERING INDEX artifact_revision_bytes_idx')), `the usage sum reads only the index: ${plan.join('; ')}`);
   } finally {
     client.close();
     await rm(directory, { recursive: true, force: true });

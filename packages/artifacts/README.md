@@ -6,6 +6,8 @@ A snapshot contains `metadata`, `content`, and `files`. Metadata retains the tit
 
 The initial product limit is 1 MiB of decoded content, file bytes, file names, media types, and serialized metadata, with at most 32 attachments. Published HTML is self-contained. Attachments remain downloadable and exportable. Arbitrary relative JavaScript imports and multi-file websites are outside this contract.
 
+Each owner retains at most 256 MiB across all revisions, counted per revision as the 1 MiB limit counts it. `create`, `update`, and `batch` fail with `storage_quota` and `{ used, requested, limit }` when their new revisions would pass the quota. `throttle(actor, kind)` counts one REST or MCP request against the per-user limits of 120 requests and 30 writes a minute, and fails with `rate_limited` and `{ kind, limit, windowSeconds, retryAfter }`. The commands do not call it, so the panel is not limited. `src/limits.ts` holds both limits.
+
 ## Commands and reads
 
 Every method checks a live central session. An actor contains `userId`, `sessionId`, `clientId`, and granted `scopes`, supplied by the caller's verified authentication adapter. The store checks artifact ownership independently of the adapter.

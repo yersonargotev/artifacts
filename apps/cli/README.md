@@ -320,7 +320,7 @@ Each invocation resolves one access token for its reads, owner check, and submis
 
 If a response is lost after commit, retry recovers the original receipt. If a conflict occurs, the retained operation remains available for inspection. A new read and a deliberate new command with a new request ID are required to incorporate another writer's changes.
 
-Commands exit with code `1` on failure and print a JSON error to stderr. Server errors preserve their HTTP status, code, and conflict details. Successful JSON stdout contains no progress messages or credentials.
+Commands exit with code `1` on failure and print a JSON error to stderr. Server errors preserve their HTTP status, code, and conflict details. A 429 `rate_limited` error changed nothing. After `details.retryAfter` seconds, `retry REQUEST_ID` sends the same command. A 413 `storage_quota` error reports the owner's `used`, `requested`, and `limit` bytes of retained revisions. Successful JSON stdout contains no progress messages or credentials.
 
 ## License and support
 

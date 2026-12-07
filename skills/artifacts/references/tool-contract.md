@@ -75,6 +75,8 @@ Create, update, move, and batch require `artifacts:write`. Publication, share, u
 
 Mutations return their original result for a retry with the same owner-scoped `requestId` and exact arguments. Reuse with different arguments fails. Stale expected revision or publication versions fail with `conflict`.
 
+A create, update, or batch that would take the owner's revisions past 256 MiB fails with `storage_quota`, `used`, `requested`, and `limit`, and commits nothing. Each user has 120 artifact tool calls a minute across MCP and REST, at most 30 of them writes. A call past either limit fails with `rate_limited`, `kind`, `limit`, `windowSeconds`, and `retryAfter` in seconds, and changes nothing.
+
 Export returns a ZIP, not a download URL. It contains `artifact.json`, a content document (`content.json` for `design`), and sorted `files/<path>` entries. Its SHA-256 covers the decoded archive bytes.
 
 ## Shares

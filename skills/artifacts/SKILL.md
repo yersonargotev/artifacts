@@ -27,6 +27,8 @@ Keep HTML self-contained. Inline styles and scripts, and embed required assets a
 
 Keep the full revision within 1 MiB of decoded content, metadata, file names, media types, and attachment bytes. Base64 expansion does not change the decoded limit. Use at most 32 attachments. If required content cannot fit, explain the limit without silently dropping content.
 
+All revisions of the owner's artifacts share a 256 MiB storage quota. A `storage_quota` error reports `used`, `requested`, and `limit` in bytes. Report it, because only the user can free space by deleting artifacts. A `rate_limited` error changed nothing. Wait `retryAfter` seconds, then retry the exact call with the same `requestId`.
+
 Interactive HTML follows the server's current Chrome compatibility policy. Other browsers render it without scripts. Do not promise interaction in every browser.
 
 ## Author HTML

@@ -51,8 +51,11 @@ export const artifactRevision = sqliteTable('artifact_revision', {
   description: text('description').notNull().default(''),
   kind: text('kind').notNull().default(''),
   snapshot: text('snapshot').notNull(),
+  // The decoded bytes of content and metadata, as snapshotBytes counts them. The covering index sums an owner's usage without reading past the snapshot.
+  bytes: integer('bytes').notNull().default(0),
 }, (table): SQLiteTableExtraConfigValue[] => [
   uniqueIndex('artifact_revision_membership_idx').on(table.artifactId, table.id),
+  index('artifact_revision_bytes_idx').on(table.artifactId, table.bytes),
   uniqueIndex('artifact_revision_sequence_idx').on(table.artifactId, table.sequence),
   foreignKey({ columns: [table.artifactId, table.parentRevisionId], foreignColumns: [table.artifactId, table.id], name: 'artifact_parent_membership_fk' }),
 ]);
