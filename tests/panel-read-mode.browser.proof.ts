@@ -785,6 +785,8 @@ try {
   await reading.goto(`${app.dashboard}/`);
   assert.deepEqual([await bar(reading).locator('.top-bar-trail > *').first().getAttribute('data-list-toggle'), await toggle.getAttribute('aria-controls'), await toggle.getAttribute('aria-keyshortcuts')], ['', 'reader-list', 'L'], 'the list toggle leads the trail, controls the reading list, and names its key');
   assert.deepEqual(await toggleName(), ['Contraer a riel', 'true', 'Contraer a riel (l)'], 'a pinned list offers Contraer a riel, pressed');
+  // The palette island unhides its triggers when it hydrates, which can finish after the load event.
+  await card.locator('[data-palette-open]').waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
   const [searchShown, searchKey] = await card.locator('[data-palette-open]').evaluate((button) => [button.checkVisibility(), button.querySelector('kbd')?.textContent]);
   assert.equal(searchShown, true, 'the card leads with a Buscar artefactos button that opens the palette');
   assert.match(String(searchKey), /^(⌘K|Ctrl K)$/, 'the search button names the palette key');
