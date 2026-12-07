@@ -10,7 +10,7 @@ export type ShareSubmission = { outcome: 'confirmed'; result?: ShareResult; noti
 export const shareNotices: Record<ShareNotice, string> = {
   requested: 'Acceso concedido. Aviso por correo solicitado.',
   disabled: 'Acceso concedido. Los avisos por correo no están habilitados.',
-  rate_limited: 'Acceso concedido. Alcanzaste el límite diario de avisos. Podrás solicitar otro a partir de las 00:00 UTC.',
+  rate_limited: 'Acceso concedido. Alcanzaste el límite de avisos (uno por persona cada 24 horas, 100 al día). Podrás solicitar otro más tarde.',
 };
 export const encodeShareCommand = (command: ShareCommand) => new URLSearchParams(Object.entries(command).map(([key, value]) => [key, String(value)]));
 export type ShareView = {

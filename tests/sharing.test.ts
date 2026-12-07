@@ -64,7 +64,7 @@ test('share stores the email in lowercase, returns the existing share for a dupl
     const request = { requestId: randomUUID(), artifactId, email: 'Ana@Example.com' };
     const shared = await app.store.share(app.owner, request);
     assert.deepEqual(shared, { shareId: shared.shareId, artifactId, kind: 'email', value: 'ana@example.com', createdAt: shared.createdAt });
-    assert.deepEqual(await app.db.select().from(artifactShare), [{ id: shared.shareId, artifactId, kind: 'email', value: 'ana@example.com', createdBy: app.ownerId, createdAt: new Date(shared.createdAt) }]);
+    assert.deepEqual(await app.db.select().from(artifactShare), [{ id: shared.shareId, artifactId, kind: 'email', value: 'ana@example.com', createdBy: app.ownerId, createdAt: new Date(shared.createdAt), notifiedAt: null }]);
     assert.deepEqual(await app.store.share(app.owner, request), shared);
     assert.deepEqual(await app.store.share(app.owner, { ...request, email: ' ANA@EXAMPLE.COM ' }), shared);
     await assert.rejects(app.store.share(app.owner, { ...request, email: 'bob@example.com' }), { code: 'request_conflict' });
@@ -140,7 +140,7 @@ test('a non-owner gets not_found and a token without artifacts:publish gets forb
     await assert.rejects(app.share(writer, artifactId, 'eve@example.com'), { code: 'forbidden', details: { requiredScope: 'artifacts:publish' } });
     await assert.rejects(app.store.unshare(writer, { requestId: randomUUID(), artifactId, shareId: ana.shareId }), { code: 'forbidden' });
     await assert.rejects(app.store.listShares(writer, { artifactId }), { code: 'forbidden' });
-    assert.deepEqual(await app.db.select().from(artifactShare), [{ id: ana.shareId, artifactId, kind: 'email', value: 'ana@example.com', createdBy: app.ownerId, createdAt: new Date(ana.createdAt) }]);
+    assert.deepEqual(await app.db.select().from(artifactShare), [{ id: ana.shareId, artifactId, kind: 'email', value: 'ana@example.com', createdBy: app.ownerId, createdAt: new Date(ana.createdAt), notifiedAt: null }]);
   } finally { await app.close(); }
 });
 
