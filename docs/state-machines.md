@@ -248,7 +248,7 @@ The phone sheet:
 
 The app keeps its tokens and client registration in the platform secure store, and its status in memory (`apps/mobile/src/session.ts`, `session-store.ts`, `session-state.ts`). States: `Checking`, `SignedIn`, `SignedOut(notice?)`. The root layout routes `SignedIn` to the two tabs, Leer and Compartidos conmigo, and `SignedOut` to the sign-in screen. The account menu in the tab header signs out.
 
-Invariants: only one refresh runs at a time, and it reads the stored tokens itself, because the provider rotates refresh tokens. Leaving `SignedIn` switches the screens to `SignedOut` first, then deletes the tokens and the last-seen cache. Each session is a generation: a refresh or a read that started in an ended session saves no tokens and caches nothing. A refresh that cannot reach the server leaves the session alone. A new install starts signed out, because iOS keeps Keychain items after the app is deleted.
+Invariants: only one refresh runs at a time, and it reads the stored tokens itself, because the provider rotates refresh tokens. Leaving `SignedIn` switches the screens to `SignedOut` first, then deletes the tokens and the last-seen cache, then asks the server to revoke the refresh token without waiting for the answer. Each session is a generation: a refresh or a read that started in an ended session saves no tokens and caches nothing. A refresh that cannot reach the server leaves the session alone. A new install starts signed out, because iOS keeps Keychain items after the app is deleted.
 
 | From | Event | Guard | To | Code |
 | --- | --- | --- | --- | --- |
@@ -261,7 +261,7 @@ Invariants: only one refresh runs at a time, and it reads the stored tokens itse
 | `SignedIn` | refresh | `invalid_grant` | `SignedOut(expired or refused)` | `session.ts` `refresh`, `use-read.ts` |
 | `SignedIn` | refresh | network failure | unchanged; the read is offline | `session.ts` `refresh` |
 | `SignedIn` | REST 401 | — | `SignedOut(expired)` | `screen.ts` `failure`, `use-read.ts` |
-| `SignedIn` | sign-out | — | `SignedOut` | `session.ts` `signOut`, `session-store.ts` `end` |
+| `SignedIn` | sign-out | — | `SignedOut`; the refresh token is revoked when the server can be reached | `session.ts` `signOut`, `revoke`, `session-store.ts` `end` |
 
 ## Mobile screen read
 

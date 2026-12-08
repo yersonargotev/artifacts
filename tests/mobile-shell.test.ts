@@ -142,7 +142,7 @@ test('signing out while a refresh is in flight keeps the session ended after the
   const secrets = memorySecrets({ tokens: expired('r1') });
   const storage = installedStorage();
   const answer = gate();
-  const store = createSessionStore({ secrets, storage, cache: createLastSeenCache(storage), refresh: async () => { await answer.opened; return renewed(); } });
+  const store = createSessionStore({ secrets, storage, cache: createLastSeenCache(storage), refresh: async () => { await answer.opened; return renewed(); }, revoke: async () => {} });
   await store.restore();
   const token = store.accessToken();
   await tick();
@@ -150,20 +150,35 @@ test('signing out while a refresh is in flight keeps the session ended after the
   answer.open();
   await assert.rejects(token, SessionEnded);
   assert.equal(secrets.items.has('tokens'), false, 'the refreshed tokens are not saved');
-  const relaunched = createSessionStore({ secrets, storage, cache: createLastSeenCache(storage), refresh: async () => renewed() });
+  const relaunched = createSessionStore({ secrets, storage, cache: createLastSeenCache(storage), refresh: async () => renewed(), revoke: async () => {} });
   await relaunched.restore();
   assert.deepEqual(relaunched.session(), { kind: 'signed-out' });
+});
+
+test('signing out revokes the refresh token on the server and ends the session even when revocation fails', async () => {
+  const secrets = memorySecrets({ tokens: JSON.stringify(renewed()) });
+  const storage = installedStorage();
+  const revoked: string[] = [];
+  const store = createSessionStore({
+    secrets, storage, cache: createLastSeenCache(storage), refresh: async () => renewed(),
+    revoke: async (refreshToken) => { revoked.push(refreshToken); throw new TypeError('Network request failed'); },
+  });
+  await store.restore();
+  await store.end();
+  assert.deepEqual(revoked, ['r2'], 'the refresh token is sent for revocation');
+  assert.deepEqual(store.session(), { kind: 'signed-out' });
+  assert.equal(secrets.items.has('tokens'), false, 'the tokens are deleted although the server could not be reached');
 });
 
 test('a new install starts signed out even when the platform kept the old tokens and registration', async () => {
   const secrets = memorySecrets({ tokens: JSON.stringify(renewed()), registration: '{"issuer":"https://auth.example.test","clientId":"c1"}' });
   const storage = memoryStorage();
-  const store = createSessionStore({ secrets, storage, cache: createLastSeenCache(storage), refresh: async () => renewed() });
+  const store = createSessionStore({ secrets, storage, cache: createLastSeenCache(storage), refresh: async () => renewed(), revoke: async () => {} });
   await store.restore();
   assert.deepEqual(store.session(), { kind: 'signed-out' });
   assert.deepEqual([...secrets.items], []);
   await store.signedIn(renewed());
-  const relaunched = createSessionStore({ secrets, storage, cache: createLastSeenCache(storage), refresh: async () => renewed() });
+  const relaunched = createSessionStore({ secrets, storage, cache: createLastSeenCache(storage), refresh: async () => renewed(), revoke: async () => {} });
   await relaunched.restore();
   assert.deepEqual(relaunched.session(), { kind: 'signed-in' });
 });
@@ -171,7 +186,7 @@ test('a new install starts signed out even when the platform kept the old tokens
 test('a read that resolves while sign-out clears the cache is not cached for the next account', async () => {
   const storage = installedStorage();
   const cache = createLastSeenCache(storage);
-  const store = createSessionStore({ secrets: memorySecrets({ tokens: JSON.stringify(renewed()) }), storage, cache, refresh: async () => renewed() });
+  const store = createSessionStore({ secrets: memorySecrets({ tokens: JSON.stringify(renewed()) }), storage, cache, refresh: async () => renewed(), revoke: async () => {} });
   await store.restore();
   await store.remember()(['identity'], { data: 'owner', fetchedAt: 1 });
   assert.deepEqual(await cache.get(['identity']), { data: 'owner', fetchedAt: 1 }, 'a read during the session is cached');
@@ -208,6 +223,7 @@ test('a caller that read the tokens before another refresh rotated them does not
       await answer.opened;
       return renewed();
     },
+    revoke: async () => {},
   });
   await store.restore();
   const first = store.accessToken();
