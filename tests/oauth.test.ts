@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { and, eq, isNotNull } from 'drizzle-orm';
 import { oauthClient, oauthClientResource, oauthRefreshToken, session } from '../packages/db/src/schema.ts';
@@ -229,4 +230,40 @@ test('dynamic registration accepts only loopback and app-scheme redirects, and c
     const verified = await consent({ client_id: 'https://claude.ai/oauth/claude-code-client-metadata', redirect_uri: 'http://localhost:5555/callback' });
     assert.match(verified, /Cliente verificado de claude\.ai/);
   } finally { await app.close(); }
+});
+
+test('auth pages forbid framing, run only their own script and style, and every auth response asks for HTTPS', async () => {
+  for (const emailCode of [false, true]) {
+    const app = await fixture({ emailCode, dashboard: 'https://panel.example.test' });
+    try {
+      const pages = ['/', '/sign-in', '/consent?client_id=unknown&redirect_uri=http://127.0.0.1:49999/callback', '/revoke-all'];
+      for (const path of pages) {
+        const response = await fetch(`${app.config.origin}${path}`, { headers: { cookie: app.cookie } });
+        assert.equal(response.status, 200, path);
+        const html = await response.text();
+        const hash = (tag: string) => `'sha256-${createHash('sha256').update(html.match(new RegExp(`<${tag}>([\\s\\S]*)</${tag}>`))![1]!).digest('base64')}'`;
+        const directives = new Map(response.headers.get('content-security-policy')!.split(';').map((directive) => { const [name, ...values] = directive.trim().split(/\s+/); return [name!, values.join(' ')]; }));
+        assert.deepEqual(Object.fromEntries(directives), {
+          'default-src': "'self'",
+          'script-src': hash('script'),
+          'style-src': hash('style'),
+          'object-src': "'none'",
+          'base-uri': "'none'",
+          'form-action': "'self' https://panel.example.test",
+          'frame-ancestors': "'none'",
+        }, path);
+        assert.equal(response.headers.get('x-frame-options'), 'DENY', path);
+        assert.equal(response.headers.get('strict-transport-security'), 'max-age=31536000; includeSubDomains', path);
+      }
+      for (const response of [
+        await fetch(`${app.config.origin}/health`),
+        await fetch(`${app.config.issuer}/error?error=invalid_request`),
+        await fetch(`${app.config.origin}/revoke-all`, { redirect: 'manual' }),
+      ]) {
+        assert.equal(response.headers.get('strict-transport-security'), 'max-age=31536000; includeSubDomains', response.url);
+        assert.match(response.headers.get('content-security-policy') ?? '', /frame-ancestors 'none'/, response.url);
+        assert.equal(response.headers.get('x-frame-options'), 'DENY', response.url);
+      }
+    } finally { await app.close(); }
+  }
 });
