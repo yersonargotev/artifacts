@@ -8,7 +8,7 @@ import { createAuth } from '../apps/auth/src/auth.ts';
 import { createArtifactHttpClient } from '../packages/client/src/index.ts';
 import { createArtifactStore } from '../packages/artifacts/src/index.ts';
 import { accessPolicy, authConfig } from '../packages/config/src/index.ts';
-import { user } from '../packages/db/src/schema.ts';
+import { artifact as artifactTable, user } from '../packages/db/src/schema.ts';
 import { fixture, grant, callWhoami } from './helpers.ts';
 
 const scopes = 'openid profile offline_access artifacts:read artifacts:write artifacts:publish';
@@ -16,6 +16,12 @@ const guestEmail = 'invited@example.test';
 const snapshot = { metadata: { title: 'Owner access fixture', description: '' }, content: { kind: 'html' as const, text: '<h1>Protected owner content</h1>' }, files: [] };
 type App = Awaited<ReturnType<typeof fixture>>;
 const cookieFrom = (response: Response) => response.headers.getSetCookie().map((value) => value.split(';')[0]).join('; ');
+const readOnlyScopes = ['artifacts:read', 'offline_access', 'openid', 'profile'];
+async function tool(app: App, token: string, name: string, input: unknown) {
+  const response = await fetch(app.config.resource, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${token}`, 'mcp-protocol-version': '2025-11-25' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: input } }) });
+  const body = await response.text();
+  return JSON.parse(body.startsWith('event:') ? body.split('\n').find((line) => line.startsWith('data:'))!.slice(5) : body).result as { isError?: boolean; structuredContent?: { error?: string } };
+}
 const post = (app: App, path: string, body: unknown, cookie?: string) => fetch(`${app.config.issuer}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', origin: app.config.origin, ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body) });
 
 test('policy defaults closed, requires the owner without email delivery, and rejects ambiguous flag values', () => {
@@ -164,5 +170,56 @@ test('open mode still denies an isolated account, and removing the invitation re
     assert.equal(await fetch(`${app.config.issuer}/get-session`, { headers: { cookie } }).then((response) => response.json()), null);
     await ownerClient.share({ requestId: randomUUID(), artifactId: artifact.artifactId, email: guestEmail });
     assert.equal((await callWhoami(app.config.resource, tokens.access_token)).status, 401, 'a new share does not revive revoked tokens');
+  } finally { await app.close(); }
+});
+
+test('open mode grants a guest read-only scopes, so the guest cannot create, update, share, or publish over MCP, REST, or an older all-scope credential', async () => {
+  const { app, ownerClient, artifact, share, tokens, actor } = await invited();
+  try {
+    const guestClient = createArtifactHttpClient({ resource: app.config.resource, accessToken: tokens.access_token });
+    assert.deepEqual([...(await guestClient.identity()).scopes].sort(), readOnlyScopes);
+    const update = { requestId: randomUUID(), artifactId: artifact.artifactId, expectedRevisionId: artifact.revision.id, snapshot: { ...snapshot, metadata: { ...snapshot.metadata, title: 'Guest edit' } } };
+    const shareInput = { requestId: randomUUID(), artifactId: artifact.artifactId, email: 'friend@example.test' };
+    const publishInput = { requestId: randomUUID(), artifactId: artifact.artifactId, revisionId: artifact.revision.id, expectedPublicationVersion: 1 };
+    const forbidden = { status: 403, code: 'forbidden' };
+    await assert.rejects(() => guestClient.create({ requestId: randomUUID(), snapshot }), forbidden);
+    await assert.rejects(() => guestClient.update(update), forbidden);
+    await assert.rejects(() => guestClient.share(shareInput), forbidden);
+    await assert.rejects(() => guestClient.publish(publishInput), forbidden);
+    for (const [name, input] of [['artifacts_create', { requestId: randomUUID(), snapshot }], ['artifacts_update', update], ['artifacts_share', shareInput], ['artifacts_publish', publishInput]] as const) {
+      const denied = await tool(app, tokens.access_token, name, input);
+      assert.equal(denied.isError, true, name);
+      assert.equal(denied.structuredContent?.error, 'forbidden', name);
+    }
+    const store = createArtifactStore(app.db, { publishOrigin: 'https://published.example.test', access: app.config.access });
+    assert.deepEqual(actor.scopes, ['openid', 'profile', 'offline_access', 'artifacts:read', 'artifacts:write', 'artifacts:publish']);
+    await assert.rejects(() => store.create(actor, { requestId: randomUUID(), snapshot }), { code: 'forbidden' });
+    await assert.rejects(() => store.update(actor, update), { code: 'forbidden' });
+    await assert.rejects(() => store.share(actor, shareInput), { code: 'forbidden' });
+    await assert.rejects(() => store.publish(actor, publishInput), { code: 'forbidden' });
+    assert.deepEqual((await app.db.select({ id: artifactTable.id }).from(artifactTable)).map(({ id }) => id), [artifact.artifactId]);
+    const current = await ownerClient.read({ artifactId: artifact.artifactId });
+    assert.equal(current.headRevisionId, artifact.revision.id);
+    assert.equal(current.publication?.version, 1);
+    assert.deepEqual((await ownerClient.listShares({ artifactId: artifact.artifactId })).items.map((item) => item.value), [guestEmail]);
+
+    assert.deepEqual((await guestClient.listSharedWithMe()).items.map((item) => item.artifactId), [artifact.artifactId]);
+    const input = { artifactId: artifact.artifactId, state: randomUUID() };
+    const viewer = await store.consumePublicationGrant({ ...input, code: (await store.issuePublicationGrant(actor, input)).code });
+    assert.equal((await store.readPublished(viewer, { artifactId: artifact.artifactId })).revision.id, artifact.revision.id);
+    await ownerClient.unshare({ requestId: randomUUID(), artifactId: artifact.artifactId, shareId: share.shareId });
+    await assert.rejects(() => store.readPublished(viewer, { artifactId: artifact.artifactId }));
+    assert.equal((await callWhoami(app.config.resource, tokens.access_token)).status, 401);
+  } finally { await app.close(); }
+});
+
+test('an artifact a guest owns from before does not keep the guest admitted after the last share is removed', async () => {
+  const { app, ownerClient, artifact, share, tokens, actor } = await invited();
+  try {
+    const legacy = await ownerClient.create({ requestId: randomUUID(), snapshot });
+    await app.db.update(artifactTable).set({ ownerId: actor.userId }).where(eq(artifactTable.id, legacy.artifactId));
+    await ownerClient.unshare({ requestId: randomUUID(), artifactId: artifact.artifactId, shareId: share.shareId });
+    assert.equal((await callWhoami(app.config.resource, tokens.access_token)).status, 401);
+    assert.equal((await post(app, '/sign-in/email', { email: guestEmail, password: app.password })).status, 403);
   } finally { await app.close(); }
 });

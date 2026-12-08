@@ -10,10 +10,18 @@ const networkTimeout = 10_000;
 const callbackTimeout = 180_000;
 const scopes = 'openid profile offline_access artifacts:read artifacts:write artifacts:publish';
 
+// Plain HTTP stays on this machine only at a literal loopback address. A name such as localhost can resolve to another host.
+const loopbackHttp = /^http:\/\/(?:127\.0\.0\.1|\[::1\])(?::[0-9]+)?(?:\/|$)/;
+
+export function serverResource(value: string): string {
+  const resource = canonicalResource(value);
+  if (resource.startsWith('http:') && !loopbackHttp.test(resource)) throw new TypeError('Plain HTTP requires the address 127.0.0.1 or [::1]. Use http://127.0.0.1 instead of localhost.');
+  return resource;
+}
+
 function endpoint(value: string, issuer?: string): URL {
   const url = new URL(value);
-  const loopback = /^http:\/\/(?:127\.0\.0\.1|\[::1\]|localhost)(?::[0-9]+)?(?:\/|$)/.test(value);
-  if (value.trim() !== value || url.username || url.password || url.search || url.hash || (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback))) throw new Error('OAuth URLs require HTTPS or an exact loopback HTTP host, without credentials, query, or fragment');
+  if (value.trim() !== value || url.username || url.password || url.search || url.hash || (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopbackHttp.test(value)))) throw new Error('OAuth URLs require HTTPS or HTTP on 127.0.0.1 or [::1], without credentials, query, or fragment');
   if (issuer && url.origin !== new URL(issuer).origin) throw new Error('OAuth endpoints must use the issuer origin');
   return url;
 }
@@ -81,6 +89,9 @@ async function discoverResource(resource: string, terminal = false): Promise<{ i
   if (terminal && parsed.data.artifacts_rest_resource !== undefined && parsed.data.artifacts_rest_resource !== resource) throw authFailure(context, 'invalid_response', 'REST resource metadata must not advertise another artifacts_rest_resource', response.status);
   const issuer = parsed.data.authorization_servers[0]!;
   try { endpoint(issuer); } catch { throw authFailure(context, 'invalid_response', 'Invalid authorization server URL in protected resource metadata', response.status); }
+  if (parsed.data.artifacts_rest_resource !== undefined) {
+    try { serverResource(parsed.data.artifacts_rest_resource); } catch { throw authFailure(context, 'invalid_response', 'Invalid artifacts_rest_resource in protected resource metadata', response.status); }
+  }
   return { issuer, ...(parsed.data.artifacts_rest_resource === undefined ? {} : { restResource: parsed.data.artifacts_rest_resource }) };
 }
 
@@ -177,7 +188,7 @@ function validateConfiguration(config: oidc.Configuration, issuer: string, obser
   for (const [key, value] of Object.entries(metadata)) {
     if ((key.endsWith('_endpoint') || key === 'jwks_uri') && typeof value === 'string') {
       try { endpoint(value, issuer); } catch (error) {
-        const message = error instanceof Error && error.message === 'OAuth endpoints must use the issuer origin' ? error.message : 'OAuth URLs require HTTPS or an exact loopback HTTP host, without credentials, query, or fragment';
+        const message = error instanceof Error && error.message === 'OAuth endpoints must use the issuer origin' ? error.message : 'OAuth URLs require HTTPS or HTTP on 127.0.0.1 or [::1], without credentials, query, or fragment';
         throw failDiscovery(message);
       }
     }

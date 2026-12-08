@@ -60,8 +60,28 @@ export const canvasIndexSchema = z.strictObject({
   for (const [id, note] of Object.entries(index.notes ?? {})) if (note.page !== undefined && !pages.has(note.page)) context.addIssue({ code: 'custom', path: ['notes', id, 'page'], message: `Canvas note ${id} names unknown page ${note.page}` });
 });
 
+const customMetadataMaxDepth = 64;
+
+// z.json() recurses once per nesting level, so a deep enough value overflows the stack before z.json() can reject it.
+// This walk keeps its own stack and runs first.
+function nestsDeeperThan(value: unknown, maxDepth: number): boolean {
+  const pending: [unknown, number][] = [[value, 0]];
+  while (pending.length) {
+    const [item, depth] = pending.pop()!;
+    if (typeof item !== 'object' || item === null) continue;
+    if (depth === maxDepth) return true;
+    for (const child of Object.values(item)) pending.push([child, depth + 1]);
+  }
+  return false;
+}
+
+const customMetadataSchema = z.unknown()
+  .refine((value) => !nestsDeeperThan(value, customMetadataMaxDepth), { message: `Custom metadata can nest at most ${customMetadataMaxDepth} levels`, abort: true })
+  .pipe(z.json())
+  .meta({ description: `Any JSON value, nested at most ${customMetadataMaxDepth} levels of arrays and objects` });
+
 export const snapshotSchema = z.strictObject({
-  metadata: z.strictObject({ title: z.string().min(1).max(256), description: z.string().max(8192), custom: z.json().optional() }),
+  metadata: z.strictObject({ title: z.string().min(1).max(256), description: z.string().max(8192), custom: customMetadataSchema.optional() }),
   content: z.strictObject({ kind: z.enum(contentKinds), text: z.string().max(1_048_576).refine((text) => text.isWellFormed(), 'Content must contain well-formed Unicode') }),
   files: z.array(fileSchema).max(32),
 }).superRefine((snapshot, context) => {

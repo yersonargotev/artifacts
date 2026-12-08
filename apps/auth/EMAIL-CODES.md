@@ -10,7 +10,7 @@ Resend Free advertises 3,000 emails per month and 100 per day. Sign-in codes and
 
 Only `POST /api/auth/email-otp/send-verification-otp` with `type: "sign-in"` and `POST /api/auth/sign-in/email-otp` are enabled. Request bodies follow Better Auth's pinned 1.7.7 email OTP contract. Other OTP helpers and server API methods are omitted. Disabled paths return 404. Password signup stays disabled outside the bootstrap constructor.
 
-An address qualifies if it equals normalized `OWNER_EMAIL`, has a current email share, or belongs to a user who owns an artifact. An account alone never qualifies. Both delivery and redemption check current admission. A share on an unpublished artifact allows login without granting publication access. Former invitees retain login while owning an artifact.
+An address qualifies if it equals normalized `OWNER_EMAIL`, or, when `ALLOW_GUEST_ACCESS=true`, has a current email share. An account alone never qualifies, and owning an artifact does not either. Both delivery and redemption check current admission. A share on an unpublished artifact allows login without granting publication access.
 
 Requests reserve at most three sends per normalized email and ten per trusted IP. Redemption has a separate allowance of thirty per IP. Each allowance resets sixty seconds after the last accepted reservation. Denials do not extend the window. The two dimensions reserve independently, so an email denial can consume an IP allowance. Direct API calls without a request context share a conservative IP bucket. Worker ingress and Node sockets supply trusted addresses. Better Auth's parser groups IPv6 addresses by /64. Public forwarding headers cannot choose these counters.
 

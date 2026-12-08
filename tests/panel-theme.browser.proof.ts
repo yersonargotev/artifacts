@@ -261,10 +261,9 @@ async function focusStates(page: Page, theme: Theme, label: string) {
 
 try {
   await control(['account', '--email', 'guest@example.test', '--run', run]);
-  const guest = JSON.parse(await readFile(join(run, 'runtime/accounts/guest@example.test.json'), 'utf8')) as { accessToken: string };
-  const handbook = await call('artifacts_create', { requestId: randomUUID(), snapshot: { metadata: { title: 'Guest handbook', description: 'Shared by the guest.' }, content: { kind: 'markdown', text: '# Guest handbook\n' }, files: [] } }, guest.accessToken);
-  await call('artifacts_publish', { requestId: randomUUID(), artifactId: handbook.artifactId, revisionId: handbook.revision.id, expectedPublicationVersion: 0 }, guest.accessToken);
-  await call('artifacts_share', { requestId: randomUUID(), artifactId: handbook.artifactId, email: 'owner@example.test' }, guest.accessToken);
+  const handbook = await call('artifacts_create', { requestId: randomUUID(), snapshot: { metadata: { title: 'Guest handbook', description: 'Shared with the guest.' }, content: { kind: 'markdown', text: '# Guest handbook\n' }, files: [] } });
+  await call('artifacts_publish', { requestId: randomUUID(), artifactId: handbook.artifactId, revisionId: handbook.revision.id, expectedPublicationVersion: 0 });
+  await call('artifacts_share', { requestId: randomUUID(), artifactId: handbook.artifactId, email: 'guest@example.test' });
   const toneProjects = Array.from({ length: projectPalette.length - 1 }, (_, index) => `Tono ${index}`);
   const longTitle = 'Una guía de lectura con un título tan largo que la barra superior tiene que cortarlo con puntos suspensivos en vez de empujar los controles fuera de la pantalla';
   const html = (heading: string) => `<!doctype html><html lang="en"><meta charset="utf-8"><title>Theme</title><h1>${heading}</h1><p>Preview body.</p></html>`;
@@ -292,6 +291,9 @@ try {
   const renderedTones = await setupPage.getByRole('region', { name: 'Lista de lectura', exact: true }).locator('.reader-group h2 .project-dot[data-tone]').evaluateAll((dots) => dots.map((dot) => dot.getAttribute('data-tone')));
   assert.equal(new Set(renderedTones).size, projectPalette.length, 'the seed covers every project tone');
   const owner = await setup.storageState();
+  const guestSetup = await context(undefined);
+  await login(await guestSetup.newPage(), 'guest@example.test');
+  const guest = await guestSetup.storageState();
 
   const overview = encodeURIComponent(ids['Alpha overview']!);
   const delivery = encodeURIComponent(ids['Alpha delivery']!);
@@ -316,6 +318,21 @@ try {
         assert.equal(await page.locator('html').getAttribute('data-theme'), theme);
         await measure(page, theme, 'logged-out', 'static');
         if (width === 1440) await hoverStates(page, theme, 'logged-out');
+        await page.close();
+      }
+      // Only a guest reads artifacts shared with it, so the shared list is measured in the guest's read mode.
+      const invited = await context(theme, { storageState: guest });
+      {
+        const page = current = await invited.newPage();
+        await page.setViewportSize({ width, height: 900 });
+        assert.equal((await page.goto(instance.panel))?.status(), 200, 'guest read responds 200');
+        await settle(page);
+        await page.getByText('Guest handbook', { exact: true }).first().waitFor({ state: 'attached' });
+        await measure(page, theme, 'guest-read', 'static');
+        if (width === 1440) {
+          await hoverStates(page, theme, 'guest-read');
+          await focusStates(page, theme, 'guest-read');
+        }
         await page.close();
       }
       const signedIn = await context(theme, { storageState: owner });
