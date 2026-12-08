@@ -59,13 +59,16 @@ test('deletion checks authority before replay and permits another live session o
     const first = await app.store.create(app.actor, creation());
     const command = deletion(first);
     const outsider = await app.auth.api.signUpEmail({ body: { name: 'Other', email: 'other@example.test', password: app.password } });
-    await app.db.insert(artifactShare).values({ id: randomUUID(), artifactId: (await app.db.select({ id: artifact.id }).from(artifact).where(eq(artifact.ownerId, app.ownerId)).limit(1))[0]!.id, kind: 'email', value: 'other@example.test', createdBy: app.ownerId, createdAt: new Date() }).onConflictDoNothing();
+    const kept = await app.store.create(app.actor, creation());
+    await app.db.insert(artifactShare).values({ id: randomUUID(), artifactId: kept.artifactId, kind: 'email', value: 'other@example.test', createdBy: app.ownerId, createdAt: new Date() });
     await app.auth.api.signInEmail({ body: { email: 'other@example.test', password: app.password } });
     const [otherSession] = await app.db.select().from(session).where(eq(session.userId, outsider.user.id));
     const other = { ...app.actor, userId: outsider.user.id, sessionId: otherSession.id };
-    await assert.rejects(app.store.delete(other, command), { code: 'not_found' });
+    await assert.rejects(app.store.delete(other, command), { code: 'forbidden' });
+    const otherStore = createArtifactStore(app.db, { access: { ...app.config.access, ownerEmail: 'other@example.test' }, publishOrigin: 'https://published.example.test' });
+    await assert.rejects(otherStore.delete(other, command), { code: 'not_found' });
     const otherCreate = creation();
-    const otherArtifact = await app.store.create(other, otherCreate);
+    const otherArtifact = await otherStore.create(other, otherCreate);
     await assert.rejects(app.store.delete({ ...app.actor, scopes: ['artifacts:read'] }, command), { code: 'forbidden' });
     const unrelatedReceipt = { ownerId: other.userId, requestId: randomUUID(), payloadHash: 'other-owner-receipt', result: JSON.stringify(first), createdAt: new Date() };
     await app.db.insert(artifactCommand).values(unrelatedReceipt);
@@ -77,7 +80,7 @@ test('deletion checks authority before replay and permits another live session o
     const next = sessions.find((row) => row.id !== app.actor.sessionId)!;
     assert(next);
     assert.deepEqual(await app.store.delete({ ...app.actor, sessionId: next.id }, command), { artifactId: first.artifactId });
-    assert.deepEqual(await app.store.create(other, otherCreate), otherArtifact);
+    assert.deepEqual(await otherStore.create(other, otherCreate), otherArtifact);
     await app.db.delete(session).where(eq(session.id, app.actor.sessionId));
     await assert.rejects(app.store.delete(app.actor, command), { code: 'forbidden' });
     await assert.rejects(app.store.delete({ ...app.actor, sessionId: 'missing' }, command), { code: 'forbidden' });

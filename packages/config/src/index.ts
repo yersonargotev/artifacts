@@ -2,6 +2,7 @@ import { emailConfiguration, type EmailConfiguration, type EmailEnvironment } fr
 
 export const scopes = ['openid', 'profile', 'offline_access', 'artifacts:read', 'artifacts:write', 'artifacts:publish'] as const;
 export const identityScope = 'artifacts:read';
+export const ownerScopes: readonly string[] = ['artifacts:write', 'artifacts:publish'];
 
 export type Environment = Readonly<Record<string, string | undefined>>;
 type DatabaseEnvironment = { DATABASE_URL: string; DATABASE_AUTH_TOKEN?: string };
