@@ -3,7 +3,7 @@
 `@yargote/artifacts-contracts` contains strict domain schemas, types, `ArtifactError`, snapshot serialization, and pure retained-edit helpers. It has no database, ZIP, server, or CLI dependency. It hashes with `@noble/hashes` and uses no Node `Buffer` or `crypto.subtle`, so it also runs on React Native's Hermes engine. Node 24 or later is required.
 
 ```sh
-npm install @yargote/artifacts-contracts@0.1.0-beta.11
+npm install @yargote/artifacts-contracts@0.1.0-beta.12
 ```
 
 The root export contains domain schemas and types. `snapshotSchema` accepts `metadata.custom` as any JSON value nested at most 64 levels of arrays and objects. It measures the depth without recursion before it validates the value, so a deeper value is invalid input and not a stack overflow. `/workflow` contains `prepareArtifactEdit`, `batchCommandSchema` and `prepareBatch`, revision comparison, and compact projections. `/serialization` contains canonical JSON and SHA-256. `/http` contains HTTP response schemas, identity, canonical resource validation, and route URL helpers.

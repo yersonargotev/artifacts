@@ -1,6 +1,6 @@
 {
   "name": "@yargote/artifacts-client",
-  "version": "0.1.0-beta.11",
+  "version": "0.1.0-beta.12",
   "private": true,
   "type": "module",
   "exports": {
@@ -8,7 +8,7 @@
   },
   "dependencies": {
     "@yargote/artifacts-contracts": "workspace:*",
-    "zod": "4.6.5"
+    "zod": "4.6.7"
   },
   "license": "MIT",
   "description": "Typed HTTP client for the Artifacts REST API.",

@@ -3,7 +3,7 @@
 `@yargote/artifacts-client` is a typed Fetch client for the Artifacts REST API. It depends on `@yargote/artifacts-contracts` and Zod. It does not install the artifact store or a database driver. It uses no Node `Buffer` or `crypto.subtle`, so it also runs on React Native's Hermes engine with a streaming `fetch` such as `expo/fetch`. Node 24 or later is required.
 
 ```sh
-npm install @yargote/artifacts-client@0.1.0-beta.11
+npm install @yargote/artifacts-client@0.1.0-beta.12
 ```
 
 ```ts

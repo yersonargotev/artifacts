@@ -6,6 +6,6 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@sentry/cloudflare": "11.10.0"
+    "@sentry/cloudflare": "11.23.0"
   }
 }

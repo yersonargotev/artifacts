@@ -31,7 +31,7 @@ The package build is the only tarball producer. `release:npm:check` compares the
 	  --binary /absolute/consumer/node_modules/.bin/artifacts \
 	  --server https://artifacts-api.sparkydevs.com \
 	  --env-file /private/path/account.env \
-	  --expected-version 0.1.0-beta.11 \
+	  --expected-version 0.1.0-beta.12 \
 	  --report .test-artifacts/npm-beta/first-use-local.json
 ```
 
