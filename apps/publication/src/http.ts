@@ -89,8 +89,8 @@ export function createPublicationApp(environment: PublicationEnvironment, fetchB
   }
   async function redeemPreview(request: Request, url: URL) {
     try {
-      // Unlike /callback, a redeem has no transaction cookie, so a link from another site could plant another account's preview. Engines that send no Fetch Metadata are let through.
-      if (!['none', 'same-origin', null].includes(request.headers.get('sec-fetch-site'))) throw new Error('Cross-site preview');
+      // Unlike /callback, a redeem has no transaction cookie, so a link from another site could plant another account's preview. Fetch Metadata is required: an engine without it cannot tell a cross-site link apart, and every reader WebView sends it (iOS 16.4 and later, Android System WebView).
+      if (!['none', 'same-origin'].includes(request.headers.get('sec-fetch-site') ?? '')) throw new Error('Cross-site preview');
       const parameters = consumePreviewSchema.parse(Object.fromEntries(url.searchParams));
       if (url.searchParams.size !== 3) throw new Error('Invalid preview');
       const result = await backend('preview/consume', parameters);

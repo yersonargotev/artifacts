@@ -5,8 +5,10 @@ import { revokeUserIdentity } from './revocation.ts';
 import { authPage } from './pages.ts';
 import { isLoopbackRedirect } from './redirects.ts';
 
+const fallbackPolicy = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
 export function createAuthHandler(db: Database, config: ReturnType<typeof authConfig>, auth: Auth) {
-  return async (request: Request): Promise<Response> => {
+  const handle = async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
     if (url.host !== new URL(config.origin).host) return new Response('Invalid host', { status: 400 });
     if (url.pathname === '/health') return Response.json({ status: 'ok' });
@@ -31,5 +33,14 @@ export function createAuthHandler(db: Database, config: ReturnType<typeof authCo
       }
     }
     return auth.handler(request);
+  };
+  return async (request: Request): Promise<Response> => {
+    const response = await handle(request);
+    // Redirect responses have immutable headers, so copy them.
+    const headers = new Headers(response.headers);
+    headers.set('strict-transport-security', 'max-age=31536000; includeSubDomains');
+    headers.set('x-frame-options', 'DENY');
+    if (!headers.has('content-security-policy')) headers.set('content-security-policy', fallbackPolicy);
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   };
 }

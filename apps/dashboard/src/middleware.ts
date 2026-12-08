@@ -26,6 +26,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     response.headers.set('referrer-policy', 'same-origin');
     response.headers.set('x-content-type-options', 'nosniff');
     response.headers.set('cross-origin-opener-policy', 'same-origin');
+    response.headers.set('strict-transport-security', 'max-age=31536000; includeSubDomains');
     if (!response.headers.has('content-security-policy')) response.headers.set('content-security-policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     return response;
   } catch (error) {

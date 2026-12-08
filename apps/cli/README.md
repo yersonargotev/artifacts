@@ -99,7 +99,7 @@ A hostname change requires a new `artifacts login --server RESOURCE`. Credential
 
 `--state-dir DIR` overrides `ARTIFACTS_STATE_DIR`. The default is `~/.local/state/artifacts`. The state directory must be private and owned by the current user. Each state directory has its own saved connection and credential profiles. Credentials and the saved connection share one private database, separate from operation files. Profiles bind credentials to the exact resource. Retained operation paths hash the resource and request ID, so request IDs cannot select filesystem paths.
 
-HTTPS is required except for HTTP on the exact loopback hosts `localhost`, `127.0.0.1`, and `[::1]`. Server URLs cannot contain credentials, a query, or a fragment.
+HTTPS is required except for HTTP on the literal loopback addresses `127.0.0.1` and `[::1]`. The name `localhost` is rejected because it can resolve to another host; use `http://127.0.0.1` instead. This rule covers the server URL, an advertised `artifacts_rest_resource`, and the OAuth endpoints. Server URLs cannot contain credentials, a query, or a fragment.
 
 ## Authentication
 
