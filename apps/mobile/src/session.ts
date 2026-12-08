@@ -22,7 +22,7 @@ export const lastSeen = createLastSeenCache(AsyncStorage);
 type Registration = { issuer: string; clientId: string };
 type Provider = { issuer: string; discovery: AuthSession.DiscoveryDocument };
 
-const store = createSessionStore({ secrets: SecureStore, storage: AsyncStorage, cache: lastSeen, refresh });
+const store = createSessionStore({ secrets: SecureStore, storage: AsyncStorage, cache: lastSeen, refresh, revoke });
 
 export const { session, accessToken, remember } = store;
 export const restoreSession = store.restore;
@@ -99,6 +99,12 @@ export async function signIn(): Promise<void> {
 
 export function signOut(): Promise<void> {
   return endSession();
+}
+
+// Revoking the refresh token ends the grant behind it, like the CLI's logout. Access tokens already issued stay valid until they expire.
+async function revoke(refreshToken: string): Promise<void> {
+  const current = await provider();
+  await AuthSession.revokeAsync({ clientId: await clientId(current), token: refreshToken, tokenTypeHint: AuthSession.TokenTypeHint.RefreshToken }, current.discovery);
 }
 
 async function refresh(refreshToken: string): Promise<Tokens> {

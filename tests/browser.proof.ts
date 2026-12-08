@@ -36,7 +36,10 @@ try {
   assert(ready, `Built dashboard starts independently: ${lastStatus}; ${startupError.slice(0, 200)}`);
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
-  await page.goto(dashboard);
+  const policyViolations: string[] = [];
+  page.on('console', (message) => { if (message.text().includes('Content Security Policy')) policyViolations.push(message.text()); });
+  const panelResponse = await page.goto(dashboard);
+  assert.equal(panelResponse?.headers()['strict-transport-security'], 'max-age=31536000; includeSubDomains');
   await page.getByRole('link', { name: 'Iniciar sesión', exact: true }).click();
   await page.getByLabel('Correo electrónico').fill('owner@example.test');
   await page.getByLabel('Contraseña').fill(app.password);
@@ -95,6 +98,7 @@ try {
   assert.equal((await callWhoami(app.config.resource, token.access_token)).status, 401);
   const cookies = await page.context().cookies();
   assert(!cookies.some((cookie) => cookie.name === 'artifacts-panel' || cookie.name === 'artifacts-auth.session_token'));
+  assert.deepEqual(policyViolations, [], 'Sign-in, the panel, and global revocation run without CSP violations');
   console.log('Browser proof passed: signed OIDC identity, native panel logout, central SSO, global revocation, cookies, desktop and mobile.');
 } finally {
   await browser?.close();

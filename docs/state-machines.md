@@ -174,7 +174,7 @@ States: `Grant(artifact, revision)` (`publication_grant` row whose `state` is th
 | — | `POST /v1/artifacts/:id/preview` | `artifacts:read`, live session, `canView`; the owner names any retained revision or gets the head, a shared user gets only the published one | `Grant` | `index.ts` `issuePreviewGrant` |
 | `Grant` | `GET /preview` | code, artifact, revision, and `/preview` match, not expired, live session, admitted, `canView` | grant deleted, `Preview` set, older previews past the newest eight cleared | `http.ts` `redeemPreview`, `index.ts` `consumePreviewGrant` |
 | `Grant` | `GET /preview` whose code, artifact, revision, and `/preview` match and are not expired, but the live session, admission, or `canView` check fails | — | grant deleted, answers 403, no cookie | `index.ts` `consume` |
-| `Grant` | `GET /preview` that fails, or arrives from another site (`Sec-Fetch-Site` is present and neither `none` nor `same-origin`) | — | answers 403, no cookie | `http.ts` |
+| `Grant` | `GET /preview` that fails, or does not come from the app or the publication itself (`Sec-Fetch-Site` is missing or neither `none` nor `same-origin`) | — | answers 403, no cookie | `http.ts` |
 | `Preview` | page, content, or file request under `/p/:id/r/:rev` | the cookie names that revision; live session, admitted, `canView`; for a shared user the revision is still published | page | `index.ts` `readPreview` |
 | `Preview` | request for another revision, or without the cookie | — | `Preview`; answers 401 | `http.ts` |
 | `Preview` | backend answers 401, 403, 404, or 409 | — | preview cookie cleared | `http.ts` |
@@ -248,7 +248,7 @@ The phone sheet:
 
 The app keeps its tokens and client registration in the platform secure store, and its status in memory (`apps/mobile/src/session.ts`, `session-store.ts`, `session-state.ts`). States: `Checking`, `SignedIn`, `SignedOut(notice?)`. The root layout routes `SignedIn` to the two tabs, Leer and Compartidos conmigo, and `SignedOut` to the sign-in screen. The account menu in the tab header signs out.
 
-Invariants: only one refresh runs at a time, and it reads the stored tokens itself, because the provider rotates refresh tokens. Leaving `SignedIn` switches the screens to `SignedOut` first, then deletes the tokens and the last-seen cache. Each session is a generation: a refresh or a read that started in an ended session saves no tokens and caches nothing. A refresh that cannot reach the server leaves the session alone. A new install starts signed out, because iOS keeps Keychain items after the app is deleted.
+Invariants: only one refresh runs at a time, and it reads the stored tokens itself, because the provider rotates refresh tokens. Leaving `SignedIn` switches the screens to `SignedOut` first, then deletes the tokens and the last-seen cache, then asks the server to revoke the refresh token without waiting for the answer. Each session is a generation: a refresh or a read that started in an ended session saves no tokens and caches nothing. A refresh that cannot reach the server leaves the session alone. A new install starts signed out, because iOS keeps Keychain items after the app is deleted.
 
 | From | Event | Guard | To | Code |
 | --- | --- | --- | --- | --- |
@@ -261,7 +261,7 @@ Invariants: only one refresh runs at a time, and it reads the stored tokens itse
 | `SignedIn` | refresh | `invalid_grant` | `SignedOut(expired or refused)` | `session.ts` `refresh`, `use-read.ts` |
 | `SignedIn` | refresh | network failure | unchanged; the read is offline | `session.ts` `refresh` |
 | `SignedIn` | REST 401 | — | `SignedOut(expired)` | `screen.ts` `failure`, `use-read.ts` |
-| `SignedIn` | sign-out | — | `SignedOut` | `session.ts` `signOut`, `session-store.ts` `end` |
+| `SignedIn` | sign-out | — | `SignedOut`; the refresh token is revoked when the server can be reached | `session.ts` `signOut`, `revoke`, `session-store.ts` `end` |
 
 ## Mobile screen read
 
