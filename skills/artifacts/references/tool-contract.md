@@ -27,7 +27,7 @@ Create and update save a complete snapshot. Publication selects an existing revi
 }
 ```
 
-`metadata.title` is required and contains 1 to 256 characters. `metadata.description` is required and accepts up to 8192 characters. `metadata.custom` is optional JSON.
+`metadata.title` is required and contains 1 to 256 characters. `metadata.description` is required and accepts up to 8192 characters. `metadata.custom` is optional JSON nested at most 64 levels of arrays and objects. A deeper value fails input validation.
 
 `content.kind` is `html`, `markdown`, `text`, or `design`. `content.text` is well-formed Unicode. `files` is required and accepts zero to 32 entries.
 

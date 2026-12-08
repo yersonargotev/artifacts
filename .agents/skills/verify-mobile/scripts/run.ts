@@ -7,6 +7,7 @@ import { appendFile, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { createArtifactHttpClient } from '../../../../packages/client/src/index.ts';
+import { openDatabase } from '../../../../packages/db/src/index.ts';
 
 type Instance = { api: string; view: string; viewCa?: string };
 type Device = { name: string; udid: string; state: string };
@@ -79,6 +80,22 @@ async function build(instance: Instance) {
   assert(bundle.includes(instance.api) && bundle.includes(instance.view), `The JS bundle lacks ${instance.api} or ${instance.view}; inspect ${join(run, 'xcodebuild.log')}`);
 }
 
+/** The app revokes its refresh token after it leaves the session, so the server may record it a moment after the sign-in screen shows. */
+async function signedOutOnServer() {
+  const { databaseUrl } = JSON.parse(await readFile(join(run, 'runtime', 'email-code.json'), 'utf8')) as { databaseUrl: string };
+  const { client } = await openDatabase({ url: databaseUrl });
+  try {
+    const count = async () => (await client.execute("select count(*) as total, count(t.revoked) as revoked from oauth_refresh_token t join oauth_client c on c.client_id = t.client_id where c.name = 'Artifacts mobile' and t.rotated_at is null")).rows[0]!;
+    let tokens = await count();
+    for (let attempt = 0; attempt < 50 && tokens.revoked !== tokens.total; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      tokens = await count();
+    }
+    assert(Number(tokens.total) > 0, 'The app signed in without a refresh token');
+    assert.equal(tokens.revoked, tokens.total, 'Sign-out leaves the app refresh token live on the server');
+  } finally { client.close(); }
+}
+
 const timings: Record<string, number> = {};
 async function step<T>(name: string, action: () => Promise<T>) {
   const started = Date.now();
@@ -107,6 +124,7 @@ try {
   });
   // Maestro passes MAESTRO_* variables to the flow, which keeps the password out of the process list.
   await step('flow', () => sh('maestro', ['--device', device, 'test', flow, '--test-output-dir', join(run, 'maestro')], { env: { ...process.env, JAVA_HOME: java, MAESTRO_PASSWORD: password }, log: join(run, 'maestro.log') }));
+  await step('revocation', signedOutOnServer);
 } catch (error) {
   failure = error;
 } finally {

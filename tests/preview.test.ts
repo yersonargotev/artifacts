@@ -132,7 +132,10 @@ test('the publication Worker redeems a preview once, keeps a preview cookie, and
     const grant = await app.store.issuePreviewGrant(app.owner, { artifactId });
     const crossSite = await worker(new Request(grant.url, { headers: { 'sec-fetch-site': 'cross-site' } }));
     assert.equal(crossSite.status, 403, 'a link from another site does not redeem');
-    assert.equal((await worker(new Request(`${grant.url}&code=${'b'.repeat(43)}`))).status, 403, 'a repeated parameter does not redeem');
+    const unlabeled = await worker(new Request(grant.url));
+    assert.equal(unlabeled.status, 403, 'a request without Fetch Metadata does not redeem');
+    assert.deepEqual(unlabeled.headers.getSetCookie(), [], 'a refused redeem sets and clears no cookie');
+    assert.equal((await worker(new Request(`${grant.url}&code=${'b'.repeat(43)}`, { headers: { 'sec-fetch-site': 'none' } }))).status, 403, 'a repeated parameter does not redeem');
     const redeemed = await worker(new Request(grant.url, { headers: { 'sec-fetch-site': 'none' } }));
     assert.equal(redeemed.status, 303);
     assert.equal(redeemed.headers.get('cross-origin-opener-policy'), null, 'a preview response carries no COOP, which costs the WebView a new process');
@@ -141,7 +144,7 @@ test('the publication Worker redeems a preview once, keeps a preview cookie, and
     assert.match(set, /; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=\d+$/);
     assert(!set.includes(artifactId) && !set.includes(app.ownerId), 'the cookie is encrypted');
     const cookie = set.split(';')[0]!;
-    assert.equal((await worker(new Request(grant.url))).status, 403, 'a redeemed code is refused');
+    assert.equal((await worker(new Request(grant.url, { headers: { 'sec-fetch-site': 'none' } }))).status, 403, 'a redeemed code is refused');
 
     const page = await get(`/p/${artifactId}/r/${headId}`, cookie, { 'user-agent': chrome });
     assert.equal(page.status, 200);
@@ -208,11 +211,11 @@ test('the Worker refuses an expired preview code and clears a shared user\'s pre
     await app.publish(artifactId, firstId);
     const expired = await app.store.issuePreviewGrant(app.guest, { artifactId });
     await app.db.update(publicationGrant).set({ expiresAt: new Date(Date.now() - 1) });
-    const refused = await worker(new Request(expired.url));
+    const refused = await worker(new Request(expired.url, { headers: { 'sec-fetch-site': 'none' } }));
     assert.equal(refused.status, 403);
     assert.equal(cookieOf(refused, '__Host-artifacts-preview-'), undefined);
     const grant = await app.store.issuePreviewGrant(app.guest, { artifactId });
-    const cookie = cookieOf(await worker(new Request(grant.url)), '__Host-artifacts-preview-')!.split(';')[0]!;
+    const cookie = cookieOf(await worker(new Request(grant.url, { headers: { 'sec-fetch-site': 'none' } })), '__Host-artifacts-preview-')!.split(';')[0]!;
     const page = (revisionId: string) => worker(new Request(`${publishOrigin}/p/${artifactId}/r/${revisionId}`, { headers: { cookie } }));
     assert.equal((await page(firstId)).status, 200, 'the shared user reads the published revision');
     assert.equal((await page(headId)).status, 401, 'the shared user cannot open the unpublished head');
@@ -221,7 +224,7 @@ test('the Worker refuses an expired preview code and clears a shared user\'s pre
     assert.equal(gone.status, 403);
     assert.equal(await gone.text(), 'Tu sesión o esta revisión ya no están disponibles.');
     assert(gone.headers.getSetCookie().some((value) => value.startsWith(`${cookie.split('=')[0]}=;`) && value.includes('Max-Age=0')), 'the preview cookie is cleared');
-    const current = cookieOf(await worker(new Request((await app.store.issuePreviewGrant(app.guest, { artifactId })).url)), '__Host-artifacts-preview-')!.split(';')[0]!;
+    const current = cookieOf(await worker(new Request((await app.store.issuePreviewGrant(app.guest, { artifactId })).url, { headers: { 'sec-fetch-site': 'none' } })), '__Host-artifacts-preview-')!.split(';')[0]!;
     const open = () => worker(new Request(`${publishOrigin}/p/${artifactId}/r/${headId}`, { headers: { cookie: current } }));
     assert.equal((await open()).status, 200);
     const [shared] = (await app.store.listShares(app.owner, { artifactId })).items;
@@ -247,7 +250,7 @@ test('a shared user\'s preview page in the iOS WebView says once that HTML runs 
       await app.share(artifactId);
       await app.publish(artifactId, revisionId);
       const grant = await app.store.issuePreviewGrant(app.guest, { artifactId });
-      const cookie = cookieOf(await worker(new Request(grant.url)), '__Host-artifacts-preview-')!.split(';')[0]!;
+      const cookie = cookieOf(await worker(new Request(grant.url, { headers: { 'sec-fetch-site': 'none' } })), '__Host-artifacts-preview-')!.split(';')[0]!;
       const page = await worker(new Request(`${publishOrigin}/p/${artifactId}/r/${revisionId}`, { headers: { cookie, 'user-agent': iosWebView } }));
       assert.equal(page.status, 200);
       assert.equal(page.headers.get('content-security-policy'), documentPolicy);
@@ -271,7 +274,7 @@ test('a redeem keeps only the eight newest preview cookies, even when they expir
   const names: string[] = [];
   for (let index = 0; index < 10; index++) {
     await delay(2);
-    const response = await worker(new Request(`${publishOrigin}/preview?${new URLSearchParams({ artifactId: `artifact-${index}`, revisionId: 'revision-1', code: 'a'.repeat(43) })}`, { headers: { cookie: [...jar].map(([name, value]) => `${name}=${value}`).join('; ') } }));
+    const response = await worker(new Request(`${publishOrigin}/preview?${new URLSearchParams({ artifactId: `artifact-${index}`, revisionId: 'revision-1', code: 'a'.repeat(43) })}`, { headers: { 'sec-fetch-site': 'none', cookie: [...jar].map(([name, value]) => `${name}=${value}`).join('; ') } }));
     assert.equal(response.status, 303);
     for (const line of response.headers.getSetCookie()) {
       const [pair] = line.split(';');

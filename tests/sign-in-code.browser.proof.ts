@@ -39,6 +39,7 @@ async function page(width = 1440, video = false) {
   contexts.push(context);
   const current = await context.newPage();
   current.on('pageerror', (error) => errors.push(error.message));
+  current.on('console', (message) => { if (message.text().includes('Content Security Policy')) errors.push(message.text()); });
   return current;
 }
 async function capture(current: Page, name: string, reviewSlug?: string) {
