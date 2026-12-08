@@ -8,6 +8,7 @@ import { createArtifactStore } from '../packages/artifacts/src/index.ts';
 import { createSchema, moveSchema, projectNameSchema, readSchema, searchSchema, slugSchema, snapshotSchema, type Actor, type Snapshot } from '../packages/contracts/src/index.ts';
 import { canonicalJson, sha256 } from '../packages/contracts/src/serialization.ts';
 import { openDatabase } from '../packages/db/src/index.ts';
+import { createMcpApp } from '../apps/mcp/src/http.ts';
 import { designSnapshot, fixture, grant } from './helpers.ts';
 
 const snapshot: Snapshot = {
@@ -552,6 +553,30 @@ test('MCP share tools require artifacts:publish and ownership, and reject an inv
   } finally { await app.close(); }
 });
 
+
+test('MCP rejects custom metadata nested past 64 levels as invalid input without reporting an error', async () => {
+  const app = await fixture();
+  try {
+    const reported: unknown[] = [];
+    app.setResourceHandler(createMcpApp(app.mcpOptions, createArtifactStore(app.db, { access: app.config.access, publishOrigin: 'https://published.example.test' }), { reportError: (failure) => reported.push(failure) }));
+    const token = (await grant(app, allScopes)).access_token;
+    const create = async (custom: string) => {
+      const body = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"artifacts_create","arguments":{"requestId":"${randomUUID()}","snapshot":{"metadata":{"title":"Deep","description":"","custom":${custom}},"content":{"kind":"text","text":"x"},"files":[]}}}}`;
+      const response = await fetch(app.config.resource, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${token}`, 'mcp-protocol-version': '2025-11-25' }, body });
+      assert.equal(response.status, 200);
+      const text = await response.text();
+      return JSON.parse(text.startsWith('event:') ? text.split('\n').find((line) => line.startsWith('data:'))!.slice(5) : text).result as { isError?: boolean; content: { text: string }[] };
+    };
+    const arrays = (depth: number) => '['.repeat(depth) + ']'.repeat(depth);
+    assert.equal((await create(arrays(64))).isError, undefined);
+    for (const depth of [65, 10_000]) {
+      const result = await create(arrays(depth));
+      assert.equal(result.isError, true);
+      assert.match(result.content[0]!.text, /Custom metadata can nest at most 64 levels/);
+    }
+    assert.deepEqual(reported, []);
+  } finally { await app.close(); }
+});
 
 test('database constraints reject historical rewrites and cross-artifact pointers', async () => {
   const app = await artifactFixture();
