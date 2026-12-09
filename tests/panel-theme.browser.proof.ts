@@ -461,7 +461,7 @@ try {
 
         await page.goto(instance.panel);
         await settle(page);
-        await page.waitForFunction(() => document.querySelector('[data-palette-open]:not([hidden])'));
+        await page.waitForFunction(() => document.documentElement.hasAttribute('data-palette-ready'));
         if (width === 1440) await page.keyboard.press('ControlOrMeta+k');
         else {
           // The search lives at the top of the reading list, which a phone opens with Lista.
@@ -491,7 +491,7 @@ try {
 
         await page.goto(`${instance.panel}/?project=Alpha&artifact=${overview}`);
         await settle(page);
-        await page.waitForFunction(() => document.querySelector('[data-palette-open]:not([hidden])'));
+        await page.waitForFunction(() => document.documentElement.hasAttribute('data-palette-ready'));
         await page.mouse.move(0, 0);
         await page.keyboard.press('p');
         const confirm = page.getByRole('dialog', { name: 'Publicar rev. 2', exact: true });

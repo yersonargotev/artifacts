@@ -52,12 +52,11 @@ const fullscreenKey = async (page: Page) => {
   return key;
 };
 const focused = (page: Page) => page.evaluate(async () => { await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))); const element = document.activeElement; return element ? `${element.tagName.toLowerCase()}${element.hasAttribute('data-floating-ui-focus-guard') ? '[guard]' : ''}${element.getAttribute('aria-label') ? `[${element.getAttribute('aria-label')}]` : ''}${element.closest('[data-palette]') ? ' in palette' : ''}` : null; });
-/** Presses ⌘K until the palette opens: off read mode no button signals that the palette listens yet, so a key pressed during hydration can go unheard. */
+/** The palette marks <html> with data-palette-ready once it listens, so one ⌘K is enough. */
+const paletteReady = (page: Page) => page.waitForFunction(() => document.documentElement.hasAttribute('data-palette-ready'), undefined, { timeout: 15_000 });
 const openPalette = async (page: Page) => {
-  for (let attempt = 0; attempt < 20 && !await paletteInput(page).isVisible(); attempt++) {
-    await page.keyboard.press('ControlOrMeta+k');
-    await paletteInput(page).waitFor({ timeout: 500 }).catch(() => {});
-  }
+  await paletteReady(page);
+  await page.keyboard.press('ControlOrMeta+k');
   await paletteInput(page).waitFor();
   await page.waitForFunction(() => document.activeElement?.matches('[data-palette] [role=combobox]'), undefined, { timeout: 2_000 }).catch(() => assert.fail('focus moves into the palette input'));
 };

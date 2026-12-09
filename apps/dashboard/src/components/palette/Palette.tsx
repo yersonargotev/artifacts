@@ -56,7 +56,9 @@ export default function Palette({ data: encoded }: Readonly<{ data: string }>) {
     };
     document.addEventListener('click', click);
     document.addEventListener('keydown', key);
-    return () => { document.removeEventListener('click', click); document.removeEventListener('keydown', key); };
+    // Tests wait for this mark instead of retrying ⌘K, because no visible control says when the palette starts listening.
+    document.documentElement.setAttribute('data-palette-ready', '');
+    return () => { document.removeEventListener('click', click); document.removeEventListener('keydown', key); document.documentElement.removeAttribute('data-palette-ready'); };
   }, []);
 
   const run = (item: PaletteItem) => {
