@@ -209,7 +209,7 @@ artifacts read ARTIFACT_ID --revision REVISION_ID --out historical.json --quiet
 artifacts publish ARTIFACT_ID --revision REVISION_ID --expected-version 0
 ```
 
-The publication example applies only to an unpublished artifact. For an existing publication, replace zero with the `publication.version` observed in a current read. After publishing, read again and compare current publication with the returned receipt.
+The publication example applies only to an unpublished artifact. For an existing publication, replace zero with the `publication.version` observed in a current read.
 
 History returns `nextBeforeSequence`; pass it as `--before-sequence N` to continue. List returns `nextCursor`; pass it as `--cursor CURSOR`. Do not substitute an offset or assume that one page contains everything.
 
@@ -236,7 +236,7 @@ Owners can reserve 100 invitations per UTC day. Revoke, deletion, and failed del
 
 ## Verify the exact saved revision
 
-Follow [the retained revision recipe](verify-retained.md) after successful authoring and requested publication. Retain each successful write stdout in a private receipt file. The recipe extracts its IDs, performs a full independent explicit-revision read, and prepares the existing verifier config without authoring or account mutations. It includes an installed-browser path and identifies the additional capabilities for complete verification.
+When the user asks for proof in the panel or the protected publication, follow [the retained revision recipe](verify-retained.md). Retain each successful write stdout in a private receipt file. The recipe extracts its IDs, performs a full independent explicit-revision read, and prepares the existing verifier config without authoring or account mutations. It includes an installed-browser path and identifies the additional capabilities for complete verification.
 
 ## Retry and export
 
