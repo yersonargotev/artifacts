@@ -29,7 +29,7 @@ async function assertDetailHeaders(page: Page) {
   assert.equal(await page.locator('header.top-bar').count(), 1, 'Detail has one shared shell header');
   assert.equal(await page.locator('header.detail-header').count(), 1, 'Detail has one artifact toolbar');
   assert.equal(await page.locator('header.top-bar').getByRole('navigation', { name: 'Ruta', exact: true }).count(), 1);
-  assert.equal(await page.locator('header.top-bar').getByRole('search').count(), 1);
+  assert.equal(await page.locator('header.top-bar').getByRole('search').count(), 0, 'The shared header holds no search');
   assert.equal(await page.locator('h1').count(), 1);
 }
 
