@@ -18,6 +18,7 @@ import CreateHere from './CreateHere.astro';
 import { emptyList } from './list-state.ts';
 import { listCookie, listToggle, readListState } from './list-toggle.ts';
 import Icon from '../Icon.astro';
+import SearchForm from './SearchForm.astro';
 /** `detached` is the named artifact when it is not on this page of the list. `shared` is what other owners shared with this one, listed after the own rows. */
 interface Props { snapshot: LibrarySnapshot; cursor: string | undefined; artifactId: string | undefined; at: 'last' | undefined; offset: number | undefined; detached: ArtifactCard | undefined; shared: readonly SharedArtifactSummary[] }
 const { snapshot: { workspace, page }, cursor, artifactId, at, detached, shared } = Astro.props;
@@ -51,7 +52,7 @@ const picker: PickerData = {
   ],
 };
 ---
-<Panel share move title={selected?.card.title} workspace={workspace} location={{ kind: 'read', scope: query.scope }} search={query} artifacts={rows.map(({ card, href }) => ({ title: card.title, project: card.project, tone: card.project ? tone(card.project) : undefined, href }))}>
+<Panel share move title={selected?.card.title} workspace={workspace} location={{ kind: 'read', scope: query.scope }} artifacts={rows.map(({ card, href }) => ({ title: card.title, project: card.project, tone: card.project ? tone(card.project) : undefined, href }))}>
   <Fragment slot="trail"><button type="button" class="top-bar-icon reader-list-toggle" data-list-toggle aria-pressed={listState === 'pinned' ? 'true' : 'false'} aria-controls="reader-list" aria-label={listToggle[listState].label} title={`${listToggle[listState].label} (l)`} aria-keyshortcuts="L"><Icon name="layout-sidebar" size={18} /></button><ProjectPicker data={JSON.stringify(picker)} client:load />{selected ? <ReaderBar part="title" row={selected} list={list} /> : <h1 class="sr-only">Modo lectura</h1>}</Fragment>
   {selected && <ReaderBar slot="walk" part="walk" row={selected} list={list} />}
   {selected && <ReaderBar slot="actions" part="actions" row={selected} list={list} />}
@@ -73,6 +74,8 @@ const picker: PickerData = {
     <section class="reader-list" id="reader-list" aria-label="Lista de lectura">
       <div class="reader-filters">
         <button type="button" class="reader-action reader-search" aria-haspopup="dialog" data-palette-open data-tip="Buscar artefactos" hidden><span class="reader-icon"><Icon name="search" size={18} /></span><span class="reader-label">Buscar artefactos</span><kbd class="kbd reader-label">⌘K</kbd></button>
+        <noscript><SearchForm query={query} /></noscript>
+        {query.q && <a class="reader-action reader-query" href={readerHref(query, { q: '' })} aria-label={`Quitar la búsqueda «${query.q}»`} data-tip={`Búsqueda: «${query.q}»`}><span class="reader-icon"><Icon name="x" size={16} /></span><span class="reader-label">«{query.q}»</span></a>}
         <div class="reader-action" data-tip={filterTip}><span class="reader-icon"><Icon name="filter" size={18} /></span><StatusTabs page={page} query={query} /></div>
         <div class="reader-action" data-tip={sortTip}><SortMenu page={page} query={query} /></div>
       </div>

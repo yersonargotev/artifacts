@@ -51,7 +51,7 @@ export async function driveSlugs({ page, panel, directory, firstSnapshot, checks
   await page.goto(`${panel}/?project=Mi-Wiki`);
   await readRow(page, 'RAG').click();
   const menu = await openArtifactMenu(page, 'RAG');
-  assert.deepEqual(await menu.locator('.artifact-menu-heading > span').allTextContents(), ['RAG', 'Revisión 1 · concepts/rag'], 'The bar ⋯ menu heading shows the slug');
+  assert.deepEqual(await menu.locator('.artifact-menu-heading > span').allTextContents(), ['RAG', 'Revisión 1 · concepts/rag'], 'The title menu heading shows the slug');
   await capture(page, 'read-slug');
   await page.keyboard.press('Escape');
   await record('Open artifact detail Información', { artifactId: rag.artifactId });

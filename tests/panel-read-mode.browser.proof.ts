@@ -49,6 +49,8 @@ const position = async (page: Page) => (await walk(page).locator('.reader-positi
 const keys = { Anterior: 'k', Siguiente: 'j' } as const;
 /** The bar's Anterior or Siguiente link: its href, or null when it is disabled, which also leaves it out of the tab order and drops the key from its tooltip. */
 const stepHref = async (page: Page, name: 'Anterior' | 'Siguiente') => {
+  // Without a neighbor on either side the walk hides, so neither step is offered.
+  if (await walk(page).getAttribute('hidden') !== null) return null;
   const link = walk(page).getByRole('link', { name, exact: true });
   const href = await link.getAttribute('href');
   if (href === null) {
@@ -61,7 +63,8 @@ const stepHref = async (page: Page, name: 'Anterior' | 'Siguiente') => {
   return href;
 };
 const publishButton = (page: Page) => barActions(page).getByRole('button', { name: /^Publicar rev\. \d+$/ });
-const barMenuTrigger = (page: Page) => barActions(page).getByRole('button', { name: /^Acciones de / });
+/** The artifact's title in the bar is the button of its actions menu. */
+const barMenuTrigger = (page: Page) => barTitle(page).getByRole('heading', { level: 1 }).getByRole('button');
 /** Opens the bar's ⋯ and reads its heading and items; the caller closes it. */
 const openBarMenu = async (page: Page) => {
   await barMenuTrigger(page).click();
@@ -177,9 +180,18 @@ try {
   assert.equal(await stepHref(page, 'Siguiente'), await rowHref(page, 'Notas sin publicar'));
   assert.deepEqual([await publishButton(page).getAttribute('aria-label'), await publishButton(page).getAttribute('title')], ['Publicar rev. 2', 'Publicar rev. 2 (p)'], 'a pending selection offers to publish its head revision and names p in the tooltip');
   assert.equal(await barActions(page).getByRole('link', { name: 'Compartir', exact: true }).getAttribute('href'), `/artifacts/${pending.artifactId}/share`);
+  assert.equal(await bar(page).getByRole('search').count() + await bar(page).getByRole('searchbox').count(), 0, 'the top bar holds no search');
+  const view = barActions(page).getByRole('group', { name: 'Ver', exact: true });
+  assert.equal(await view.getByRole('link', { name: 'Ver detalle', exact: true }).getAttribute('href'), `/artifacts/${pending.artifactId}`, 'the Ver group links the detail');
+  const fullscreenButton = view.getByRole('button', { name: 'Pantalla completa', exact: true });
+  assert.deepEqual([await fullscreenButton.getAttribute('aria-keyshortcuts'), await fullscreenButton.getAttribute('title')], ['F', 'Pantalla completa (f)'], 'the Ver group names f on Pantalla completa');
+  await fullscreenButton.click();
+  await page.waitForFunction(() => document.fullscreenElement?.matches('iframe.reader-preview[sandbox="allow-scripts"]'));
+  await page.evaluate(() => document.exitFullscreen());
+  await page.waitForFunction(() => !document.fullscreenElement);
   const pendingMenu = await openBarMenu(page);
-  assert.deepEqual(pendingMenu.heading, ['Borrador con cambios', 'Revisión 2'], 'the ⋯ menu heading names the artifact and its head revision');
-  assert.deepEqual(pendingMenu.items, [['Ver detalle', `/artifacts/${pending.artifactId}`, null], ['Abrir publicación', pending.publication!.url, null], ['Pantalla completa', null, 'f'], ['Mover a proyecto…', `/move?artifactId=${pending.artifactId}`, null], ['Eliminar…', `/artifacts/${pending.artifactId}/delete?return=%2F%3Fproject%3DLectura`, null]], 'the ⋯ menu lists Ver detalle, Abrir publicación, Pantalla completa with its f key, Mover, and Eliminar');
+  assert.deepEqual(pendingMenu.heading, ['Borrador con cambios', 'Revisión 2'], 'the title menu heading names the artifact and its head revision');
+  assert.deepEqual(pendingMenu.items, [['Ver detalle', `/artifacts/${pending.artifactId}`, null], ['Abrir publicación', pending.publication!.url, null], ['Pantalla completa', null, 'f'], ['Mover a proyecto…', `/move?artifactId=${pending.artifactId}`, null], ['Eliminar…', `/artifacts/${pending.artifactId}/delete?return=%2F%3Fproject%3DLectura`, null]], 'the title menu lists Ver detalle, Abrir publicación, Pantalla completa with its f key, Mover, and Eliminar');
   await pendingMenu.menu.getByRole('menuitem', { name: /^Pantalla completa/ }).click();
   await page.waitForFunction(() => document.fullscreenElement?.matches('iframe.reader-preview[sandbox="allow-scripts"]'));
   await page.evaluate(() => document.exitFullscreen());
@@ -316,9 +328,6 @@ try {
   await page.keyboard.press('ArrowUp');
   await showsPreview(page, draft, 'Cuerpo de Notas sin publicar');
   assert.equal(await page.evaluate(() => document.activeElement?.querySelector('.reader-item-title')?.textContent), 'Notas sin publicar');
-  await page.getByRole('searchbox', { name: 'Buscar artefactos', exact: true }).focus();
-  await page.keyboard.press('k');
-  assert.equal(await artifactParam(page), draft.artifactId, 'typing in the search box does not move the selection');
   assert.equal(await sameDocument(), true);
   await walk(page).getByRole('link', { name: 'Anterior', exact: true }).click();
   await showsPreview(page, pending, 'Contenido nuevo del borrador');
@@ -327,7 +336,7 @@ try {
   await walk(page).getByRole('link', { name: 'Siguiente', exact: true }).click();
   await showsPreview(page, draft, 'Cuerpo de Notas sin publicar');
   assert.equal(await artifactParam(page), draft.artifactId);
-  checks.push('j and ArrowUp move the selection, position, and URL without reloading, the bar ⋯ and tab title follow, Escape with no menu open does nothing, the bar links do the same, and typing in an input is ignored');
+  checks.push('j and ArrowUp move the selection, position, and URL without reloading, the bar ⋯ and tab title follow, Escape with no menu open does nothing, and the bar links do the same');
 
   await page.goBack();
   await showsPreview(page, pending, 'Contenido nuevo del borrador');
@@ -358,6 +367,7 @@ try {
   assert.equal(await page.locator('#reader-title').textContent(), 'Archivo 00');
   await showsPreview(page, archive[0]!, 'Cuerpo de Archivo 00');
   assert.equal(await position(page), null, 'a selection from another page shows no position');
+  assert.equal(await walk(page).isVisible(), false, 'a selection from another page has no neighbor, so the bar shows no walk');
   assert.equal(await stepHref(page, 'Anterior'), null);
   assert.equal(await stepHref(page, 'Siguiente'), null);
   await page.keyboard.press('j');
@@ -432,10 +442,11 @@ try {
   await page.locator('.artifact-title-trigger').press('Enter');
   await Promise.all([page.waitForURL(`${app.dashboard}/?project=Lectura&artifact=${draft.artifactId}`), page.getByRole('menuitem', { name: 'Modo lectura', exact: true }).press('Enter')]);
   assert.deepEqual(await current(page), ['Notas sin publicar']);
-  await page.getByRole('searchbox', { name: 'Buscar artefactos', exact: true }).fill('Guía');
-  await Promise.all([page.waitForURL(`${app.dashboard}/?q=Gu%C3%ADa&project=Lectura`), page.getByRole('searchbox', { name: 'Buscar artefactos', exact: true }).press('Enter')]);
+  await page.locator('#reader-list').getByRole('button', { name: /^Buscar artefactos/ }).click();
+  await page.getByRole('combobox', { name: 'Buscar en la paleta', exact: true }).fill('Guía');
+  await Promise.all([page.waitForURL(`${app.dashboard}/?q=Gu%C3%ADa`), page.getByRole('option', { name: 'Buscar «Guía» en todos tus artefactos', exact: true }).click()]);
   assert.deepEqual(await titles(page), ['Guía publicada']);
-  checks.push('the detail header opens read mode on that artifact in its project, and search stays in read mode');
+  checks.push('the detail header opens read mode on that artifact in its project, and the reading list search, through the palette, stays in read mode');
 
   const toMove = await create('Nota para mover', 'Acciones');
   const toDelete = await create('Nota para borrar', 'Acciones');
@@ -622,10 +633,11 @@ try {
   await Promise.all([plain.waitForURL(`${app.dashboard}/?project=Lectura&artifact=${published.artifactId}`), plain.getByRole('navigation', { name: 'Artefactos', exact: true }).getByRole('link', { name: /^Guía publicada/ }).click()]);
   assert.deepEqual(await current(plain), ['Guía publicada']);
   assert.equal(await frameSrc(plain), previewHref(published.artifactId, published.headRevisionId));
-  assert.equal(await barMenuTrigger(plain).count(), 0, 'without JavaScript the bar ⋯ button gives way to its native menu');
-  await barActions(plain).locator('details.menu-fallback > summary').click();
-  assert.deepEqual(await barActions(plain).getByRole('navigation', { name: 'Acciones de Guía publicada', exact: true }).getByRole('link').evaluateAll((links) => links.map((link) => [link.textContent, link.getAttribute('href')])), [['Ver detalle', `/artifacts/${published.artifactId}`], ['Abrir publicación', publishedUrl], ['Mover a proyecto…', `/move?artifactId=${published.artifactId}`], ['Eliminar…', `/artifacts/${published.artifactId}/delete?return=%2F%3Fproject%3DLectura`]], 'without JavaScript the bar ⋯ lists the same links without Pantalla completa');
-  await barActions(plain).locator('details.menu-fallback > summary').click();
+  assert.equal(await barMenuTrigger(plain).count(), 0, 'without JavaScript the title is plain text beside a native ⋯ menu');
+  assert.equal(await barTitle(plain).getByRole('heading', { level: 1, name: 'Guía publicada', exact: true }).count(), 1, 'without JavaScript the title is still the page heading');
+  await barTitle(plain).locator('details.menu-fallback > summary').click();
+  assert.deepEqual(await barTitle(plain).getByRole('navigation', { name: 'Acciones de Guía publicada', exact: true }).getByRole('link').evaluateAll((links) => links.map((link) => [link.textContent, link.getAttribute('href')])), [['Ver detalle', `/artifacts/${published.artifactId}`], ['Abrir publicación', publishedUrl], ['Mover a proyecto…', `/move?artifactId=${published.artifactId}`], ['Eliminar…', `/artifacts/${published.artifactId}/delete?return=%2F%3Fproject%3DLectura`]], 'without JavaScript the bar ⋯ lists the same links without Pantalla completa');
+  await barTitle(plain).locator('details.menu-fallback > summary').click();
   const drive: { step: string; url: string; selected: string[]; position: string | null; previous: string | null; next: string | null; publish: number }[] = [];
   const note = async (step: string) => drive.push({ step, url: plain.url().slice(app.dashboard.length), selected: await current(plain), position: await position(plain), previous: await stepHref(plain, 'Anterior'), next: await stepHref(plain, 'Siguiente'), publish: await publishButton(plain).count() });
   const follow = async (step: string, click: () => Promise<void>) => { await Promise.all([plain.waitForNavigation(), click()]); await note(step); };
@@ -648,6 +660,7 @@ try {
   assert.deepEqual([drive.at(-1)!.url, drive.at(-1)!.position], ['/?project=Archivo', '1 de 26']);
   await follow('Pendientes filter', () => plain.getByRole('navigation', { name: 'Filtrar por publicación', exact: true }).getByRole('link', { name: 'Pendientes (1)', exact: true }).click());
   assert.deepEqual([drive.at(-1)!.url, drive.at(-1)!.selected, drive.at(-1)!.position, drive.at(-1)!.publish], ['/?project=Archivo&status=pending', ['Archivo 25'], '1 de 1', 1]);
+  assert.equal(await walk(plain).isVisible(), false, 'an artifact without neighbors shows no walk');
   await follow('Publicar rev. 2', () => publishButton(plain).click());
   assert.deepEqual([drive.at(-1)!.url, drive.at(-1)!.selected, drive.at(-1)!.position, drive.at(-1)!.publish], [`/?project=Archivo&status=pending&artifact=${archive[25]!.artifactId}`, [], null, 0], 'publishing returns to the same artifact, which has left the pending filter');
   assert.equal(await barTitle(plain).locator('.artifact-status').textContent(), 'Publicado');
@@ -808,9 +821,6 @@ try {
   await shoot('list-rail-1440', 'real-rail.png');
   await reading.keyboard.press('l');
   assert.deepEqual([await listState(), await running(), await storedList()], ['pinned', 0, 'pinned'], 'l pins the list with no running animation and writes panel_list=pinned');
-  await reading.getByRole('searchbox', { name: 'Buscar artefactos', exact: true }).focus();
-  await reading.keyboard.press('l');
-  assert.equal(await listState(), 'pinned', 'l typed in a text field leaves the list alone');
   await reading.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   const currentGroup = card.locator('.reader-group:has([data-reader-item][aria-current])');
   await currentGroup.locator('.reader-group-toggle').click();

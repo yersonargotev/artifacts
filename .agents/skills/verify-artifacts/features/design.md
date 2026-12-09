@@ -22,7 +22,7 @@ The drive creates `Verification design` through the real HTTP MCP endpoint. Its 
 The recipe executes these user paths:
 
 1. Create the complete snapshot with `artifacts_create`. Independently call `artifacts_read` for the selected revision and compare the full snapshot.
-2. Sign in through **Correo electrónico**, **Contraseña**, and **Iniciar sesión**. In read mode, choose the **Verification design** row, then **Ver detalle** in the top bar's ⋯ menu.
+2. Sign in through **Correo electrónico**, **Contraseña**, and **Iniciar sesión**. In read mode, choose the **Verification design** row, then **Ver detalle** in the top bar.
 3. Inspect `frameLocator('.preview')`. Require four board frames with their real document headings and two visible boards on Overview.
 4. Click **Abrir Desktop a tamaño real**. Require a 1440 by 900 iframe with `inert` disabled. Click **Try interaction** in that nested frame and wait for **Interaction verified**.
 5. Click **Volver al lienzo**. Compare the canvas transform with its prior value. Select **Página Detail** and require only Detail and Detail phone. Return to **Página Overview**.

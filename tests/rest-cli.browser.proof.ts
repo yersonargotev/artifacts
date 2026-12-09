@@ -66,8 +66,8 @@ try {
   await page.getByRole('link', { name: 'Iniciar sesión', exact: true }).click();
   await page.getByRole('navigation', { name: 'Artefactos', exact: true }).getByRole('link', { name: /^CLI browser artifact/ }).click();
   await page.getByRole('banner').getByRole('heading', { level: 1, name: 'CLI browser artifact', exact: true }).waitFor();
-  await page.waitForFunction(() => !document.querySelector('[data-reader-part="actions"] astro-island[ssr]'));
-  await page.getByRole('banner').getByRole('button', { name: 'Acciones de CLI browser artifact', exact: true }).click();
+  await page.waitForFunction(() => !document.querySelector('[data-reader-part="title"] astro-island[ssr]'));
+  await page.getByRole('banner').getByRole('heading', { level: 1 }).getByRole('button', { name: 'CLI browser artifact', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Ver detalle', exact: true }).click();
   await page.frameLocator('.preview').getByRole('heading', { name: 'CLI second revision', exact: true }).waitFor();
   assert.equal(await page.locator('.artifact-detail').getAttribute('data-revision-id'), updated.revision.id);

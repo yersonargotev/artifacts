@@ -269,7 +269,8 @@ try {
   await panel.goto(dashboard);
   await panel.getByRole('navigation', { name: 'Artefactos', exact: true }).getByRole('link', { name: /^Browser proof artifact/ }).click();
   await panel.locator('header.top-bar').getByRole('heading', { level: 1, name: 'Browser proof artifact', exact: true }).waitFor();
-  await panel.locator('header.top-bar').getByRole('button', { name: 'Acciones de Browser proof artifact', exact: true }).click();
+  await panel.waitForFunction(() => !document.querySelector('[data-reader-part="title"] astro-island[ssr]'));
+  await panel.locator('header.top-bar').getByRole('heading', { level: 1 }).getByRole('button', { name: 'Browser proof artifact', exact: true }).click();
   await panel.getByRole('menuitem', { name: 'Ver detalle', exact: true }).click();
   await panel.getByRole('heading', { name: 'Historial', exact: true }).waitFor();
   const panelResponse = await context.request.get(panel.url());

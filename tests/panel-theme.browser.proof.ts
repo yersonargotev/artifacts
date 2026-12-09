@@ -18,9 +18,9 @@ const widths = [1440, 1024, 390] as const;
 type Width = typeof widths[number];
 // Above 1180px the bar holds every global control; at 1180px and below the theme and the tools help move into Mi cuenta, and at 760px and below the bar is 52px.
 const tiers: Record<Width, { height: number; global: string[]; panels: [string, string, string][]; reading: string[] }> = {
-  1440: { height: 56, global: ['search 240', 'theme', 'connect-tools', 'account'], panels: [['tools', '#connect-tools > summary', '#connect-tools > .top-bar-panel'], ['account', '#account > summary', '#account > .top-bar-panel']], reading: ['Anterior', 'Siguiente (disabled)', 'Compartir', 'Publicar rev. 2', 'Acciones de Alpha overview'] },
-  1024: { height: 56, global: ['search 36', 'account'], panels: [['account', '#account > summary', '#account > .top-bar-panel']], reading: ['Anterior', 'Siguiente (disabled)', 'Compartir', 'Publicar rev. 2', 'Acciones de Alpha overview'] },
-  390: { height: 52, global: ['search 36', 'account'], panels: [['account', '#account > summary', '#account > .top-bar-panel']], reading: ['Publicar rev. 2', 'Acciones de Alpha overview'] },
+  1440: { height: 56, global: ['theme', 'connect-tools', 'account'], panels: [['tools', '#connect-tools > summary', '#connect-tools > .top-bar-panel'], ['account', '#account > summary', '#account > .top-bar-panel']], reading: ['Anterior', 'Siguiente (disabled)', 'Ver detalle', 'Pantalla completa', 'Compartir', 'Publicar rev. 2'] },
+  1024: { height: 56, global: ['account'], panels: [['account', '#account > summary', '#account > .top-bar-panel']], reading: ['Anterior', 'Siguiente (disabled)', 'Ver detalle', 'Pantalla completa', 'Compartir', 'Publicar rev. 2'] },
+  390: { height: 52, global: ['account'], panels: [['account', '#account > summary', '#account > .top-bar-panel']], reading: ['Publicar rev. 2'] },
 };
 type Mode = 'text' | 'selection' | 'placeholder';
 type Row = { text: string; element: string; fg: string; bg: string; ratio: number };
@@ -114,8 +114,6 @@ function textContrast(root: Element, mode: Mode): Row[] {
       const x = Math.min(Math.max(mode === 'placeholder' ? rect.left + 48 : (Math.max(rect.left, clip.left) + Math.min(rect.right, clip.right)) / 2, 0), innerWidth - 1);
       const style = getComputedStyle(target.element, mode === 'placeholder' ? '::placeholder' : mode === 'selection' ? '::selection' : null);
       if (mode === 'selection' && getComputedStyle(target.element).userSelect === 'none') continue;
-      // At 1180px and below the collapsed search paints its text transparent; the proof measures it expanded.
-      if (target.element.closest('.shell-search') && parse(style.color)[3] === 0) continue;
       const top = mode === 'selection' ? parse(style.backgroundColor) : undefined;
       rows.push(measureAt(target.element, target.text, parse(style.color), x, y, top));
     }
@@ -130,10 +128,11 @@ function barGeometry() {
   const paint = (value: string) => { const probe = document.createElement('i'); probe.style.backgroundColor = value; document.body.append(probe); const result = getComputedStyle(probe).backgroundColor; probe.remove(); return result; };
   const bar = document.querySelector('header.top-bar')!;
   const box = bar.getBoundingClientRect();
-  const title = [...bar.querySelectorAll<HTMLElement>('h1, .breadcrumb [aria-current=page]')].find((element) => element.checkVisibility())!;
+  // Read mode's title is the button of its menu, and the text inside that button is what truncates.
+  const title = bar.querySelector<HTMLElement>('h1 .reader-title-text') ?? [...bar.querySelectorAll<HTMLElement>('h1, .breadcrumb [aria-current=page]')].find((element) => element.checkVisibility())!;
   const titleBox = title.getBoundingClientRect();
   const hit = document.elementFromPoint(titleBox.x + titleBox.width / 2, titleBox.y + titleBox.height / 2);
-  const name = (element: Element) => element.matches('form[role=search]') ? `search ${Math.round(element.getBoundingClientRect().width)}` : element.matches('form.theme-toggle') ? 'theme' : element.id;
+  const name = (element: Element) => element.matches('form.theme-toggle') ? 'theme' : element.id;
   return {
     viewport: { width: document.documentElement.clientWidth, overflow: document.documentElement.scrollWidth > innerWidth },
     tokens: { bg: paint('var(--bg)'), themeColor: paint(document.querySelector('meta[name="theme-color"]')!.getAttribute('content')!) },
@@ -265,7 +264,8 @@ try {
   await call('artifacts_publish', { requestId: randomUUID(), artifactId: handbook.artifactId, revisionId: handbook.revision.id, expectedPublicationVersion: 0 });
   await call('artifacts_share', { requestId: randomUUID(), artifactId: handbook.artifactId, email: 'guest@example.test' });
   const toneProjects = Array.from({ length: projectPalette.length - 1 }, (_, index) => `Tono ${index}`);
-  const longTitle = 'Una guía de lectura con un título tan largo que la barra superior tiene que cortarlo con puntos suspensivos en vez de empujar los controles fuera de la pantalla';
+  // Long enough to overflow the widest bar, the detail page's, which has no search.
+  const longTitle = 'Una guía de lectura con un título tan largo, tan largo y tan detallado que la barra superior tiene que cortarlo con puntos suspensivos en vez de empujar los controles fuera de la pantalla';
   const html = (heading: string) => `<!doctype html><html lang="en"><meta charset="utf-8"><title>Theme</title><h1>${heading}</h1><p>Preview body.</p></html>`;
   const seeds = [
     { title: 'Alpha overview', project: 'Alpha', slug: 'alpha/overview', kind: 'html', publication: 'pending', files: true },
@@ -433,17 +433,18 @@ try {
           await control.focus();
           await measure(page, theme, 'reading-controls', 'focus', control);
         }
-        const trigger = bar.getByRole('button', { name: 'Acciones de Alpha overview', exact: true });
+        // The title is the button of the artifact's menu.
+        const trigger = bar.getByRole('heading', { level: 1 }).getByRole('button', { name: 'Alpha overview', exact: true });
         await trigger.click();
         const menu = page.getByRole('menu');
         await menu.waitFor();
-        assert.deepEqual(await menu.locator('.artifact-menu-heading > span').allInnerTexts(), ['Alpha overview', 'Revisión 2 · alpha/overview'], 'the ⋯ menu names the artifact, its revision, and its slug');
-        assert.deepEqual(await menu.getByRole('menuitem').evaluateAll((items) => items.map((item) => [...item.childNodes].filter((node) => !(node instanceof Element && node.getAttribute('aria-hidden'))).map((node) => node.textContent).join('').trim())), ['Ver detalle', 'Abrir publicación', 'Pantalla completa', 'Mover a proyecto…', 'Eliminar…'], 'the ⋯ menu offers every other action for the pending artifact');
+        assert.deepEqual(await menu.locator('.artifact-menu-heading > span').allInnerTexts(), ['Alpha overview', 'Revisión 2 · alpha/overview'], 'the title menu names the artifact, its revision, and its slug');
+        assert.deepEqual(await menu.getByRole('menuitem').evaluateAll((items) => items.map((item) => [...item.childNodes].filter((node) => !(node instanceof Element && node.getAttribute('aria-hidden'))).map((node) => node.textContent).join('').trim())), ['Ver detalle', 'Abrir publicación', 'Pantalla completa', 'Mover a proyecto…', 'Eliminar…'], 'the title menu offers every artifact action besides Compartir and Publicar');
         await measure(page, theme, 'reading-menu', 'static', menu);
         for (const item of await menu.getByRole('menuitem').all()) { await item.hover(); await measure(page, theme, 'reading-menu', 'hover', item); }
         await page.keyboard.press('Escape');
         await menu.waitFor({ state: 'hidden' });
-        assert.equal(await trigger.evaluate((element) => element === document.activeElement), true, 'Escape closes the ⋯ menu and returns focus to its trigger');
+        assert.equal(await trigger.evaluate((element) => element === document.activeElement), true, 'Escape closes the title menu and returns focus to the title');
         await page.mouse.move(0, 0);
 
         await page.goto(`${instance.panel}/artifacts/${overview}`);
@@ -463,13 +464,10 @@ try {
         await page.waitForFunction(() => document.querySelector('[data-palette-open]:not([hidden])'));
         if (width === 1440) await page.keyboard.press('ControlOrMeta+k');
         else {
-          const search = page.getByRole('searchbox', { name: 'Buscar artefactos', exact: true });
-          await search.click();
-          await measure(page, theme, 'search-expanded', 'placeholder', page.getByRole('search'), 'placeholder');
-          await search.fill('Alpha');
-          await measure(page, theme, 'search-expanded', 'input', page.getByRole('search'));
-          await search.fill('');
-          await page.getByRole('button', { name: 'Abrir la paleta de comandos', exact: true }).click();
+          // The search lives at the top of the reading list, which a phone opens with Lista.
+          const lista = page.locator('[data-reader-part=dock]').getByRole('button', { name: /^Lista/ });
+          if (await lista.isVisible()) await lista.click();
+          await page.locator('#reader-list').getByRole('button', { name: /^Buscar artefactos/ }).click();
         }
         const palette = page.getByRole('dialog', { name: 'Paleta de comandos', exact: true });
         const query = palette.getByRole('combobox', { name: 'Buscar en la paleta', exact: true });
@@ -521,7 +519,7 @@ try {
     assert.equal(new Set([paint.rest, paint.hover, paint.selected]).size, 3, `${theme} ${width}: rest, hover, and selected reader rows paint differently`);
   }
   await writeFile(join(evidence, 'reader-rows.json'), JSON.stringify(readerStates, null, 1));
-  checks.push('a reader row is 36px in the card at 1440 and 1024 and 55px in the 390 sheet in both themes; rest, hover, and selected paint differently, only the selected row in the sheet carries the 3px indicator over its whole height, and none has a glow; for the pending artifact the bar offers Anterior, Siguiente, Compartir, and Publicar rev. 2 above 760px and Publicar rev. 2 below, where the rows are measured in the list sheet and Anterior, Lista, Siguiente, and Compartir sit in the dock, and its ⋯ menu offers Ver detalle, Abrir publicación, Pantalla completa, Mover a proyecto…, and Eliminar…');
+  checks.push('a reader row is 36px in the card at 1440 and 1024 and 55px in the 390 sheet in both themes; rest, hover, and selected paint differently, only the selected row in the sheet carries the 3px indicator over its whole height, and none has a glow; for the pending artifact the bar offers Anterior, Siguiente, the Ver group (Ver detalle, Pantalla completa), Compartir, and Publicar rev. 2 above 760px and Publicar rev. 2 below, where the rows are measured in the list sheet and Anterior, Lista, Siguiente, and Compartir sit in the dock, and its title menu offers Ver detalle, Abrir publicación, Pantalla completa, Mover a proyecto…, and Eliminar…');
   for (const shell of bars) {
     const label = `${shell.theme} ${shell.width} ${shell.page}${shell.scrolled ? ' scrolled' : ''}`;
     const { bar, tokens, title, global, viewport } = shell;
@@ -532,7 +530,7 @@ try {
     assert.equal(tokens.themeColor, tokens.bg, `${label}: theme-color matches the bar`);
     assert(title.width > 0 && title.inside && title.reachable, `${label}: the bar shows its title: ${JSON.stringify(title)}`);
     assert.equal(title.overflow, 'ellipsis', `${label}: the title truncates with an ellipsis`);
-    if (shell.page.endsWith('-long')) assert.equal(title.truncated, true, `${label}: a long title is cut with an ellipsis rather than pushing the controls out`);
+    if (shell.page.endsWith('-long')) assert.equal(title.truncated, true, `${label}: a long title is cut with an ellipsis rather than pushing the controls out: ${JSON.stringify(title)}`);
     else if (shell.width > 760) assert.equal(title.truncated, false, `${label}: a short title is not cut above 760px`);
     assert.deepEqual(global, tier.global, `${label}: the bar's global controls`);
   }
