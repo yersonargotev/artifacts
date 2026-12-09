@@ -34,8 +34,7 @@ The Artifacts account authenticates the MCP connection. Each CLI also needs its 
 
 ## Use the standalone CLI or REST client
 
-The CLI uses the API origin as its OAuth resource and calls REST under `${API_URL}/v1`. MCP uses `${API_URL}/mcp` as its separate OAuth resource. Both adapters share the artifact store and bearer verification, but their access tokens have distinct audiences. The [beta release report](.audit/npm-beta-verification.md) records evidence for the previous hostname. It does not verify the new API address.
-
+The CLI uses the API origin as its OAuth resource and calls REST under `${API_URL}/v1`. MCP uses `${API_URL}/mcp` as its separate OAuth resource. Both adapters share the artifact store and bearer verification, but their access tokens have distinct audiences.
 For login, you can also pass the MCP URL with `artifacts login --server "$MCP_URL"`. When the MCP server advertises its REST resource, login prints that REST URL. Current source saves the verified REST connection for later processes. `--server` and `ARTIFACTS_SERVER` override the saved connection.
 
 Use Node 24 or later. The public beta uses three MIT packages under `@yargote`; the application repository remains private. Install the CLI and its dependencies from npm:
@@ -48,7 +47,7 @@ artifacts login
 artifacts whoami
 ```
 
-The three packages share version `0.1.0-beta.11`. The [first beta release report](.audit/npm-beta-verification.md) records registry installation and authenticated operations for `0.1.0-beta.1`. The [CLI installation and first-use guide](apps/cli/README.md) includes pnpm global, pinned `npx`, pinned `pnpm dlx`, artifact creation, and recovery. `@beta` follows prereleases. `latest` points to npm's empty `0.0.0-stage` reservation. Use an exact version or `@beta`.
+The three packages share version `0.1.0-beta.11`. The [CLI installation and first-use guide](apps/cli/README.md) includes pnpm global, pinned `npx`, pinned `pnpm dlx`, artifact creation, and recovery. `@beta` follows prereleases. `latest` points to npm's empty `0.0.0-stage` reservation. Use an exact version or `@beta`.
 
 The CLI has no implicit hosted default. Select the exact resource for your deployment. Local services also include REST. `pnpm dev:rest` is a REST-only listener and does not start MCP. It reads explicit environment variables. REST also serves the panel's reading list, with the page, status counts, and project tallies that Modo lectura shows, at `GET /v1/library`, and the typed client exposes it as `library()`. The [REST reference](packages/rest/README.md) lists configuration, direct HTTP examples, and errors.
 
@@ -120,10 +119,8 @@ Use `artifacts_read`, `artifacts_list`, and `artifacts_history` to retrieve arti
 
 `artifacts_share` grants publication access to an exact email, `artifacts_shares_list` lists current grants, and `artifacts_unshare` revokes an observed share. Only the owner manages shares under `artifacts:publish`. Email values are trimmed and lowercased. Guests need a matching verified email and receive only the published revision and attachments.
 
-Pass an optional `project` name to `artifacts_create` to group artifacts. A name that matches an existing project regardless of letter case joins it. `artifacts_list` accepts the same `project` filter, `projects_list` returns each project with its artifact count, and `artifacts_move` changes or clears the project without creating a revision. Read mode's project picker lists the projects, and `Mover a proyecto` in an artifact's menu moves it to a project or removes it from one. [The projects decision](docs/decisions/projects.md) records the model.
-
-Pass an optional `slug` such as `concepts/rag` to `artifacts_create` to name a page within its project, then read it with `artifacts_read` and `{ project, slug }` instead of its ID. The CLI uses `create --slug SLUG` and `read --project NAME --slug SLUG`, and REST uses `GET /v1/lookup`. The panel shows the slug in read mode and under Información. [The wiki pages decision](docs/decisions/wiki-pages.md) records the rules.
-
+Pass an optional `project` name to `artifacts_create` to group artifacts. A name that matches an existing project regardless of letter case joins it. `artifacts_list` accepts the same `project` filter, `projects_list` returns each project with its artifact count, and `artifacts_move` changes or clears the project without creating a revision. Read mode's project picker lists the projects, and `Mover a proyecto` in an artifact's menu moves it to a project or removes it from one.
+Pass an optional `slug` such as `concepts/rag` to `artifacts_create` to name a page within its project, then read it with `artifacts_read` and `{ project, slug }` instead of its ID. The CLI uses `create --slug SLUG` and `read --project NAME --slug SLUG`, and REST uses `GET /v1/lookup`. The panel shows the slug in read mode and under Información.
 Use `artifacts_search` with a plain-text `query` to find owned pages at their head revision without listing and reading each one. Markdown and text match by title, description, and content. HTML matches by title, description, and visible text, without tags, attributes, scripts, or styles. A design matches by title and description only. Every term must match, and letter case and accents are ignored, so `busqueda` finds `Búsqueda`. Each result carries the page's `project`, `slug`, a highlighted `snippet`, and a `rank`. The CLI uses `search QUERY [--project NAME]`, and REST uses `GET /v1/search`. Attachments, older revisions, and shared artifacts are not searched.
 
 Use `artifacts_batch` to apply an ingest, such as several new pages plus the index and log updates, as one all-or-nothing command with one receipt. It takes a `requestId` and 1 to 25 `create`, `update`, and `move` operations. An update addresses its page by `artifactId` or by `{ project, slug }`, including a slug created earlier in the batch. A move renames or relocates a page like `artifacts_move`, and later operations address it by its new slug. A failure commits nothing and names the 0-based `index` of the failing operation. The batch never publishes. The CLI uses `batch --command FILE`, and REST uses `POST /v1/batch`.
@@ -197,7 +194,7 @@ node --env-file=.env.deploy --import tsx scripts/verify-deployed-artifact.ts fin
 
 Use a fresh `ARTIFACTS_PROOF_RUN` and `ARTIFACTS_PROOF_DIR` for another end-to-end acceptance run. The final browser proof checks the stable URL, both revisions, exact panel/CLI archive equality, anonymous denial, and revocation of a separate test browser session while preserving the original client session.
 
-See [deployment instructions](docs/deployment.md), [artifact architecture](docs/decisions/artifacts.md), [execution evidence](.audit/artifact-e2e/runtime.md), and the independent [domain review](.audit/artifact-e2e/review.md) and [publication review](.audit/artifact-e2e/publication-review.md).
+See [deployment instructions](docs/deployment.md).
 
 ## Review and publish a saved revision
 

@@ -8,6 +8,8 @@
   },
   "scripts": {
     "prepare:native": "node scripts/prepare-native.mjs",
+    "prepare:worktree": "node scripts/prepare-worktree.mjs",
+    "checks:changed": "tsx scripts/changed-checks.ts",
     "check": "tsc --noEmit && pnpm --filter @artifacts/dashboard check && pnpm --filter @artifacts/mobile check",
     "lint": "oxlint --deny-warnings",
     "build": "pnpm --filter @artifacts/dashboard build",

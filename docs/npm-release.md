@@ -4,13 +4,7 @@ This procedure publishes only `@yargote/artifacts-contracts`, `@yargote/artifact
 
 ## Prepare a version
 
-1. Replace the previous version with an unused `X.Y.Z-beta.N` version in every file that carries it. Keep the source `private: true` guards and the `workspace:*` dependencies. `git grep -l '<previous version>'` lists the files:
-   - `packages/contracts/package.json`, `packages/client/package.json`, and `apps/cli/package.json`.
-   - `packages/contracts/README.md`, `packages/client/README.md`, `apps/cli/README.md`, and `README.md`.
-   - `docs/npm-release.md`, in the `--expected-version` example in step 3.
-
-   Leave `docs/decisions/` unchanged. A decision record names the version that first shipped a feature.
-2. Run the checks with Node 24 and the repository's pinned pnpm:
+1. Set an unused `X.Y.Z-beta.N` version in the three public `package.json` files. `tests/version-sync.test.ts` then names every doc that still carries the old one. Keep the source `private: true` guards and the `workspace:*` dependencies.2. Run the checks with Node 24 and the repository's pinned pnpm:
 
 ```sh
 	pnpm install --frozen-lockfile

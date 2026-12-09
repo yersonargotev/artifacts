@@ -43,8 +43,7 @@ The publication URL is `${publishOrigin}/a/${artifactId}`. It remains stable whe
 
 ## Shares
 
-A share lets one person view the published revision of an artifact and its attachments. `share` trims the email, stores it in lowercase, and returns the existing share when that address already has one. `unshare` removes one share by its ID and fails with `not_found` when the artifact has no share with that ID. A non-owner gets `not_found` from all three methods. [The sharing decision](../../docs/decisions/sharing.md) records the matching rules, the viewer's reduced read, and the lifecycle.
-
+A share lets one person view the published revision of an artifact and its attachments. `share` trims the email, stores it in lowercase, and returns the existing share when that address already has one. `unshare` removes one share by its ID and fails with `not_found` when the artifact has no share with that ID. A non-owner gets `not_found` from all three methods.
 The MCP tools `artifacts_share`, `artifacts_unshare`, and `artifacts_shares_list` call these methods with the same arguments and return the store result as structured content. A missing `artifacts:publish` scope returns `forbidden` with `requiredScope`. An invalid email fails the tool's input validation before the store runs.
 
 ## Compact MCP responses
