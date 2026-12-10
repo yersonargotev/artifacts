@@ -2,7 +2,6 @@ import { defineConfig } from "oxlint";
 
 export default defineConfig({
   ignorePatterns: [
-    ".audit/**",
     ".agents/skills/*",
     "!.agents/skills/verify-artifacts",
     "!.agents/skills/verify-batch-concurrency",
