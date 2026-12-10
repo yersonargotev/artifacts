@@ -289,15 +289,16 @@ try {
 
   if (panel) {
     stage = 'panel-projects';
-    await page.goto(`${panel}/?${new URLSearchParams({ project: projects[1], view: 'cards' })}`);
+    await page.goto(`${panel}/?${new URLSearchParams({ project: projects[1] })}`);
     const panelSignIn = page.getByRole('link', { name: 'Iniciar sesión', exact: true });
     if (await panelSignIn.count()) await panelSignIn.click();
     const consent = page.getByRole('button', { name: 'Permitir acceso', exact: true });
-    const projectFilterLink = page.locator('.project-filter a[aria-current="page"]');
-    await Promise.race([projectFilterLink.waitFor({ state: 'attached' }), consent.waitFor().then(() => consent.click())]);
-    await projectFilterLink.waitFor({ state: 'attached' });
-    assert.equal(await projectFilterLink.evaluate((link) => [link.children[1]?.textContent, link.querySelector('.project-count')?.textContent].join(' ')), `${projects[1]} 1`);
-    assert.deepEqual(await page.locator('.artifact-card h2').allTextContents(), [title]);
+    const readingList = page.getByRole('navigation', { name: 'Artefactos', exact: true });
+    await Promise.race([readingList.waitFor(), consent.waitFor().then(() => consent.click())]);
+    await readingList.waitFor();
+    const picker = page.locator('.project-picker-trigger');
+    assert.deepEqual([await picker.getAttribute('aria-label'), await picker.locator('.project-picker-count').textContent()], [`Proyecto: ${projects[1]}. Cambiar de proyecto`, '1']);
+    assert.deepEqual(await readingList.locator('.reader-item-title').allTextContents(), [title]);
     checked('panel-project-filter-groups-moved-artifact');
   }
 
