@@ -5,11 +5,12 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { eq } from 'drizzle-orm';
 import { artifact, artifactCommand, artifactRevision, artifactPublication, artifactShare, publicationGrant, session, user } from '../packages/db/src/schema.ts';
 import { createArtifactStore } from '../packages/artifacts/src/index.ts';
-import { createSchema, moveSchema, projectNameSchema, readSchema, searchSchema, slugSchema, snapshotSchema, type Actor, type Snapshot } from '../packages/contracts/src/index.ts';
+import { createSchema, moveSchema, projectNameSchema, readSchema, searchSchema, slugSchema, snapshotBytes, snapshotSchema, type Actor, type Snapshot } from '../packages/contracts/src/index.ts';
 import { canonicalJson, sha256 } from '../packages/contracts/src/serialization.ts';
 import { openDatabase } from '../packages/db/src/index.ts';
 import { createMcpApp } from '../apps/mcp/src/http.ts';
-import { designSnapshot, fixture, grant } from './helpers.ts';
+import { designSnapshot, fillStorage, fixture, grant } from './helpers.ts';
+import { storageQuotaBytes } from '../packages/artifacts/src/limits.ts';
 
 const snapshot: Snapshot = {
   metadata: { title: 'Revision one', description: 'Original description', custom: { labels: ['retained'], order: 1 } },
@@ -747,5 +748,51 @@ test('search returns only the caller\'s owned artifacts and authorizes artifacts
     await assert.rejects(app.store.search({ ...app.actor, scopes: ['artifacts:write'] }, { query: 'mango' }), { code: 'forbidden', details: { requiredScope: 'artifacts:read' } });
     await app.db.update(session).set({ expiresAt: new Date(Date.now() - 1) }).where(eq(session.id, app.actor.sessionId));
     await assert.rejects(app.store.search(app.actor, { query: 'mango' }), { code: 'forbidden' });
+  } finally { await app.close(); }
+});
+
+test('MCP create, update, and batch past the storage quota fail with storage_quota and its usage, and deletion frees the space', async () => {
+  const app = await artifactFixture();
+  try {
+    const tokens = await grant(app, allScopes);
+    const tool = (name: string, input: unknown) => mcp(app.config.resource, tokens.access_token, 'tools/call', { name, arguments: input });
+    const free = 4096;
+    const filler = await fillStorage(app, free);
+    const first = await app.store.create(app.actor, createInput());
+    const used = storageQuotaBytes - free + snapshotBytes(snapshot);
+    const large: Snapshot = { ...snapshot, content: { kind: 'text', text: 'x'.repeat(free) } };
+    const expected = { error: 'storage_quota', message: 'Storage quota exceeded', used, requested: snapshotBytes(large), limit: storageQuotaBytes };
+    for (const [name, input] of [
+      ['artifacts_create', { requestId: randomUUID(), snapshot: large }],
+      ['artifacts_update', { requestId: randomUUID(), artifactId: first.artifactId, expectedRevisionId: first.headRevisionId, snapshot: large }],
+      ['artifacts_batch', { requestId: randomUUID(), operations: [{ op: 'create', snapshot: large }] }],
+    ] as const) {
+      const result = await tool(name, input);
+      assert.equal(result.isError, true, name);
+      assert.deepEqual(result.structuredContent, expected, name);
+    }
+    assert.equal((await app.store.list(app.actor)).items.length, 2, 'no refused write committed');
+    const held = await app.store.read(app.actor, { artifactId: filler });
+    await app.store.delete(app.actor, { requestId: randomUUID(), artifactId: filler, expectedRevisionId: held.headRevisionId, expectedPublicationVersion: 0 });
+    assert.equal((await tool('artifacts_create', { requestId: randomUUID(), snapshot: large })).isError, undefined, 'deleting an artifact frees its bytes');
+  } finally { await app.close(); }
+});
+
+test('MCP refuses the 31st write in a minute with rate_limited, keeps reads, and resets in the next window', async (t) => {
+  const app = await artifactFixture();
+  try {
+    const tokens = await grant(app, allScopes);
+    const tool = (name: string, input: unknown) => mcp(app.config.resource, tokens.access_token, 'tools/call', { name, arguments: input });
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    for (let index = 0; index < 30; index++) assert.equal((await tool('artifacts_create', createInput())).isError, undefined);
+    const limited = await tool('artifacts_create', createInput());
+    assert.equal(limited.isError, true);
+    assert.deepEqual(limited.structuredContent, { error: 'rate_limited', message: 'Too many requests', kind: 'write', limit: 30, windowSeconds: 60, retryAfter: 60 });
+    const listed = await tool('artifacts_list', {});
+    assert.equal(listed.isError, undefined, 'reads work after the write limit');
+    assert.equal(listed.structuredContent.items.length, 25);
+    assert.equal((await app.store.list(app.actor, { limit: 50 })).items.length, 30, 'the refused write committed nothing');
+    t.mock.timers.tick(60_000);
+    assert.equal((await tool('artifacts_create', createInput())).isError, undefined, 'the next window accepts writes');
   } finally { await app.close(); }
 });

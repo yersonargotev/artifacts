@@ -11,12 +11,14 @@ import { createAuth } from '../apps/auth/src/auth.ts';
 import { createAuthApp } from '../apps/auth/src/http.ts';
 import { createArtifactStore } from '../packages/artifacts/src/index.ts';
 import type { Snapshot } from '../packages/contracts/src/index.ts';
+import { storageQuotaBytes } from '../packages/artifacts/src/limits.ts';
+import { artifact, artifactRevision } from '../packages/db/src/schema.ts';
 import { createMcpApp } from '../apps/mcp/src/http.ts';
 import { createArtifactRestApp } from '../packages/rest/src/index.ts';
 import { createEmailSender } from '../packages/config/src/email-sender-node.ts';
 import { createResourceApp } from '../apps/mcp/src/app.ts';
 
-export async function fixture(options: { dashboard?: string; publishOrigin?: string; transport?: 'mcp' | 'rest' | 'combined'; resourcePath?: string; apiResource?: boolean; emailCode?: boolean; invitations?: boolean; allowGuests?: boolean } = {}) {
+export async function fixture(options: { dashboard?: string; publishOrigin?: string; transport?: 'mcp' | 'rest' | 'combined'; resourcePath?: string; apiResource?: boolean; emailCode?: boolean; invitations?: boolean; allowGuests?: boolean; rateLimit?: boolean } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'artifacts-identity-'));
   const url = `file:${join(directory, 'identity.db')}`;
   await migrateDatabase(url);
@@ -52,7 +54,10 @@ export async function fixture(options: { dashboard?: string; publishOrigin?: str
   authHandler = authApp;
   const createResource = options.transport === 'rest' ? createArtifactRestApp : options.transport === 'combined' ? createResourceApp : createMcpApp;
   const handlerConfig = options.transport === 'rest' ? { ...mcpOptions, resource: resourceConfig.apiResource ?? config.resource } : mcpOptions;
-  mcpHandler = createResource(handlerConfig, createArtifactStore(connection.db, { access: config.access, publishOrigin: options.publishOrigin ?? 'https://published.example.test', sendInvitation: createEmailSender(emailSink && options.invitations ? { EMAIL_TRANSPORT: 'file', EMAIL_FILE_PATH: emailSink } : {}, origin) }));
+  const store = createArtifactStore(connection.db, { access: config.access, publishOrigin: options.publishOrigin ?? 'https://published.example.test', sendInvitation: createEmailSender(emailSink && options.invitations ? { EMAIL_TRANSPORT: 'file', EMAIL_FILE_PATH: emailSink } : {}, origin) });
+  // A proof that seeds more data through the API than one user may write in a minute turns the per-user rate limit off.
+  if (options.rateLimit === false) store.throttle = async () => {};
+  mcpHandler = createResource(handlerConfig, store);
   return {
     ...connection, emailSink, databaseUrl: url, auth, config: resourceConfig, mcpOptions, ownerId: owner.user.id, cookie, password,
     setAuthHandler(handler: typeof authHandler) { authHandler = handler; },
@@ -97,6 +102,19 @@ export async function grant(app: { config: { origin: string; issuer: string; res
   assert.equal(response.status, 200, `token status ${response.status}`);
   const tokens = await response.json() as { access_token: string; refresh_token: string; id_token: string };
   return { ...tokens, clientId: registered.client_id, tokenBody };
+}
+
+// One retained revision that reports every byte of the quota but the given ones, so a test reaches the limit without writing 256 MiB.
+export async function fillStorage(app: { db: Awaited<ReturnType<typeof openDatabase>>['db']; ownerId: string }, free: number) {
+  const artifactId = crypto.randomUUID();
+  const revisionId = crypto.randomUUID();
+  const createdAt = new Date();
+  const snapshot = { metadata: { title: 'Stored bytes', description: '' }, content: { kind: 'text', text: '' }, files: [] } satisfies Snapshot;
+  await app.db.transaction(async (connection) => {
+    await connection.insert(artifact).values({ id: artifactId, ownerId: app.ownerId, headRevisionId: revisionId, createdAt });
+    await connection.insert(artifactRevision).values({ id: revisionId, artifactId, parentRevisionId: null, sequence: 1, authorUserId: app.ownerId, authorClientId: 'storage-fixture', createdAt, sha256: '0'.repeat(64), title: snapshot.metadata.title, description: '', kind: 'text', snapshot: JSON.stringify(snapshot), bytes: storageQuotaBytes - free });
+  });
+  return artifactId;
 }
 
 export function callWhoami(resource: string, token?: string) {

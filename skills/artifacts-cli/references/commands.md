@@ -245,7 +245,7 @@ artifacts retry REQUEST_ID
 artifacts export ARTIFACT_ID --revision REVISION_ID --out artifact.zip
 ```
 
-`retry` loads the saved complete operation. It does not prepare a new edit or change expected versions. Keep the record after an uncertain result. The server checks current authority before replaying an original receipt.
+`retry` loads the saved complete operation. It does not prepare a new edit or change expected versions. Keep the record after an uncertain result. After a 429 `rate_limited` error, wait `details.retryAfter` seconds and retry the same request ID. A 413 `storage_quota` error means the owner's 256 MiB of retained revisions is full, so retrying cannot succeed. The server checks current authority before replaying an original receipt.
 
 `read --out` and `export --out` create files exclusively. Use a new destination if one already exists. Do not delete an existing output merely to rerun an example.
 

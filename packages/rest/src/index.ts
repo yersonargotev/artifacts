@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { scopes } from '@artifacts/config';
-import { ArtifactError, batchSchema, createSchema, exportSchema, historySchema, libraryQuerySchema, listSchema, listSharesSchema, moveSchema, previewSchema, publishSchema, readByIdSchema, readSchema, searchSchema, shareSchema, unshareSchema, updateSchema } from '@yargote/artifacts-contracts';
+import { ArtifactError, type ArtifactErrorCode, batchSchema, createSchema, exportSchema, historySchema, libraryQuerySchema, listSchema, listSharesSchema, moveSchema, previewSchema, publishSchema, readByIdSchema, readSchema, searchSchema, shareSchema, unshareSchema, updateSchema } from '@yargote/artifacts-contracts';
 import { canonicalResource, protectedResourceMetadataUrl, restBase } from '@yargote/artifacts-contracts/http';
 import { compactArtifactRead, summarizeRevision } from '@yargote/artifacts-contracts/workflow';
 import type { ArtifactStore } from '@artifacts/artifacts';
@@ -33,6 +33,7 @@ export const routePolicies = {
   share: { DELETE: 'artifacts:publish' },
 } as const satisfies Record<string, Partial<Record<HttpMethod, Scope>>>;
 type RouteName = keyof typeof routePolicies;
+const errorStatus: Record<ArtifactErrorCode, number> = { forbidden: 403, not_found: 404, invalid_grant: 400, conflict: 409, request_conflict: 409, slug_conflict: 409, storage_quota: 413, rate_limited: 429 };
 class HttpFailure extends Error {
   constructor(readonly status: number, readonly code: string, message: string, readonly details: Record<string, unknown> = {}) { super(message); }
 }
@@ -135,6 +136,7 @@ export function createArtifactRestApp(config: BearerConfig, artifacts: ArtifactS
         });
       }
       const actor = decision.principal;
+      await artifacts.throttle(actor, scope === 'artifacts:read' ? 'read' : 'write');
       const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'cache-control': 'no-store' } });
       if (route === 'identity') { query(url, []); return json({ userId: actor.userId, sessionId: actor.sessionId, clientId: actor.clientId, scopes: actor.scopes }); }
       if (route === 'collection' && request.method === 'GET') return json(await artifacts.list(actor, listSchema.parse(query(url, ['limit', 'cursor', 'project'], ['limit']))));
@@ -199,7 +201,7 @@ export function createArtifactRestApp(config: BearerConfig, artifacts: ArtifactS
     } catch (error) {
       if (error instanceof HttpFailure) return failure(error.status, error.code, error.message, error.details);
       if (error instanceof z.ZodError) return failure(400, 'invalid_input', 'Input does not match the command schema', { issues: error.issues.map(({ code, path, message }) => ({ code, path, message })) });
-      if (error instanceof ArtifactError) return failure(error.code === 'forbidden' ? 403 : error.code === 'not_found' ? 404 : error.code === 'invalid_grant' ? 400 : 409, error.code, error.message, error.details);
+      if (error instanceof ArtifactError) return failure(errorStatus[error.code], error.code, error.message, error.details, error.code === 'rate_limited' ? { 'retry-after': String(error.details.retryAfter) } : undefined);
       reportError(error);
       return failure(503, 'unavailable', 'Artifact service unavailable');
     }

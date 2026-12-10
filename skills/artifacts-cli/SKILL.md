@@ -21,6 +21,8 @@ Use self-contained HTML for interactive content. For several HTML boards in one 
 
 Keep the whole revision within 1 MiB of decoded content, metadata, attachment paths, media types, and attachment bytes. At most 32 attachments are accepted. Base64 changes wire size, not the decoded limit. If required content exceeds a limit, explain the constraint without silently removing it.
 
+All revisions of the owner's artifacts share a 256 MiB storage quota. A `storage_quota` error, status 413, reports `used`, `requested`, and `limit` in bytes. Report it, because only the user can free space by deleting artifacts. A `rate_limited` error, status 429, changed nothing. Wait `retryAfter` seconds, then run `artifacts retry REQUEST_ID`.
+
 Before writing or restyling HTML or design boards, run `artifacts skills get artifacts-design --full` and follow it. It owns typography, embedded fonts, color, layout, and the rendered checks. Finish those checks before saving when browser tools are available. A successful CLI write proves persistence, not visual quality or browser compatibility. Interactive HTML follows the server's Chrome policy; do not promise it in every browser.
 
 ## Create or revise
