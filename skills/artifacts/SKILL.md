@@ -55,7 +55,7 @@ To find a page by what it says, call `artifacts_search` with a plain-text `query
 
 To change several pages together, such as an ingest that creates pages and updates the index and log, or a reorganization that moves pages and renames their slugs, call `artifacts_batch` once instead of one tool per page. All operations commit or none do, and a failure names the 0-based `index` of the failing operation. Fix that operation and send the corrected batch. A failed batch leaves no receipt, so its `requestId` can be reused. A batch never publishes.
 
-To file an existing artifact under a project, or to take it out of one, call `artifacts_move` with a new `requestId`, the `artifactId`, and the project name or `null`. To rename a page, pass `slug` instead, or `slug: null` to clear it. An omitted field keeps its value, so a move to another project keeps the slug. A move into a slug the target project already uses fails with `slug_conflict` and changes nothing. A move changes only the artifact's project and slug. It creates no revision and leaves the publication unchanged, so do not follow it with an update or publication. Verify the move with `artifacts_read` or `artifacts_list` and its `project` filter. A project disappears when its last artifact leaves it.
+To file an existing artifact under a project, or to take it out of one, call `artifacts_move` with a new `requestId`, the `artifactId`, and the project name or `null`. To rename a page, pass `slug` instead, or `slug: null` to clear it. An omitted field keeps its value, so a move to another project keeps the slug. A move into a slug the target project already uses fails with `slug_conflict` and changes nothing. A move changes only the artifact's project and slug. It creates no revision and leaves the publication unchanged, so do not follow it with an update or publication. A project disappears when its last artifact leaves it.
 
 ## Publish the selected revision
 
@@ -83,14 +83,10 @@ On an update or publication `conflict`, read the current state. Report the concu
 
 For permission, validation, missing-artifact, or service errors, report the tool's outcome. Do not claim the operation completed.
 
-## Verify and deliver
+## Deliver
 
-After a successful create or update, call `artifacts_read` with the returned `artifactId` and explicit saved `revisionId`. Compare the retained metadata, content, and file bytes with the intended snapshot. On update, verify the returned revision's parent matches the head you read.
-
-After publication, read the artifact and verify `publication.revisionId`, `publication.version`, and `publication.url` match the successful publication result. If a concurrent publication changed the result, report that difference.
-
-After a share or a revocation, call `artifacts_shares_list` and verify that the address is present or absent.
+A successful result is the committed state. `artifacts_create` and `artifacts_update` return the saved revision with its `sha256` and parent, `artifacts_publish` returns the publication, `artifacts_share` returns the stored share, and `artifacts_move` returns the stored project. Do not read again only to confirm a successful mutation. Read current state when the user asks for it or a conflict requires it.
 
 For history, follow `nextBeforeSequence` when the user needs older revisions. For export, call `artifacts_export` with an explicit retained `revisionId`. Decode its base64 ZIP to the requested destination. Verify its SHA-256 before linking the local file. If the host cannot save files, report the export limitation without inventing a download URL.
 
-Report the title, saved revision, draft or published status, and any address you shared or revoked in the user's language. Include the returned publication URL when published, or the dashboard when saved as a draft. Link an exported file only after writing and verifying it. Distinguish successful persistence from any incomplete verification. Claim visual or browser checks only when you actually ran them.
+Report the title, saved revision, draft or published status, and any address you shared or revoked in the user's language. Include the returned publication URL when published, or the dashboard when saved as a draft. Link an exported file only after writing and verifying it. Claim visual or browser checks only when you actually ran them.
