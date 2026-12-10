@@ -168,7 +168,7 @@ async function supervisor() {
     const view = serve({ fetch: (request) => viewHandler(request), hostname: '::1', port: 0, ...(tls ? { createServer: createHttpsServer, serverOptions: { key: tls.key, cert: tls.cert } } : {}) });
     servers.push(view);
     const viewOrigin = `${tls ? 'https' : 'http'}://[::1]:${await listen(view)}`;
-    app = await fixture({ transport: 'combined', apiResource: true, dashboard: panelOrigin, publishOrigin: viewOrigin, allowGuests: args.includes('--allow-guests'), emailCode: args.includes('--email-code'), invitations: args.includes('--invitations') });
+    app = await fixture({ transport: 'combined', apiResource: true, dashboard: panelOrigin, publishOrigin: viewOrigin, allowGuests: args.includes('--allow-guests'), emailCode: args.includes('--email-code'), invitations: args.includes('--invitations'), rateLimit: false });
     const serviceSecret = randomBytes(32).toString('hex');
     const cookieSecret = randomBytes(32).toString('hex');
     viewHandler = createPublicationApp({ DASHBOARD_URL: panelOrigin, PUBLISH_URL: viewOrigin, PUBLICATION_SERVICE_SECRET: serviceSecret, PUBLICATION_COOKIE_SECRET: cookieSecret });

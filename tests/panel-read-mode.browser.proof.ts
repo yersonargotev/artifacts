@@ -12,7 +12,7 @@ import { restCliFixture } from './rest-cli-fixture.ts';
 
 const evidence = resolve(process.env.PANEL_READ_MODE_EVIDENCE ?? `.test-artifacts/panel-read-mode-${Date.now()}`);
 await mkdir(evidence, { recursive: true, mode: 0o700 });
-const app = await restCliFixture({ directory: evidence, allowGuests: true });
+const app = await restCliFixture({ directory: evidence, allowGuests: true, rateLimit: false });
 const browser = await chromium.launch({ channel: 'chrome' });
 const tokens = await grant(app, 'openid profile offline_access artifacts:read artifacts:write artifacts:publish');
 const checks: string[] = [];

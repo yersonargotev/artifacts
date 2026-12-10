@@ -4,9 +4,10 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { artifact, artifactCommand } from '../packages/db/src/schema.ts';
 import { createArtifactStore } from '../packages/artifacts/src/index.ts';
-import { batchSchema, type Actor, type BatchInput, type Snapshot } from '../packages/contracts/src/index.ts';
+import { batchSchema, snapshotBytes, type Actor, type BatchInput, type Snapshot } from '../packages/contracts/src/index.ts';
 import { canonicalJson, sha256 } from '../packages/contracts/src/serialization.ts';
-import { fixture } from './helpers.ts';
+import { fillStorage, fixture } from './helpers.ts';
+import { storageQuotaBytes } from '../packages/artifacts/src/limits.ts';
 
 const page = (title: string, text: string): Snapshot => ({ metadata: { title, description: '' }, content: { kind: 'markdown', text }, files: [] });
 
@@ -295,5 +296,21 @@ test('a move that a stale read let through re-plans against the current location
     const updated = app.racing(async () => { competitor = (await app.store.update(app.actor, { requestId: randomUUID(), artifactId: app.index.artifactId, expectedRevisionId: app.index.headRevisionId, snapshot: page('Index', 'competitor') })).headRevisionId; });
     const result = await updated.batch(app.actor, { requestId: randomUUID(), operations: [{ op: 'move', artifactId: app.index.artifactId, slug: 'start' }] });
     assert.equal(result.results[0]!.revisionId, competitor, 'a move reports the head a concurrent update left in place');
+  } finally { await app.close(); }
+});
+
+test('a batch that a racing write pushed past the storage quota fails with storage_quota and commits nothing', async () => {
+  const app = await batchFixture();
+  try {
+    const half = page('Half', 'x'.repeat(2048));
+    await fillStorage(app, 3 * snapshotBytes(half));
+    const before = (await app.store.list(app.actor)).items.length;
+    const raced = app.racing(() => app.store.create(app.actor, { requestId: randomUUID(), snapshot: half }));
+    await assert.rejects(raced.batch(app.actor, { requestId: randomUUID(), operations: [{ op: 'create', snapshot: half }, { op: 'create', snapshot: half }] }), (error: { code: string; details: Record<string, unknown> }) => {
+      assert.equal(error.code, 'storage_quota');
+      assert.deepEqual(error.details, { used: storageQuotaBytes - snapshotBytes(half) * 2 + snapshotBytes(app.index.revision.snapshot) + snapshotBytes(app.log.revision.snapshot), requested: 2 * snapshotBytes(half), limit: storageQuotaBytes });
+      return true;
+    });
+    assert.equal((await app.store.list(app.actor)).items.length, before + 1, 'only the racing create committed');
   } finally { await app.close(); }
 });

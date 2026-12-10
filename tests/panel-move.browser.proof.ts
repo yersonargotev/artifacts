@@ -14,7 +14,7 @@ import { grant } from './helpers.ts';
 const exec = promisify(execFile);
 const evidence = resolve(process.env.PANEL_MOVE_EVIDENCE ?? `.test-artifacts/panel-move-${Date.now()}`);
 await mkdir(evidence, { recursive: true, mode: 0o700 });
-const app = await restCliFixture({ directory: evidence });
+const app = await restCliFixture({ directory: evidence, rateLimit: false });
 const browser = await chromium.launch({ channel: 'chrome' });
 const ownedPids = (await exec('ps', ['-axo', 'pid=,command='])).stdout.split('\n').filter((line) => line.includes(`${evidence}/rest-cli-panel-`) && line.includes('/server/entry.mjs')).map((line) => Number(line.trim().split(/\s+/)[0]));
 assert.equal(ownedPids.length, 1);

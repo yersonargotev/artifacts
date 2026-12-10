@@ -14,7 +14,7 @@ import type { InvitationSender } from '../packages/artifacts/src/invitation.ts';
 import * as contracts from '../packages/contracts/src/index.ts';
 const { shareSchema, shareResultSchema, shareCommandResultSchema } = contracts;
 
-test('a fresh invitation for existing access sends once and its exact replay never sends again', async () => {
+test('a fresh invitation for existing access sends once, its exact replay never sends again, and a resend waits 24 hours', async () => {
   const app = await fixture({ emailCode: true });
   try {
     const signedIn = await app.auth.api.getSession({ headers: new Headers({ cookie: app.cookie }) });
@@ -34,6 +34,14 @@ test('a fresh invitation for existing access sends once and its exact replay nev
     assert.match(messages[0].text, /Test owner/);
     assert.match(messages[0].text, new RegExp(created.artifactId));
     assert(!JSON.stringify(messages).includes('PRIVATE DRAFT'));
+    const [notified] = await app.db.select({ notifiedAt: artifactShare.notifiedAt }).from(artifactShare).where(eq(artifactShare.id, plain.shareId));
+    const resend = { ...command, requestId: randomUUID() };
+    const skipped = await store.share(actor, resend);
+    assert.deepEqual(skipped, { ...plain, notification: { status: 'skipped', reason: 'rate_limited', retryAt: new Date(notified!.notifiedAt!.getTime() + 86_400_000).toISOString() } });
+    assert.deepEqual(await store.share(actor, resend), skipped);
+    assert.equal((await readFile(app.emailSink!, 'utf8')).trim().split('\n').length, 1);
+    assert.equal((await app.db.select().from(artifactInvitationBudget))[0]!.used, 1);
+    await app.db.update(artifactShare).set({ notifiedAt: new Date(notified!.notifiedAt!.getTime() - 86_400_000) }).where(eq(artifactShare.id, plain.shareId));
     assert.deepEqual(await store.share(actor, { ...command, requestId: randomUUID() }), result);
     messages = (await readFile(app.emailSink!, 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
     assert.equal(messages.length, 2);
@@ -111,12 +119,13 @@ test('requireNew rejects existing access without quota use and exact creation re
 test('the UTC budget skips mail without denying access and survives revoke and deletion', async () => {
   const app = await setup();
   try {
-    for (let index = 0; index < 100; index++) assert.deepEqual((await app.share('same@example.test', true)).notification, { status: 'requested' });
+    await app.client.execute({ sql: "INSERT INTO artifact_invitation_budget(owner_id,day,used) VALUES(?,date('now'),1)", args: [app.ownerId] });
+    for (let index = 0; index < 99; index++) assert.deepEqual((await app.share(`same-${index}@example.test`, true)).notification, { status: 'requested' });
     const command = { requestId: randomUUID(), artifactId: app.created.artifactId, email: 'limited@example.test', notify: true };
     const limited = await app.store.share(app.actor, command);
     const retryAt = String((await app.client.execute("SELECT strftime('%Y-%m-%dT00:00:00.000Z','now','+1 day') AS retryAt")).rows[0]!.retryAt);
     assert.deepEqual(limited.notification, { status: 'skipped', reason: 'rate_limited', retryAt });
-    assert.equal((await app.messages()).length, 100);
+    assert.equal((await app.messages()).length, 99);
     await app.store.unshare(app.actor, { requestId: randomUUID(), artifactId: app.created.artifactId, shareId: limited.shareId });
     assert.equal((await app.db.select().from(artifactInvitationBudget))[0]!.used, 100);
     await app.db.update(artifactInvitationBudget).set({ day: '2000-01-01' });
@@ -126,10 +135,10 @@ test('the UTC budget skips mail without denying access and survives revoke and d
     await app.store.delete(app.actor, { requestId: randomUUID(), artifactId: app.created.artifactId, expectedRevisionId: app.created.revision.id, expectedPublicationVersion: 0 });
     assert.equal((await app.db.select().from(artifactInvitationBudget))[0]!.used, 1);
     const receipts = await app.db.select().from(artifactCommand);
-    assert(!JSON.stringify(receipts).includes('same@example.test'));
+    assert(!JSON.stringify(receipts).includes('same-0@example.test'));
     assert(!JSON.stringify(receipts).includes('limited@example.test'));
     const scrubbed = receipts.filter((row) => JSON.parse(row.result).kind === 'artifact_deleted');
-    assert.equal(scrubbed.length, 104);
+    assert.equal(scrubbed.length, 103);
     assert.deepEqual([...new Set(scrubbed.map((row) => row.payloadHash))], ['']);
     const budget = (await app.db.select().from(artifactInvitationBudget))[0]!;
     assert.deepEqual(Object.keys(budget).sort(), ['day', 'ownerId', 'used']);
@@ -225,6 +234,25 @@ test('the invitation renderer escapes the owner and trusted URL and never uses a
   assert.match(rendered.html, /href="https:\/\/published.example.test\/a\/x\?x=1&amp;y=&quot;2&quot;"/);
   assert(!rendered.html.includes('<Equipo>'));
   assert.match(invitation('guest@example.test', '  ', 'https://published.example.test/a/x').text, /^Usuario de Artifacts compartió/);
+  const forged = invitation('guest@example.test', `Ana\r\n\nhttps://evil.example.test\u{202e}\0${'x'.repeat(200)}`, 'https://published.example.test/a/x');
+  const sender = forged.text.slice(0, forged.text.indexOf(' compartió'));
+  assert.equal(sender, `Ana https://evil.example.test ${'x'.repeat(34)}`);
+  assert(forged.html.includes(`<strong>${sender}</strong>`));
+});
+
+test('the auth server stores a trimmed display name and rejects control characters, line breaks and names over 64 characters', async () => {
+  const app = await fixture();
+  try {
+    const update = (name: string) => fetch(`${app.config.issuer}/update-user`, { method: 'POST', headers: { cookie: app.cookie, origin: app.config.origin, 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
+    const stored = async () => (await app.db.select({ name: databaseSchema.user.name }).from(databaseSchema.user).where(eq(databaseSchema.user.id, app.ownerId)))[0]!.name;
+    for (const name of ['Ana\nEquipo', 'Ana\x07', 'Ana\u{2028}Equipo', 'Ana\u{202e}Equipo', 'a'.repeat(65)]) {
+      assert.equal((await update(name)).status, 400, JSON.stringify(name));
+      assert.equal(await stored(), 'Test owner');
+    }
+    assert.equal((await update(`  ${'ñ'.repeat(64)}  `)).status, 200);
+    assert.equal(await stored(), 'ñ'.repeat(64));
+    await assert.rejects(app.auth.api.signUpEmail({ body: { name: 'Other\r\nBcc: victim@example.test', email: 'other@example.test', password: app.password } }), { status: 'BAD_REQUEST' });
+  } finally { await app.close(); }
 });
 
 test('the native share form preserves the optional invitation and conditional creation request', async () => {
