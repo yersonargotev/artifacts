@@ -33,15 +33,14 @@ pnpm deploy:worker view --secrets-file /absolute/private/view.env
 pnpm deploy:worker panel --secrets-file /absolute/private/panel.env
 ```
 
-Auth, API, and panel serve their `scripts/cloudflare.ts` origins as Workers Custom Domains in the `sparkydevs.com` zone. Each declares `domains` with its origin's hostname, and `cf deploy` attaches it, creating the DNS record and certificate. They set `workersDev: false`, so their old `workers.dev` hosts no longer answer. The publication declares no domain and stays on `workers.dev`, a separate site from the panel, as the [hostnames decision](decisions/hostnames.md) records. The configurations explicitly enable runtime `process.env` bindings through `nodejs_compat_populate_process_env`. The panel uses those bindings for its existing runtime and internal publication service checks. Auth and MCP also receive typed environment objects at their Worker entrypoints.
+Auth, API, and panel serve their `scripts/cloudflare.ts` origins as Workers Custom Domains in the `sparkydevs.com` zone. Each declares `domains` with its origin's hostname, and `cf deploy` attaches it, creating the DNS record and certificate. They set `workersDev: false`, so their old `workers.dev` hosts no longer answer. The publication declares no domain and stays on `workers.dev`, a separate site from the panel; `tests/decision-guards.test.ts` keeps it there. The configurations explicitly enable runtime `process.env` bindings through `nodejs_compat_populate_process_env`. The panel uses those bindings for its existing runtime and internal publication service checks. Auth and MCP also receive typed environment objects at their Worker entrypoints.
 
 The `mcp` service key now builds and deploys the `artifacts-api` Worker. Its public REST routes use `/v1`, and its MCP endpoint uses `/mcp`. The commands and `dist/workers/mcp` output directory retain the internal service key.
 
-The authorization Worker's CIMD transport approves only the exact Codex and Claude metadata document URLs in `apps/auth/src/metadata-worker.ts`. It never follows redirects or fetches unapproved JWKS locations. The local Node service retains the pinned DNS transport. Codex metadata returned 403 in the earlier local workerd probe. Both actual deployed CLI OAuth flows subsequently succeeded through the exact vendor transport; Claude created and published a revision and Codex updated, published, read history, and exported its original revision. The local probe result did not establish production reachability. [Execution evidence](../.audit/artifact-e2e/runtime.md) records the final observed gates.
-
+The authorization Worker's CIMD transport approves only the exact Codex and Claude metadata document URLs in `apps/auth/src/metadata-worker.ts`. It never follows redirects or fetches unapproved JWKS locations. The local Node service retains the pinned DNS transport.
 ## Migrate to sparkydevs.com hostnames
 
-This procedure moves the panel, the REST and MCP API, and the authorization server from `*.yersonargotev.workers.dev` to `sparkydevs.com` subdomains in one direct cutover, with no second issuer. The [hostnames decision](decisions/hostnames.md) records why the publication stays on `workers.dev`. The owner runs every step. Each step says whether it reads or changes production.
+This procedure moves the panel, the REST and MCP API, and the authorization server from `*.yersonargotev.workers.dev` to `sparkydevs.com` subdomains in one direct cutover, with no second issuer. The owner runs every step. Each step says whether it reads or changes production.
 
 | Service | Old origin | New origin |
 | --- | --- | --- |
@@ -282,12 +281,11 @@ The four Workers send unexpected errors to the `artifacts` project in the Sentry
 sentry issue list sparkydevs/artifacts
 ```
 
-The [error monitoring decision](decisions/error-monitoring.md) describes what each event keeps and what it removes.
+`packages/monitoring/src` decides what each event keeps and what it removes.
 
 ### Keep the account on Workers Paid
 
-Every measured batch command needs more than 10 ms of CPU, which is the Workers Free limit per invocation. On Free, Cloudflare fails all requests with `exceededCpu` after a short burst. Workers Paid allows up to 5 minutes of CPU per request. The [batch commands decision](decisions/wiki-pages.md#batch-commands) records the measurement.
-
+Every measured batch command needs more than 10 ms of CPU, which is the Workers Free limit per invocation. On Free, Cloudflare fails all requests with `exceededCpu` after a short burst. Workers Paid allows up to 5 minutes of CPU per request.
 ### Rebuild the search index after a search change
 
 A deploy that changes how the store extracts search text does not rewrite existing index rows. After that release, rebuild the index from a checkout of the released `main`, because the script uses the local store's extraction rule:

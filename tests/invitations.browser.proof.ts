@@ -20,7 +20,7 @@ const review = resolve('.test-artifacts/review');
 const privateDirectory = await mkdtemp(join(tmpdir(), 'artifacts-invitations-proof-'));
 await mkdir(directory, { recursive: true, mode: 0o700 });
 await mkdir(review, { recursive: true });
-const app = await restCliFixture({ allowGuests: true, emailCode: true, invitations: true });
+const app = await restCliFixture({ allowGuests: true, emailCode: true, invitations: true, rateLimit: false });
 const browser = await chromium.launch({ ...(process.env.CHROME_EXECUTABLE ? { executablePath: process.env.CHROME_EXECUTABLE } : { channel: 'chrome' }), headless: !process.argv.includes('--headed') });
 const contexts: BrowserContext[] = [];
 const results: { lane: number | string; status: 'PASS'; observed: unknown }[] = [];
@@ -199,11 +199,12 @@ try {
   await ownerPage.unroute(`**/artifacts/${created.artifactId}/share`);
   pass('panel-hidden-response', { immutableNotify: true, identicalRetry: true, messages: 1 });
 
-  for (let count = (await invitations()).length; count < 100; count++) await client.share({ requestId: randomUUID(), artifactId: created.artifactId, email: 'quota@example.test', notify: true });
+  const quota = await client.create({ requestId: randomUUID(), snapshot: { metadata: { title: 'Invitation quota', description: '' }, content: { kind: 'text', text: 'Disposable' }, files: [] } });
+  for (let count = (await invitations()).length; count < 100; count++) await client.share({ requestId: randomUUID(), artifactId: quota.artifactId, email: `quota-${count}@example.test`, notify: true });
   await nativePage.getByLabel('Correo electrónico', { exact: true }).fill('limited@example.test');
   await nativePage.getByLabel('Avisar por correo', { exact: true }).check();
   await nativePage.getByRole('button', { name: 'Dar acceso', exact: true }).click();
-  await nativePage.getByText('Acceso concedido. Alcanzaste el límite diario de avisos. Podrás solicitar otro a partir de las 00:00 UTC.', { exact: true }).waitFor();
+  await nativePage.getByText('Acceso concedido. Alcanzaste el límite de avisos (uno por persona cada 24 horas, 100 al día). Podrás solicitar otro más tarde.', { exact: true }).waitFor();
   assert((await client.listShares({ artifactId: created.artifactId })).items.some((share) => share.value === 'limited@example.test'));
   assert.equal((await invitations()).length, 100);
   await capture(nativePage, 'invite-limit');

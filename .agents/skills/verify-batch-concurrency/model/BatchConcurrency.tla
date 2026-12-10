@@ -346,7 +346,7 @@ ExactlyOnce == commits <= 1
 SlugNamesOnePage ==
   \A a, b \in DOMAIN arts : a # b => ~(arts[a].slug # NULL /\ arts[a].slug = arts[b].slug /\ arts[a].project = arts[b].project)
 
-\* Projects group by letter case (docs/decisions/projects.md), so one project has one stored spelling.
+\* Projects group by letter case, so one project has one stored spelling.
 OneSpellingPerProject ==
   \A a, b \in DOMAIN arts :
     (arts[a].project # NULL /\ arts[b].project # NULL) => arts[a].project = arts[b].project

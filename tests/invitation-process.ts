@@ -80,6 +80,8 @@ process.once('message', async (input: { databaseUrl: string; sink: string; confi
     try { return await share(actor, command); }
     finally { report('share_finished', { requestId: command.requestId }); }
   };
+  // The per-user rate limit writes a counter before each command, which would meet the transaction this harness holds on purpose.
+  store.throttle = async () => {};
   const handler = createArtifactRestApp(input.config, store);
   const require = createRequire(import.meta.url);
   const databaseEntry = import.meta.url.endsWith('.ts') ? new URL('../packages/db/src/index.ts', import.meta.url) : require.resolve('@artifacts/db');

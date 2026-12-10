@@ -5,11 +5,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
 import { unzipSync } from 'fflate';
-import { fixture, grant } from './helpers.ts';
+import { fillStorage, fixture, grant } from './helpers.ts';
+import { storageQuotaBytes } from '../packages/artifacts/src/limits.ts';
 import { canonicalResource, protectedResourceMetadataUrl, restBase } from '../packages/contracts/src/http.ts';
 import { createArtifactStore } from '../packages/artifacts/src/index.ts';
 import { createPanel } from '../packages/artifacts/src/panel/index.ts';
-import { type Actor, type ArtifactRead, type Share, type Snapshot } from '../packages/contracts/src/index.ts';
+import { snapshotBytes, type Actor, type ArtifactRead, type Share, type Snapshot } from '../packages/contracts/src/index.ts';
 import { createArtifactRestApp } from '../packages/rest/src/index.ts';
 import { createArtifactHttpClient } from '../packages/client/src/index.ts';
 
@@ -759,5 +760,60 @@ test('lost committed HTTP create, update, and publish responses replay their exa
     assert.deepEqual((await (await call(`/artifacts/${created.artifactId}/history`)).json()).items.map((item: { sequence: number }) => item.sequence), [2, 1]);
     await error(await call(`/artifacts/${created.artifactId}`, 'PUT', { ...update, response: 'full' }), 409, 'request_conflict');
     await error(await call(`/artifacts/${created.artifactId}/publication`, 'PUT', { ...publish, expectedPublicationVersion: 1 }), 409, 'request_conflict');
+  } finally { await app.close(); }
+});
+
+test('REST refuses a create, update, or batch past the storage quota with 413 and commits nothing', async () => {
+  const app = await fixture({ transport: 'rest' });
+  try {
+    const call = api(app, (await grant(app, fullScope)).access_token);
+    const free = 4096;
+    await fillStorage(app, free);
+    const created = await call('/artifacts', 'POST', { requestId: 'quota-create-fits', snapshot });
+    assert.equal(created.status, 201);
+    const first = await created.json() as ArtifactRead;
+    const used = storageQuotaBytes - free + snapshotBytes(snapshot);
+    const large: Snapshot = { ...snapshot, content: { kind: 'text', text: 'x'.repeat(free) } };
+    const refused = await error(await call('/artifacts', 'POST', { requestId: 'quota-create-refused', snapshot: large }), 413, 'storage_quota');
+    assert.deepEqual(refused.details, { used, requested: snapshotBytes(large), limit: storageQuotaBytes });
+    await error(await call(`/artifacts/${first.artifactId}`, 'PUT', { requestId: 'quota-update-refused', artifactId: first.artifactId, expectedRevisionId: first.headRevisionId, snapshot: large }), 413, 'storage_quota');
+    const half: Snapshot = { ...snapshot, content: { kind: 'text', text: 'x'.repeat(free / 2) } };
+    const batch = await error(await call('/batch', 'POST', { requestId: 'quota-batch-refused', operations: [{ op: 'create', snapshot: half }, { op: 'create', snapshot: half }] }), 413, 'storage_quota');
+    assert.equal(batch.details.requested, 2 * snapshotBytes(half));
+    const listed = await call('/artifacts');
+    assert.equal(listed.status, 200, 'reads work at the quota');
+    assert.equal((await listed.json() as { items: unknown[] }).items.length, 2, 'no refused write committed');
+    assert.equal((await (await call(`/artifacts/${first.artifactId}`)).json() as ArtifactRead).headRevisionId, first.headRevisionId);
+  } finally { await app.close(); }
+});
+
+test('REST and MCP share a per-user limit of 30 writes and 120 requests a minute, answer 429 with Retry-After, and reset in the next window', async (t) => {
+  const app = await fixture({ transport: 'combined' });
+  try {
+    const tokens = await grant(app, fullScope);
+    const call = api(app, tokens.access_token);
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    for (let index = 0; index < 29; index++) assert.equal((await call('/artifacts', 'POST', { requestId: `rate-write-${index}`, snapshot })).status, 201);
+    assert.equal((await mcp(app, tokens.access_token, 'artifacts_create', { requestId: 'rate-write-mcp', snapshot })).isError, undefined, 'MCP writes count against the same limit');
+    const limited = await call('/artifacts', 'POST', { requestId: 'rate-write-refused', snapshot });
+    assert.equal(limited.headers.get('retry-after'), '60');
+    assert.deepEqual((await error(limited, 429, 'rate_limited')).details, { kind: 'write', limit: 30, windowSeconds: 60, retryAfter: 60 });
+    const tool = await mcp(app, tokens.access_token, 'artifacts_create', { requestId: 'rate-write-mcp-refused', snapshot });
+    assert.equal(tool.isError, true);
+    assert.deepEqual(tool.structuredContent, { error: 'rate_limited', message: 'Too many requests', kind: 'write', limit: 30, windowSeconds: 60, retryAfter: 60 });
+    let requests = 32;
+    for (; ; requests++) {
+      const response = await call('/artifacts');
+      if (response.status !== 200) {
+        assert.equal(response.headers.get('retry-after'), '60');
+        assert.equal((await error(response, 429, 'rate_limited')).details.kind, 'request');
+        break;
+      }
+      await response.body?.cancel();
+    }
+    assert.equal(requests, 120, 'reads keep working after the write limit until the request limit');
+    t.mock.timers.tick(60_000);
+    assert.equal((await call('/artifacts', 'POST', { requestId: 'rate-write-next-window', snapshot })).status, 201);
+    assert.equal((await call('/artifacts')).status, 200);
   } finally { await app.close(); }
 });

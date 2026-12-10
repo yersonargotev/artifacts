@@ -119,13 +119,19 @@ With `notify: true`, a successful 201 adds one immutable notification dispositio
 {"status":"skipped","reason":"rate_limited","retryAt":"2026-10-26T00:00:00.000Z"}
 ```
 
-`requested` records a budget reservation committed atomically with the share and its receipt; the bounded send attempt starts after commit. It does not confirm provider acceptance or mailbox delivery. A crash before the attempt can lose the email. Rejection, timeout, revoked access, or a failed optional lookup preserves the successful access result. Exact retries never start another attempt. A fresh request for existing access can request another invitation.
+`requested` records a budget reservation committed atomically with the share and its receipt; the bounded send attempt starts after commit. It does not confirm provider acceptance or mailbox delivery. A crash before the attempt can lose the email. Rejection, timeout, revoked access, or a failed optional lookup preserves the successful access result. Exact retries never start another attempt. A fresh request for existing access can request another invitation once 24 hours have passed since that share's last invitation. Before then it is skipped as `rate_limited`, with `retryAt` 24 hours after the last invitation, and it reserves nothing.
 
 Each owner has 100 invitation reservations per UTC day, based on database time. Revoke, artifact deletion, delivery failure, and crashes do not refund reservations. New grants have caps of 100 per artifact and 1000 per owner. Growth beyond a cap returns HTTP 409 with `details.reason: "share_limit"`, `scope: "artifact"` or `"owner"`, and `limit`. Existing grants remain fully listable, reusable, and revocable, including legacy rows above the caps. List items never include notification dispositions.
 
+## Storage quota and rate limits
+
+Each owner retains at most 256 MiB of decoded content and metadata across the revisions of their artifacts, counted as the 1 MiB revision limit counts it. A create, update, or batch that would pass the quota returns 413 `storage_quota` with `details.used`, `details.requested`, and `details.limit` in bytes, and commits nothing. Deleting an artifact frees the bytes of its revisions.
+
+Each user has 120 requests a minute across REST and MCP, and at most 30 of them can be writes. A write is any route that requires `artifacts:write` or `artifacts:publish`. A request past either limit returns 429 `rate_limited` with a `Retry-After` header in seconds, and `details` holds `kind` (`request` or `write`), `limit`, `windowSeconds`, and `retryAfter`. A window lasts 60 seconds from the first request after the previous window ended. A refused write still counts as a request. A refused request changes nothing, so retry the exact command after `Retry-After`.
+
 ## Errors and retries
 
-Errors have the shape `{ "error": { "code": "conflict", "message": "Artifact head changed", "details": { "currentRevisionId": "..." } } }`. Invalid input returns 400, missing authentication 401, forbidden access 403, missing owned objects 404, conflicts 409, oversized requests 413, unsupported content types 415, unsupported methods 405 with `Allow`, and unavailable dependencies 503.
+Errors have the shape `{ "error": { "code": "conflict", "message": "Artifact head changed", "details": { "currentRevisionId": "..." } } }`. Invalid input returns 400, missing authentication 401, forbidden access 403, missing owned objects 404, conflicts 409, oversized requests and writes past the storage quota 413, too many requests 429 with `Retry-After`, unsupported content types 415, unsupported methods 405 with `Allow`, and unavailable dependencies 503.
 
 Every bearer request verifies signature, claims, and fresh introspection. Artifact reads, lookups, artifact lists, the library, search, projects, the shared list, and preview grants require `artifacts:read`. Create, update, move, and batch require `artifacts:write`. Publication and every sharing route require `artifacts:publish`. A missing scope returns 403 with JSON code `forbidden`, `details.requiredScopes`, and a `WWW-Authenticate` challenge containing `insufficient_scope`. The store independently verifies scopes and live sessions before receipt lookup.
 

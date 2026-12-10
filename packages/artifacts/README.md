@@ -6,6 +6,8 @@ A snapshot contains `metadata`, `content`, and `files`. Metadata retains the tit
 
 The initial product limit is 1 MiB of decoded content, file bytes, file names, media types, and serialized metadata, with at most 32 attachments. Published HTML is self-contained. Attachments remain downloadable and exportable. Arbitrary relative JavaScript imports and multi-file websites are outside this contract.
 
+Each owner retains at most 256 MiB across all revisions, counted per revision as the 1 MiB limit counts it. `create`, `update`, and `batch` fail with `storage_quota` and `{ used, requested, limit }` when their new revisions would pass the quota. `throttle(actor, kind)` counts one REST or MCP request against the per-user limits of 120 requests and 30 writes a minute, and fails with `rate_limited` and `{ kind, limit, windowSeconds, retryAfter }`. The commands do not call it, so the panel is not limited. `src/limits.ts` holds both limits.
+
 ## Commands and reads
 
 Every method checks a live central session. An actor contains `userId`, `sessionId`, `clientId`, and granted `scopes`, supplied by the caller's verified authentication adapter. The store checks artifact ownership independently of the adapter.
@@ -43,8 +45,7 @@ The publication URL is `${publishOrigin}/a/${artifactId}`. It remains stable whe
 
 ## Shares
 
-A share lets one person view the published revision of an artifact and its attachments. `share` trims the email, stores it in lowercase, and returns the existing share when that address already has one. `unshare` removes one share by its ID and fails with `not_found` when the artifact has no share with that ID. A non-owner gets `not_found` from all three methods. [The sharing decision](../../docs/decisions/sharing.md) records the matching rules, the viewer's reduced read, and the lifecycle.
-
+A share lets one person view the published revision of an artifact and its attachments. `share` trims the email, stores it in lowercase, and returns the existing share when that address already has one. `unshare` removes one share by its ID and fails with `not_found` when the artifact has no share with that ID. A non-owner gets `not_found` from all three methods.
 The MCP tools `artifacts_share`, `artifacts_unshare`, and `artifacts_shares_list` call these methods with the same arguments and return the store result as structured content. A missing `artifacts:publish` scope returns `forbidden` with `requiredScope`. An invalid email fails the tool's input validation before the store runs.
 
 ## Compact MCP responses

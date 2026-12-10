@@ -34,8 +34,7 @@ The Artifacts account authenticates the MCP connection. Each CLI also needs its 
 
 ## Use the standalone CLI or REST client
 
-The CLI uses the API origin as its OAuth resource and calls REST under `${API_URL}/v1`. MCP uses `${API_URL}/mcp` as its separate OAuth resource. Both adapters share the artifact store and bearer verification, but their access tokens have distinct audiences. The [beta release report](.audit/npm-beta-verification.md) records evidence for the previous hostname. It does not verify the new API address.
-
+The CLI uses the API origin as its OAuth resource and calls REST under `${API_URL}/v1`. MCP uses `${API_URL}/mcp` as its separate OAuth resource. Both adapters share the artifact store and bearer verification, but their access tokens have distinct audiences.
 For login, you can also pass the MCP URL with `artifacts login --server "$MCP_URL"`. When the MCP server advertises its REST resource, login prints that REST URL. Current source saves the verified REST connection for later processes. `--server` and `ARTIFACTS_SERVER` override the saved connection.
 
 Use Node 24 or later. The public beta uses three MIT packages under `@yargote`; the application repository remains private. Install the CLI and its dependencies from npm:
@@ -48,7 +47,7 @@ artifacts login
 artifacts whoami
 ```
 
-The three packages share version `0.1.0-beta.12`. The [first beta release report](.audit/npm-beta-verification.md) records registry installation and authenticated operations for `0.1.0-beta.1`. The [CLI installation and first-use guide](apps/cli/README.md) includes pnpm global, pinned `npx`, pinned `pnpm dlx`, artifact creation, and recovery. `@beta` follows prereleases. `latest` points to npm's empty `0.0.0-stage` reservation. Use an exact version or `@beta`.
+The three packages share version `0.1.0-beta.12`. The [CLI installation and first-use guide](apps/cli/README.md) includes pnpm global, pinned `npx`, pinned `pnpm dlx`, artifact creation, and recovery. `@beta` follows prereleases. `latest` points to npm's empty `0.0.0-stage` reservation. Use an exact version or `@beta`.
 
 The CLI has no implicit hosted default. Select the exact resource for your deployment. Local services also include REST. `pnpm dev:rest` is a REST-only listener and does not start MCP. It reads explicit environment variables. REST also serves the panel's reading list, with the page, status counts, and project tallies that Modo lectura shows, at `GET /v1/library`, and the typed client exposes it as `library()`. The [REST reference](packages/rest/README.md) lists configuration, direct HTTP examples, and errors.
 
@@ -65,7 +64,7 @@ artifacts retry REQUEST_ID
 
 Share prints the grant as JSON. Shares lists current grants. Unshare and its successful retry exit zero with empty stdout. A user with a matching verified email can view the published revision and attachments. Shares created before first publication wait for publication. Invited people can sign in with an email code when the server enables email. Retry confirms the original operation. Use `shares` to verify current access.
 
-Share with `--notify` to request one email attempt. Access succeeds when mail is disabled or the owner has used the daily allowance. The JSON result adds `notification.status` as `requested` or `skipped`, with `disabled` or `rate_limited` as the skip reason. `requested` does not confirm delivery. A crash after commit can lose the message. An exact retry preserves the captured flag and never sends a second email. Use a new deliberate command to request another attempt for existing access.
+Share with `--notify` to request one email attempt. Access succeeds when mail is disabled or the owner has used the daily allowance. The JSON result adds `notification.status` as `requested` or `skipped`, with `disabled` or `rate_limited` as the skip reason. `requested` does not confirm delivery. A crash after commit can lose the message. An exact retry preserves the captured flag and never sends a second email. Use a new deliberate command to request another attempt for existing access. Each share gets at most one invitation every 24 hours; an earlier request is skipped as `rate_limited`.
 
 Owners can reserve 100 invitations per UTC day. Revoke, deletion, and failed delivery do not refund reservations. New access is limited to 100 people per artifact and 1000 grants per owner. Existing access remains listable and revocable.
 
@@ -120,17 +119,15 @@ Use `artifacts_read`, `artifacts_list`, and `artifacts_history` to retrieve arti
 
 `artifacts_share` grants publication access to an exact email, `artifacts_shares_list` lists current grants, and `artifacts_unshare` revokes an observed share. Only the owner manages shares under `artifacts:publish`. Email values are trimmed and lowercased. Guests need a matching verified email and receive only the published revision and attachments. A guest gets only the read scopes, so only the owner creates, edits, publishes, and shares.
 
-Pass an optional `project` name to `artifacts_create` to group artifacts. A name that matches an existing project regardless of letter case joins it. `artifacts_list` accepts the same `project` filter, `projects_list` returns each project with its artifact count, and `artifacts_move` changes or clears the project without creating a revision. Read mode's project picker lists the projects, and `Mover a proyecto` in an artifact's menu moves it to a project or removes it from one. [The projects decision](docs/decisions/projects.md) records the model.
-
-Pass an optional `slug` such as `concepts/rag` to `artifacts_create` to name a page within its project, then read it with `artifacts_read` and `{ project, slug }` instead of its ID. The CLI uses `create --slug SLUG` and `read --project NAME --slug SLUG`, and REST uses `GET /v1/lookup`. The panel shows the slug in read mode and under Información. [The wiki pages decision](docs/decisions/wiki-pages.md) records the rules.
-
+Pass an optional `project` name to `artifacts_create` to group artifacts. A name that matches an existing project regardless of letter case joins it. `artifacts_list` accepts the same `project` filter, `projects_list` returns each project with its artifact count, and `artifacts_move` changes or clears the project without creating a revision. Read mode's project picker lists the projects, and `Mover a proyecto` in an artifact's menu moves it to a project or removes it from one.
+Pass an optional `slug` such as `concepts/rag` to `artifacts_create` to name a page within its project, then read it with `artifacts_read` and `{ project, slug }` instead of its ID. The CLI uses `create --slug SLUG` and `read --project NAME --slug SLUG`, and REST uses `GET /v1/lookup`. The panel shows the slug in read mode and under Información.
 Use `artifacts_search` with a plain-text `query` to find owned pages at their head revision without listing and reading each one. Markdown and text match by title, description, and content. HTML matches by title, description, and visible text, without tags, attributes, scripts, or styles. A design matches by title and description only. Every term must match, and letter case and accents are ignored, so `busqueda` finds `Búsqueda`. Each result carries the page's `project`, `slug`, a highlighted `snippet`, and a `rank`. The CLI uses `search QUERY [--project NAME]`, and REST uses `GET /v1/search`. Attachments, older revisions, and shared artifacts are not searched.
 
 Use `artifacts_batch` to apply an ingest, such as several new pages plus the index and log updates, as one all-or-nothing command with one receipt. It takes a `requestId` and 1 to 25 `create`, `update`, and `move` operations. An update addresses its page by `artifactId` or by `{ project, slug }`, including a slug created earlier in the batch. A move renames or relocates a page like `artifacts_move`, and later operations address it by its new slug. A failure commits nothing and names the 0-based `index` of the failing operation. The batch never publishes. The CLI uses `batch --command FILE`, and REST uses `POST /v1/batch`.
 
 Matching mutation retries use the same `requestId` and arguments. Changed arguments under that ID fail. Concurrent updates and publication changes reject stale expected versions. [The store contract](packages/artifacts/README.md) describes the schemas, limits, pagination, permissions, and archive format.
 
-Snapshots support self-contained HTML, Markdown, and text, plus downloadable attachments. The initial limit is 1 MiB decoded total and 32 files per revision. Custom metadata nests at most 64 levels of arrays and objects. Relative executable assets and multi-file websites are outside this increment. A published Markdown page opens rendered and offers a `Código` view of its source. Text displays as inert text.
+Snapshots support self-contained HTML, Markdown, and text, plus downloadable attachments. The initial limit is 1 MiB decoded total and 32 files per revision. Custom metadata nests at most 64 levels of arrays and objects. Each owner can retain 256 MiB across all revisions. Each user can make 120 REST and MCP requests a minute, at most 30 of them writes. Relative executable assets and multi-file websites are outside this increment. A published Markdown page opens rendered and offers a `Código` view of its source. Text displays as inert text.
 
 Interactive HTML runs in an opaque sandbox with no parent access, cookies, storage, forms, popups, or top navigation. Chrome 152 and newer receives the enforced connection allowlist; current acceptance uses Chrome 154. Other browsers render the HTML without scripts and say so outside the frame. This compatibility fallback preserves authentication, downloads, and export. [Chrome's documentation](https://developer.chrome.com/blog/connection-allowlist-announcement) explains why CSP alone does not cover WebRTC and all navigation channels.
 
@@ -197,7 +194,7 @@ node --env-file=.env.deploy --import tsx scripts/verify-deployed-artifact.ts fin
 
 Use a fresh `ARTIFACTS_PROOF_RUN` and `ARTIFACTS_PROOF_DIR` for another end-to-end acceptance run. The final browser proof checks the stable URL, both revisions, exact panel/CLI archive equality, anonymous denial, and revocation of a separate test browser session while preserving the original client session.
 
-See [deployment instructions](docs/deployment.md), [artifact architecture](docs/decisions/artifacts.md), [execution evidence](.audit/artifact-e2e/runtime.md), and the independent [domain review](.audit/artifact-e2e/review.md) and [publication review](.audit/artifact-e2e/publication-review.md).
+See [deployment instructions](docs/deployment.md).
 
 ## Review and publish a saved revision
 

@@ -264,7 +264,7 @@ export type ProjectSummary = { name: string; artifactCount: number };
 export type ArtifactLibraryQuery = z.input<typeof libraryQuerySchema>;
 export type ArtifactLibraryPage = z.infer<typeof libraryResultSchema>;
 export type Archive = { filename: string; mediaType: 'application/zip'; base64: string; sha256: string };
-export type ArtifactErrorCode = 'forbidden' | 'not_found' | 'conflict' | 'request_conflict' | 'slug_conflict' | 'invalid_grant';
+export type ArtifactErrorCode = 'forbidden' | 'not_found' | 'conflict' | 'request_conflict' | 'slug_conflict' | 'invalid_grant' | 'storage_quota' | 'rate_limited';
 export class ArtifactError extends Error {
   readonly code: ArtifactErrorCode;
   readonly details: Record<string, unknown>;

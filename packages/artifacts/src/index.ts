@@ -7,14 +7,15 @@ import type { AccessPolicy } from '@artifacts/config';
 import { createAdmission } from '@artifacts/db/admission';
 import type { Database } from '@artifacts/db';
 import { artifact, artifactCommand, artifactInvitationBudget, artifactPublication, artifactRevision, artifactShare, oauthAccessToken, oauthConsent, oauthRefreshToken, publicationGrant, session, user } from '@artifacts/db/schema';
-import { ArtifactError, artifactReadSchema, batchResultSchema, batchSchema, consumeGrantSchema, consumePreviewSchema, createSchema, decodeFile, deleteSchema, deleteResultSchema, exportSchema, historySchema, issueGrantSchema, libraryQuerySchema, listSchema, listSharesSchema, moveResultSchema, moveSchema, previewSchema, previewViewerSchema, publishResultSchema, publishSchema, readByIdSchema, readSchema, searchSchema, shareCommandResultSchema, shareSchema, unshareResultSchema, unshareSchema, updateSchema, viewerSchema, type Actor, type Archive, type ArtifactLibraryPage, type ArtifactLibraryQuery, type ArtifactRead, type ArtifactSummary, type BatchResult, type MoveResult, type PreviewGrant, type PreviewViewer, type ProjectSummary, type Publication, type Revision, type SearchResult, type Share, type ShareResult, type SharedRead, type Snapshot, type UnshareResult, type UpdateInput, type Viewer, type SharedArtifactSummary } from '@yargote/artifacts-contracts';
+import { ArtifactError, snapshotBytes, artifactReadSchema, batchResultSchema, batchSchema, consumeGrantSchema, consumePreviewSchema, createSchema, decodeFile, deleteSchema, deleteResultSchema, exportSchema, historySchema, issueGrantSchema, libraryQuerySchema, listSchema, listSharesSchema, moveResultSchema, moveSchema, previewSchema, previewViewerSchema, publishResultSchema, publishSchema, readByIdSchema, readSchema, searchSchema, shareCommandResultSchema, shareSchema, unshareResultSchema, unshareSchema, updateSchema, viewerSchema, type Actor, type Archive, type ArtifactLibraryPage, type ArtifactLibraryQuery, type ArtifactRead, type ArtifactSummary, type BatchResult, type MoveResult, type PreviewGrant, type PreviewViewer, type ProjectSummary, type Publication, type Revision, type SearchResult, type Share, type ShareResult, type SharedRead, type Snapshot, type UnshareResult, type UpdateInput, type Viewer, type SharedArtifactSummary } from '@yargote/artifacts-contracts';
 import { canonicalJson, sha256 } from '@yargote/artifacts-contracts/serialization';
 import { createAccess, isBusy, isConstraint, retryBusy, writeTransaction, type Connection } from './access.ts';
 import { createPanel } from './panel/index.ts';
 import { planBatch } from './batch.ts';
 import { projectKey } from './panel/model.ts';
 import { revision, revisionMetadata } from './revision.ts';
-import { invitation, type InvitationSender } from './invitation.ts';
+import { displayName, invitation, type InvitationSender } from './invitation.ts';
+import { createThrottle, requireStorage, storageGuard } from './limits.ts';
 
 // drizzle-kit does not model FTS5, so the table lives here instead of schema.ts and migration 0006 creates it by hand.
 const artifactSearch = sqliteTable('artifact_search', { artifactId: text('artifact_id').notNull(), title: text('title').notNull(), description: text('description').notNull(), body: text('body').notNull() });
@@ -108,7 +109,6 @@ export function createArtifactStore(db: Database, options: { publishOrigin: stri
   const publication = (artifactId: string, row: typeof artifactPublication.$inferSelect | undefined): Publication | null => row ? { revisionId: row.revisionId, version: row.version, url: urlFor(artifactId) } : null;
   const summary = (row: { artifact: typeof artifact.$inferSelect; title: string; publication: typeof artifactPublication.$inferSelect | null }): ArtifactSummary => ({ artifactId: row.artifact.id, title: row.title, headRevisionId: row.artifact.headRevisionId, createdAt: row.artifact.createdAt.toISOString(), project: row.artifact.project, slug: row.artifact.slug, publication: publication(row.artifact.id, row.publication ?? undefined) });
   const shareOf = (row: typeof artifactShare.$inferSelect): Share => ({ shareId: row.id, artifactId: row.artifactId, kind: row.kind, value: row.value, createdAt: row.createdAt.toISOString() });
-  const displayName = (name: string) => name.trim() || 'Usuario de Artifacts';
 
   async function owned(connection: Connection, ownerId: string, artifactId: string) {
     const [found] = await connection.select().from(artifact).where(and(eq(artifact.id, artifactId), eq(artifact.ownerId, ownerId))).limit(1);
@@ -217,6 +217,8 @@ export function createArtifactStore(db: Database, options: { publishOrigin: stri
   }
 
   const store = {
+    throttle: createThrottle(db),
+
     async create(actor: Actor, value: z.input<typeof createSchema>): Promise<ArtifactRead> {
       const input = createSchema.parse(value);
       const snapshot = canonicalJson(input.snapshot);
@@ -228,6 +230,7 @@ export function createArtifactStore(db: Database, options: { publishOrigin: stri
         const project = input.project === undefined ? null : await projectSpelling(connection, actor.userId, input.project);
         const slug = input.slug ?? null;
         await claimSlug(connection, actor.userId, project, slug);
+        await requireStorage(connection, actor.userId, snapshotBytes(input.snapshot));
         await connection.insert(artifact).values({ id: artifactId, ownerId: actor.userId, headRevisionId: revisionId, createdAt, project, slug });
         await connection.insert(artifactRevision).values({ id: revisionId, artifactId, parentRevisionId: null, sequence: 1, authorUserId: actor.userId, authorClientId: actor.clientId, createdAt, sha256: digest, ...revisionMetadata(input.snapshot), snapshot });
         await indexHead(connection, artifactId, input.snapshot);
@@ -254,6 +257,7 @@ export function createArtifactStore(db: Database, options: { publishOrigin: stri
       return command(actor, 'artifacts:write', 'update', input, artifactReceiptSchema, async (connection) => {
         const current = await readOwned(connection, actor.userId, input.artifactId);
         if (current.headRevisionId !== input.expectedRevisionId) throw new ArtifactError('conflict', 'Artifact head changed', { currentRevisionId: current.headRevisionId });
+        await requireStorage(connection, actor.userId, snapshotBytes(input.snapshot));
         const revisionId = crypto.randomUUID();
         await connection.insert(artifactRevision).values({ id: revisionId, artifactId: input.artifactId, parentRevisionId: current.headRevisionId, sequence: current.revision.sequence + 1, authorUserId: actor.userId, authorClientId: actor.clientId, createdAt: new Date(), sha256: digest, ...revisionMetadata(input.snapshot), snapshot });
         const changed = await connection.update(artifact).set({ headRevisionId: revisionId }).where(and(eq(artifact.id, input.artifactId), eq(artifact.ownerId, actor.userId), eq(artifact.headRevisionId, input.expectedRevisionId))).returning({ id: artifact.id });
@@ -273,6 +277,7 @@ export function createArtifactStore(db: Database, options: { publishOrigin: stri
       }));
       const ids = input.operations.flatMap((operation) => operation.op !== 'create' && operation.artifactId !== undefined ? [operation.artifactId] : []);
       const slugs = input.operations.flatMap((operation) => [operation.slug, operation.op === 'move' ? operation.from?.slug : undefined].filter((slug) => typeof slug === 'string'));
+      const requested = input.operations.reduce((total, operation) => total + (operation.op === 'move' ? 0 : snapshotBytes(operation.snapshot)), 0);
       // The writes travel as one batch request instead of an interactive transaction, so every read is repeated after a write that a stale read let through.
       for (let conflicts = 0, busy = 0; ;) {
         await authorize(db, actor, 'artifacts:write');
@@ -288,9 +293,10 @@ export function createArtifactStore(db: Database, options: { publishOrigin: stri
         ]);
         if (stored) return stored.result;
         const { results, writes } = planBatch(input.operations, projects.map(({ name }) => name), pages, () => crypto.randomUUID());
+        if (requested) await requireStorage(db, actor.userId, requested);
         const createdAt = new Date();
         const author = { authorUserId: actor.userId, authorClientId: actor.clientId, createdAt };
-        // Each guard fails the batch when a read no longer holds: the revision sequence index for a concurrent update, the revision foreign key for a delete, the slug index for a claimed slug, the moved check for a concurrent move, update, or delete, the spelled check for a concurrent new project spelling, and the receipt key for a raced retry.
+        // Each guard fails the batch when a read no longer holds: the revision sequence index for a concurrent update, the revision foreign key for a delete, the slug index for a claimed slug, the moved check for a concurrent move, update, or delete, the spelled check for a concurrent new project spelling, the storage guard for a concurrent write that used up the quota, and the receipt key for a raced retry.
         const statements = writes.flatMap((write) => {
           if (write.op === 'move') return [
             statement(db.update(artifact).set({ project: write.project, slug: write.slug }).where(and(eq(artifact.id, write.artifactId), eq(artifact.ownerId, actor.userId), write.from.project === null ? isNull(artifact.project) : eq(artifact.project, write.from.project), write.from.slug === null ? isNull(artifact.slug) : eq(artifact.slug, write.from.slug)))),
@@ -311,6 +317,7 @@ export function createArtifactStore(db: Database, options: { publishOrigin: stri
         });
         const placed = writes.flatMap((write) => write.op !== 'update' && write.project !== null ? [write.project] : []);
         if (placed.length) statements.push(spelled(actor.userId, projects.map(({ name }) => name), placed));
+        if (requested) statements.push(storageGuard(actor.userId));
         statements.push(statement(db.insert(artifactCommand).values({ ownerId: actor.userId, requestId: input.requestId, payloadHash, result: canonicalJson({ results }), createdAt })));
         try {
           await db.$client.batch(statements, 'write');
@@ -354,19 +361,22 @@ export function createArtifactStore(db: Database, options: { publishOrigin: stri
           if (artifactCount!.total >= 100) throw new ArtifactError('conflict', 'Artifact share limit reached', { reason: 'share_limit', scope: 'artifact', limit: 100 });
           const [ownerCount] = await connection.select({ total: count() }).from(artifactShare).innerJoin(artifact, eq(artifact.id, artifactShare.artifactId)).where(eq(artifact.ownerId, actor.userId));
           if (ownerCount!.total >= 1000) throw new ArtifactError('conflict', 'Owner share limit reached', { reason: 'share_limit', scope: 'owner', limit: 1000 });
-          row = { id: crypto.randomUUID(), artifactId: input.artifactId, kind: 'email', value: input.email, createdBy: actor.userId, createdAt: new Date() };
+          row = { id: crypto.randomUUID(), artifactId: input.artifactId, kind: 'email', value: input.email, createdBy: actor.userId, createdAt: new Date(), notifiedAt: null };
           await connection.insert(artifactShare).values(row);
         }
         const result: ShareResult = shareOf(row);
         if (!input.notify) return result;
         if (!options.sendInvitation) return { ...result, notification: { status: 'skipped' as const, reason: 'disabled' as const } };
-        const [clock] = await connection.select({ day: sql<string>`date('now')`, retryAt: sql<string>`strftime('%Y-%m-%dT00:00:00.000Z', 'now', '+1 day')` }).from(artifact).where(eq(artifact.id, input.artifactId));
+        const [clock] = await connection.select({ now: sql<number>`cast(unixepoch('subsecond') * 1000 as integer)`, day: sql<string>`date('now')`, retryAt: sql<string>`strftime('%Y-%m-%dT00:00:00.000Z', 'now', '+1 day')` }).from(artifact).where(eq(artifact.id, input.artifactId));
+        const shareRetryAt = row.notifiedAt ? row.notifiedAt.getTime() + 86_400_000 : 0;
+        if (clock!.now < shareRetryAt) return { ...result, notification: { status: 'skipped' as const, reason: 'rate_limited' as const, retryAt: new Date(shareRetryAt).toISOString() } };
         const [budget] = await connection.select().from(artifactInvitationBudget).where(eq(artifactInvitationBudget.ownerId, actor.userId));
         const used = budget?.day === clock!.day ? budget.used : 0;
         if (used >= 100) return { ...result, notification: { status: 'skipped' as const, reason: 'rate_limited' as const, retryAt: clock!.retryAt } };
         const values = { ownerId: actor.userId, day: clock!.day, used: used + 1 };
         if (budget) await connection.update(artifactInvitationBudget).set(values).where(eq(artifactInvitationBudget.ownerId, actor.userId));
         else await connection.insert(artifactInvitationBudget).values(values);
+        await connection.update(artifactShare).set({ notifiedAt: new Date(clock!.now) }).where(eq(artifactShare.id, row.id));
         return { ...result, notification: { status: 'requested' as const } };
       });
       if (committed.fresh && committed.result.notification?.status === 'requested') {
@@ -587,3 +597,4 @@ export function createArtifactStore(db: Database, options: { publishOrigin: stri
 }
 
 export type ArtifactStore = ReturnType<typeof createArtifactStore>;
+export type { RequestKind } from './limits.ts';
