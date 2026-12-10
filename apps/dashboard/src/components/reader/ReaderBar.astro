@@ -11,6 +11,8 @@ import PublishConfirm from '../PublishConfirm.astro';
 import Icon from '../Icon.astro';
 /**
  * The selected artifact's share of the top bar. Each part carries `data-reader-part`, so a row's template can swap it together with the pane.
+ * `title` is the artifact's title as the button of its actions menu. `actions` leads with the Ver group, Ver detalle and Pantalla completa, which the phone leaves to that menu.
+ * The walk hides when the artifact has no neighbor, so a single artifact shows no `1 de 1`.
  * `dock` is the phone's bottom bar, which carries the walk, the Lista button for the sheet, and Compartir.
  * `list` is the reading list without a selection, where a deletion returns.
  */
@@ -19,8 +21,9 @@ const { part, row: { card, href, position, previous, next }, list } = Astro.prop
 const { publication, head } = card;
 const steps = [{ direction: -1, label: 'Anterior', key: 'k', icon: 'chevron-left', href: previous }, { direction: 1, label: 'Siguiente', key: 'j', icon: 'chevron-right', href: next }] as const;
 const menuLabel = `Acciones de ${card.title}`;
+const detail = detailHref({ artifactId: card.artifactId, tab: 'preview' });
 const entries: MenuEntry[] = [
-  { label: 'Ver detalle', href: detailHref({ artifactId: card.artifactId, tab: 'preview' }) },
+  { label: 'Ver detalle', href: detail },
   ...(publication.state === 'unpublished' ? [] : [{ label: 'Abrir publicación', href: publication.url }]),
   { label: 'Pantalla completa', action: 'fullscreen', shortcut: 'f' },
   { label: 'Mover a proyecto…', href: moveHref([card.artifactId]), moveItems: JSON.stringify([{ artifactId: card.artifactId, title: card.title, project: card.project }]) },
@@ -29,10 +32,11 @@ const entries: MenuEntry[] = [
 ---
 {part === 'title' && <div class="reader-bar-title" data-reader-part="title">
   <span class="breadcrumb-separator" aria-hidden="true">/</span>
-  <h1 id="reader-title" title={card.title}>{card.title}</h1>
+  <h1 id="reader-title"><ArtifactMenu trigger="title" label={menuLabel} className="reader-title-trigger" title={card.title} revisionLabel={card.slug ? `Revisión ${head.sequence} · ${card.slug}` : `Revisión ${head.sequence}`} actions={JSON.stringify(entries)} client:load /></h1>
+  <noscript><ChoiceMenu class="menu-fallback" label={menuLabel} summaryLabel={menuLabel} links={menuLinks(entries)}><Icon name="dots" size={16} /></ChoiceMenu></noscript>
   <span class="artifact-status" data-state={publication.state}>{publicationStates[publication.state].label}</span>
 </div>}
-{part === 'walk' && <div class="reader-walk" data-reader-part="walk">
+{part === 'walk' && <div class="reader-walk" data-reader-part="walk" hidden={!previous && !next}>
   {steps.map((step) => <>
     {step.direction === 1 && position && <span class="reader-position">{position}</span>}
     {step.href
@@ -50,9 +54,11 @@ const entries: MenuEntry[] = [
   <a class="reader-dock-button" href={shareHref(card.artifactId)} data-share-trigger><Icon name="share" size={18} /><span>Compartir</span></a>
 </div>}
 {part === 'actions' && <div class="reader-actions" data-reader-part="actions">
+  <div class="reader-view" role="group" aria-label="Ver">
+    <a class="reader-view-button" href={detail} aria-label="Ver detalle" title="Ver detalle"><Icon name="info-circle" size={16} /><span class="reader-view-label">Detalle</span></a>
+    <button type="button" class="reader-view-button" title="Pantalla completa (f)" aria-keyshortcuts="F" data-menu-action="fullscreen" data-fullscreen-only><Icon name="arrows-maximize" size={15} /><span class="reader-view-label">Pantalla completa</span></button>
+  </div>
   <a class="button top-bar-button" href={shareHref(card.artifactId)} aria-label="Compartir" title="Compartir" data-share-trigger><Icon name="share" size={15} /><span class="top-bar-button-label">Compartir</span></a>
   {publication.state === 'pending' && <PublicationForm command={{ artifactId: card.artifactId, revisionId: head.revisionId, expectedPublicationVersion: publication.version, requestId: crypto.randomUUID() }} label={`Publicar rev. ${head.sequence}`} returnPath={href} shortcut="p">Publicar<span class="top-bar-button-detail">rev. {head.sequence}</span></PublicationForm>}
   <PublishConfirm card={card} returnPath={href} />
-  <ArtifactMenu label={menuLabel} className="top-bar-icon" title={card.title} revisionLabel={card.slug ? `Revisión ${head.sequence} · ${card.slug}` : `Revisión ${head.sequence}`} actions={JSON.stringify(entries)} client:load />
-  <noscript><ChoiceMenu class="menu-fallback" label={menuLabel} summaryLabel={menuLabel} links={menuLinks(entries)}><Icon name="dots" size={16} /></ChoiceMenu></noscript>
 </div>}

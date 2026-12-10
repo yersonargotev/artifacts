@@ -3,7 +3,7 @@ import '../styles/fonts.css';
 import '../styles/tokens.css';
 import '../styles/panel.css';
 import '../styles/effects.css';
-import type { LibraryQuery, Workspace } from '@artifacts/artifacts/panel/model';
+import type { Workspace } from '@artifacts/artifacts/panel/model';
 import { scopeHref } from '../urls.ts';
 import ShareDialog from '../components/share/ShareDialog.tsx';
 import MoveDialog from '../components/move/MoveDialog.tsx';
@@ -20,11 +20,10 @@ import { readTheme, themeColors, themeCookie } from '../theme.ts';
  * The bar's regions come from named slots: `trail` replaces the breadcrumb, `walk` holds the controls that step through a list, and `actions` the page's own actions.
  * `artifacts` are the page's own artifacts for the command palette.
  */
-interface Props { title?: string | undefined; workspace?: Workspace; location?: NavLocation; search?: LibraryQuery; move?: boolean; share?: boolean; flush?: boolean; artifacts?: PaletteData['artifacts'] }
-const { title, workspace, location = { kind: 'task' }, search, move = false, share = false, flush = false, artifacts = [] } = Astro.props;
+interface Props { title?: string | undefined; workspace?: Workspace; location?: NavLocation; move?: boolean; share?: boolean; flush?: boolean; artifacts?: PaletteData['artifacts'] }
+const { title, workspace, location = { kind: 'task' }, move = false, share = false, flush = false, artifacts = [] } = Astro.props;
 const identity = Astro.locals.identity;
 const authUrl = identity ? (await getRuntime()).config.auth : '';
-const query = search ?? { scope: scopeOf(location), q: '', status: 'all' };
 const theme = readTheme(Astro.cookies.get(themeCookie)?.value);
 const reader = scopeHref(scopeOf(location));
 const tone = projectTones(workspace?.projects ?? []);
@@ -41,7 +40,7 @@ const palette: PaletteData = { artifacts, projects: (workspace?.projects ?? []).
       <div class="top-bar-trail"><slot name="trail"><Breadcrumb location={location} title={title ?? ''} tone={tone} /></slot></div>
       {Astro.slots.has('walk') && <div class="top-bar-walk"><slot name="walk" /></div>}
       {Astro.slots.has('actions') && <div class="top-bar-actions"><slot name="actions" /></div>}
-      <GlobalControls identity={identity} authUrl={authUrl} theme={theme} query={query} />
+      <GlobalControls identity={identity} authUrl={authUrl} theme={theme} />
     </header> : <header class="panel-header"><a class="wordmark" href="/">Artifacts</a></header>}
     <main class="panel-main" id="main-content" data-flush={flush ? '' : undefined}><slot /></main>
     {identity && <><Palette data={JSON.stringify(palette)} client:load /><dialog class="publish-dialog" aria-labelledby="publish-dialog-title" data-publish-dialog></dialog></>}

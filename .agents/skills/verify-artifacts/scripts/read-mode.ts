@@ -18,12 +18,12 @@ export const readStrip = (page: Page) => page.getByRole('navigation', { name: 'T
 
 export const readRow = (page: Page, title: string) => readingList(page).locator('[data-reader-item]').filter({ has: page.locator(`.reader-item-title[title=${JSON.stringify(title)}]`) });
 
-/** Opens the ⋯ menu of the artifact that read mode shows in the top bar. A row click swaps in a fresh copy of the menu's island, so the click waits for it to hydrate. */
+/** Opens the actions menu of the artifact that read mode shows in the top bar: its title is the menu's button. A row click swaps in a fresh copy of the menu's island, so the click waits for it to hydrate. */
 export async function openArtifactMenu(page: Page, title: string) {
   const bar = page.getByRole('banner');
   await bar.getByRole('heading', { level: 1, name: title, exact: true }).waitFor();
-  await page.waitForFunction(() => !document.querySelector('[data-reader-part="actions"] astro-island[ssr]'));
-  await bar.getByRole('button', { name: `Acciones de ${title}`, exact: true }).click();
+  await page.waitForFunction(() => !document.querySelector('[data-reader-part="title"] astro-island[ssr]'));
+  await bar.getByRole('heading', { level: 1 }).getByRole('button', { name: title, exact: true }).click();
   const menu = page.getByRole('menu');
   await menu.waitFor();
   return menu;
@@ -37,4 +37,14 @@ export async function openProjectPicker(page: Page) {
   const choices = await popup.getByRole('option').evaluateAll((options) => options.map((option) => ({ name: option.querySelector('.project-picker-name')?.textContent ?? '', count: Number(option.querySelector('.project-picker-count')?.textContent), current: option.hasAttribute('data-current') })));
   const choose = (name: string) => popup.getByRole('option').filter({ has: page.locator('.project-picker-name').getByText(name, { exact: true }) }).click();
   return { popup, choices, choose };
+}
+
+/** Searches every artifact the way the owner does: Buscar artefactos at the top of the reading list opens the palette, whose last option is the full search. */
+export async function searchArtifacts(page: Page, query: string) {
+  await showReadingList(page);
+  await readingList(page).getByRole('button', { name: /^Buscar artefactos/ }).click();
+  const palette = page.getByRole('dialog', { name: 'Paleta de comandos', exact: true });
+  await palette.getByRole('combobox', { name: 'Buscar en la paleta', exact: true }).fill(query);
+  await palette.getByRole('option', { name: `Buscar «${query}» en todos tus artefactos`, exact: true }).click();
+  await page.waitForURL((url) => url.pathname === '/' && url.searchParams.get('q') === query);
 }

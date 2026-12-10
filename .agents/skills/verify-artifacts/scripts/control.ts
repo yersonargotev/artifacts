@@ -21,7 +21,7 @@ import { driveSearch } from './search.ts';
 import { driveLinks } from './links.ts';
 import { driveBatch } from './batch.ts';
 import { observeMoveReadiness, waitForMoveReadiness } from './move-readiness.ts';
-import { openArtifactMenu, readingList, readRow, readRows, readStrip, showReadingList } from './read-mode.ts';
+import { openArtifactMenu, readingList, readRow, readRows, readStrip, showReadingList, searchArtifacts } from './read-mode.ts';
 import { fixture, grant } from '../../../../tests/helpers.ts';
 import { createArtifactStore } from '../../../../packages/artifacts/src/index.ts';
 import { createPublicationApp } from '../../../../apps/publication/src/http.ts';
@@ -631,9 +631,7 @@ async function drive(feature: Feature) {
             for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mobile', { width: 390, height: 844 }]] as const) {
               await page.setViewportSize(viewport);
               await page.goto(instance.panel);
-              await page.getByRole('searchbox', { name: 'Buscar artefactos', exact: true }).fill('entrega');
-              await page.getByRole('button', { name: 'Buscar', exact: true }).click();
-              await page.waitForURL((url) => url.pathname === '/' && url.searchParams.get('q') === 'entrega');
+              await searchArtifacts(page, 'entrega');
               await showReadingList(page);
               assert.equal(await rows.count(), 2, 'Search by title narrows read mode to two rows');
               await record('Search read mode by title', { viewport: name, query: 'entrega', results: 2 });
@@ -652,8 +650,7 @@ async function drive(feature: Feature) {
               await page.waitForURL((url) => url.searchParams.get('status') === 'unpublished');
               await showReadingList(page);
               assert.deepEqual((await readRows(page)).map(([title]) => title), ['Notas para publicar una entrega'], 'Sin publicar lists the draft');
-              await page.getByRole('searchbox', { name: 'Buscar artefactos', exact: true }).fill('no-match-read-proof');
-              await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+              await searchArtifacts(page, 'no-match-read-proof');
               await readingList(page).getByText('No hay artefactos con estos filtros.', { exact: true }).waitFor();
               assert.equal(await rows.count(), 0);
               assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'The empty result does not overflow');
@@ -662,8 +659,7 @@ async function drive(feature: Feature) {
               await showReadingList(page);
               await readRow(page, 'Notas para publicar una entrega').waitFor();
               assert.equal(new URL(page.url()).searchParams.get('q'), 'entrega', 'Back restores the previous query');
-              await page.getByRole('searchbox', { name: 'Buscar artefactos', exact: true }).fill('no-match-read-proof');
-              await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+              await searchArtifacts(page, 'no-match-read-proof');
               await readingList(page).getByRole('link', { name: 'Limpiar filtros', exact: true }).click();
               await page.waitForURL(`${instance.panel}/`);
               await showReadingList(page);

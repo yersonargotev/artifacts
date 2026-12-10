@@ -1,17 +1,14 @@
 ---
-import type { LibraryQuery } from '@artifacts/artifacts/panel/model';
 import type { PanelIdentity } from '../../identity.ts';
 import type { Theme } from '../../theme.ts';
 import Icon from '../Icon.astro';
-import SearchForm from './SearchForm.astro';
 import ThemeToggle from './ThemeToggle.astro';
 import ToolsHelp from './ToolsHelp.astro';
-interface Props { identity: PanelIdentity; authUrl: string; theme: Theme; query: LibraryQuery }
-const { identity, authUrl, theme, query } = Astro.props;
+interface Props { identity: PanelIdentity; authUrl: string; theme: Theme }
+const { identity, authUrl, theme } = Astro.props;
 const initials = identity.name.trim().split(/\s+/).slice(0, 2).map((part) => [...part][0]).join('').toUpperCase();
 ---
 <div class="top-bar-global">
-  <SearchForm query={query} />
   <ThemeToggle theme={theme} class="top-bar-wide" />
   <details class="top-bar-disclosure top-bar-wide" id="connect-tools" data-disclosure>
     <summary class="top-bar-icon" aria-label="Conectar herramientas" title="Conectar herramientas"><Icon name="plug-connected" size={18} /></summary>

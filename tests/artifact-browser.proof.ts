@@ -29,7 +29,7 @@ async function assertDetailHeaders(page: Page) {
   assert.equal(await page.locator('header.top-bar').count(), 1, 'Detail has one shared shell header');
   assert.equal(await page.locator('header.detail-header').count(), 1, 'Detail has one artifact toolbar');
   assert.equal(await page.locator('header.top-bar').getByRole('navigation', { name: 'Ruta', exact: true }).count(), 1);
-  assert.equal(await page.locator('header.top-bar').getByRole('search').count(), 1);
+  assert.equal(await page.locator('header.top-bar').getByRole('search').count(), 0, 'The shared header holds no search');
   assert.equal(await page.locator('h1').count(), 1);
 }
 
@@ -269,7 +269,8 @@ try {
   await panel.goto(dashboard);
   await panel.getByRole('navigation', { name: 'Artefactos', exact: true }).getByRole('link', { name: /^Browser proof artifact/ }).click();
   await panel.locator('header.top-bar').getByRole('heading', { level: 1, name: 'Browser proof artifact', exact: true }).waitFor();
-  await panel.locator('header.top-bar').getByRole('button', { name: 'Acciones de Browser proof artifact', exact: true }).click();
+  await panel.waitForFunction(() => !document.querySelector('[data-reader-part="title"] astro-island[ssr]'));
+  await panel.locator('header.top-bar').getByRole('heading', { level: 1 }).getByRole('button', { name: 'Browser proof artifact', exact: true }).click();
   await panel.getByRole('menuitem', { name: 'Ver detalle', exact: true }).click();
   await panel.getByRole('heading', { name: 'Historial', exact: true }).waitFor();
   const panelResponse = await context.request.get(panel.url());
