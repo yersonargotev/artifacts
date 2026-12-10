@@ -7,11 +7,11 @@
     "@better-auth/cimd": "1.7.7",
     "@better-auth/drizzle-adapter": "1.7.7",
     "@better-auth/mcp": "1.7.7",
-    "@hono/node-server": "2.1.4",
+    "@hono/node-server": "2.1.11",
     "better-auth": "1.7.7",
     "drizzle-orm": "0.45.4",
     "jose": "6.2.12",
-    "zod": "4.6.5",
+    "zod": "4.6.7",
     "@artifacts/config": "workspace:*",
     "@artifacts/monitoring": "workspace:*"
   },

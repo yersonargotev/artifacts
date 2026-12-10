@@ -34,12 +34,13 @@ async function setup() {
   assert(signedIn);
   const owner: Actor = { userId: app.ownerId, sessionId: signedIn.session.id, clientId: 'sharing-test', scopes: ['artifacts:read', 'artifacts:write', 'artifacts:publish'] };
   const store = createArtifactStore(app.db, { access: app.config.access, publishOrigin });
+  const otherStore = createArtifactStore(app.db, { publishOrigin, access: { ownerEmail: 'outsider@example.test', allowGuests: false } });
   async function account(name: string, email: string): Promise<Actor> {
     const created = await app.auth.api.signUpEmail({ body: { name, email, password: app.password } });
     await historicalSignIn(app, email);
     const [signedInSession] = await app.db.select().from(session).where(eq(session.userId, created.user.id));
     const actor = panelActor({ userId: created.user.id, sessionId: signedInSession.id, name, clientId: 'panel-client', scopes: [], expiresAt: signedInSession.expiresAt });
-    if (email === 'outsider@example.test') await createArtifactStore(app.db, { publishOrigin, access: { ownerEmail: email, allowGuests: false } }).create(actor, { requestId: randomUUID(), snapshot });
+    if (email === 'outsider@example.test') await otherStore.create(actor, { requestId: randomUUID(), snapshot });
     return actor;
   }
   const other = await account('Outsider', 'outsider@example.test');
@@ -54,7 +55,7 @@ async function setup() {
     const { code } = await store.issuePublicationGrant(actor, { artifactId, state });
     return store.consumePublicationGrant({ artifactId, state, code });
   }
-  return { ...app, owner, other, guest, store, verify, create, share, publish, admit };
+  return { ...app, owner, other, guest, store, otherStore, verify, create, share, publish, admit };
 }
 
 test('share stores the email in lowercase, returns the existing share for a duplicate, and replays a retried request', async () => {
@@ -104,9 +105,9 @@ test('unshare of another owner\'s share through an owned artifact returns not_fo
   const app = await setup();
   try {
     const artifactId = await app.create(app.owner);
-    const foreign = await app.create(app.other);
+    const foreign = (await app.otherStore.create(app.other, { requestId: randomUUID(), snapshot })).artifactId;
     const ana = await app.share(app.owner, artifactId, 'ana@example.com');
-    await assert.rejects(app.store.unshare(app.other, { requestId: randomUUID(), artifactId: foreign, shareId: ana.shareId }), { code: 'not_found' });
+    await assert.rejects(app.otherStore.unshare(app.other, { requestId: randomUUID(), artifactId: foreign, shareId: ana.shareId }), { code: 'not_found' });
     assert.deepEqual(await app.store.listShares(app.owner, { artifactId }), { items: [ana] });
     assert.equal((await app.db.select().from(artifactShare)).length, 1);
   } finally { await app.close(); }
@@ -117,11 +118,11 @@ test('listShares returns only the shares of the requested owned artifact, ordere
   try {
     const first = await app.create(app.owner);
     const second = await app.create(app.owner);
-    const foreign = await app.create(app.other);
+    const foreign = (await app.otherStore.create(app.other, { requestId: randomUUID(), snapshot })).artifactId;
     const zoe = await app.share(app.owner, first, 'zoe@example.com');
     const ana = await app.share(app.owner, first, 'ana@example.com');
     await app.share(app.owner, second, 'bob@example.com');
-    await app.share(app.other, foreign, 'carl@example.com');
+    await app.otherStore.share(app.other, { requestId: randomUUID(), artifactId: foreign, email: 'carl@example.com' });
     assert.deepEqual(await app.store.listShares(app.owner, { artifactId: first }), { items: [ana, zoe] });
     assert.deepEqual((await app.store.listShares(app.owner, { artifactId: second })).items.map((item) => item.value), ['bob@example.com']);
     assert.deepEqual(await app.store.listShares(app.owner, { artifactId: await app.create(app.owner) }), { items: [] });
@@ -133,9 +134,9 @@ test('a non-owner gets not_found and a token without artifacts:publish gets forb
   try {
     const artifactId = await app.create(app.owner);
     const ana = await app.share(app.owner, artifactId, 'ana@example.com');
-    await assert.rejects(app.share(app.other, artifactId, 'eve@example.com'), { code: 'not_found' });
-    await assert.rejects(app.store.unshare(app.other, { requestId: randomUUID(), artifactId, shareId: ana.shareId }), { code: 'not_found' });
-    await assert.rejects(app.store.listShares(app.other, { artifactId }), { code: 'not_found' });
+    await assert.rejects(app.otherStore.share(app.other, { requestId: randomUUID(), artifactId, email: 'eve@example.com' }), { code: 'not_found' });
+    await assert.rejects(app.otherStore.unshare(app.other, { requestId: randomUUID(), artifactId, shareId: ana.shareId }), { code: 'not_found' });
+    await assert.rejects(app.otherStore.listShares(app.other, { artifactId }), { code: 'not_found' });
     const writer = { ...app.owner, scopes: ['artifacts:read', 'artifacts:write'] };
     await assert.rejects(app.share(writer, artifactId, 'eve@example.com'), { code: 'forbidden', details: { requiredScope: 'artifacts:publish' } });
     await assert.rejects(app.store.unshare(writer, { requestId: randomUUID(), artifactId, shareId: ana.shareId }), { code: 'forbidden' });
@@ -325,7 +326,7 @@ test('deleting the artifact denies an admitted guest and removes the share', asy
   } finally { await app.close(); }
 });
 
-test('an admitted guest gets not_found from history, export, reads, other revisions, owner commands, and unshared artifacts', async () => {
+test('an admitted guest gets not_found from history, export, reads, other revisions, and unshared artifacts, and forbidden from owner commands', async () => {
   const app = await setup();
   try {
     const first = await app.store.create(app.owner, { requestId: randomUUID(), snapshot: publishedSnapshot, project: 'Clientes' });
@@ -344,16 +345,19 @@ test('an admitted guest gets not_found from history, export, reads, other revisi
       read: () => app.store.read(app.guest, { artifactId }),
       'read published revision': () => app.store.read(app.guest, { artifactId, revisionId: first.revision.id }),
       'published read of the draft': () => app.store.readPublished(viewer, { artifactId, revisionId: draft.revision.id }),
+      'grant for an unshared artifact': () => app.admit(app.guest, sibling.artifactId),
+      'viewer moved to an unshared artifact': () => app.store.readPublished({ ...viewer, artifactId: sibling.artifactId }, { artifactId: sibling.artifactId }),
+    };
+    for (const [name, attempt] of Object.entries(denied)) await assert.rejects(attempt(), { code: 'not_found' }, name);
+    const ownerCommands = {
       update: () => app.store.update(app.guest, { requestId: randomUUID(), artifactId, expectedRevisionId: draft.revision.id, snapshot }),
       publish: () => app.store.publish(app.guest, { requestId: randomUUID(), artifactId, revisionId: draft.revision.id, expectedPublicationVersion: 1 }),
       move: () => app.store.move(app.guest, { requestId: randomUUID(), artifactId, project: null }),
       delete: () => app.store.delete(app.guest, { requestId: randomUUID(), artifactId, expectedRevisionId: draft.revision.id, expectedPublicationVersion: 1 }),
       'list shares': () => app.store.listShares(app.guest, { artifactId }),
       share: () => app.share(app.guest, artifactId, 'friend@example.test'),
-      'grant for an unshared artifact': () => app.admit(app.guest, sibling.artifactId),
-      'viewer moved to an unshared artifact': () => app.store.readPublished({ ...viewer, artifactId: sibling.artifactId }, { artifactId: sibling.artifactId }),
     };
-    for (const [name, attempt] of Object.entries(denied)) await assert.rejects(attempt(), { code: 'not_found' }, name);
+    for (const [name, attempt] of Object.entries(ownerCommands)) await assert.rejects(attempt(), { code: 'forbidden' }, name);
     assert.deepEqual((await app.store.list(app.guest)).items, []);
     assert.deepEqual((await app.store.projects(app.guest)).items, []);
     await app.publish(artifactId, draft.revision.id, 1);

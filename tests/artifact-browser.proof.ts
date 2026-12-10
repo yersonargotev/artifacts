@@ -564,7 +564,8 @@ try {
   await app.auth.api.signInEmail({ body: { email: 'review-other@example.test', password: app.password } });
   const outsiderSession = await app.db.select().from(session).where(eq(session.userId, outsider.user.id)).get();
   assert(outsiderSession);
-  const outsiderArtifact = await store.create({ ...actor, userId: outsider.user.id, sessionId: outsiderSession.id }, { requestId: randomBytes(16).toString('hex'), snapshot: reviewOne.revision.snapshot });
+  const outsiderStore = createArtifactStore(app.db, { access: { ...app.config.access, ownerEmail: outsider.user.email }, publishOrigin: publish });
+  const outsiderArtifact = await outsiderStore.create({ ...actor, userId: outsider.user.id, sessionId: outsiderSession.id }, { requestId: randomBytes(16).toString('hex'), snapshot: reviewOne.revision.snapshot });
   assert.equal((await context.request.post(`${dashboard}/artifacts/${outsiderArtifact.artifactId}/publish`, { headers: { origin: dashboard }, form: { ...commandFields, artifactId: outsiderArtifact.artifactId, revisionId: outsiderArtifact.revision.id, expectedPublicationVersion: '0' } })).status(), 404);
   assert.equal((await store.read(actor, { artifactId: reviewOne.artifactId })).publication?.version, 1);
   const retryRequestId = commandFields.requestId!;

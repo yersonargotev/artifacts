@@ -7,9 +7,8 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { createSchema, listSharesSchema, moveSchema, publishSchema, shareSchema, unshareSchema, updateSchema } from '@yargote/artifacts-contracts';
-import { canonicalResource } from '@yargote/artifacts-contracts/http';
 import { BatchOperationError, createArtifactHttpClient, HttpError, prepareArtifactEdit, prepareBatch } from '@yargote/artifacts-client';
-import { accessToken, login, logout } from './auth.ts';
+import { accessToken, login, logout, serverResource } from './auth.ts';
 import { CredentialStore } from './credentials.ts';
 import { loadOperation, retainOperation, submitOperation, type Mutation } from './operations.ts';
 import { runSkillsCommand } from './skills.ts';
@@ -187,7 +186,7 @@ async function main(): Promise<unknown> {
     finally { store.close(); }
   }
   if (resourceValue === undefined) throw new UsageError('No server is saved. Run artifacts login --server RESOURCE or set ARTIFACTS_SERVER.');
-  const resource = canonicalResource(resourceValue);
+  const resource = serverResource(resourceValue);
   function argument(required = true): string | undefined {
     if (arguments_.length > 1 || (required && arguments_.length !== 1)) throw new UsageError(`${command} requires ${required ? 'one' : 'zero or one'} positional argument`);
     return arguments_[0];

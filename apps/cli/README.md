@@ -11,9 +11,9 @@ Use Node 24 or later. The beta targets macOS and Linux. Windows has not been ver
 Choose one persistent installation:
 
 ```sh
-npm install --global @yargote/artifacts-cli@0.1.0-beta.11
+npm install --global @yargote/artifacts-cli@0.1.0-beta.12
 # Or, with pnpm and an existing global bin directory on PATH:
-pnpm add --global @yargote/artifacts-cli@0.1.0-beta.11
+pnpm add --global @yargote/artifacts-cli@0.1.0-beta.12
 artifacts --version
 ```
 
@@ -22,8 +22,8 @@ If pnpm reports that no global bin directory exists, run `pnpm setup` and reopen
 For one-off execution, pin the same version:
 
 ```sh
-npx --yes @yargote/artifacts-cli@0.1.0-beta.11 --help
-pnpm dlx @yargote/artifacts-cli@0.1.0-beta.11 --help
+npx --yes @yargote/artifacts-cli@0.1.0-beta.12 --help
+pnpm dlx @yargote/artifacts-cli@0.1.0-beta.12 --help
 ```
 
 `@beta` follows future prereleases. Exact versions remain reproducible. No stable `latest` release is part of this beta. An organization's pnpm minimum release age or trust policy can delay a new release. Follow that policy rather than disabling it globally.
@@ -99,7 +99,7 @@ A hostname change requires a new `artifacts login --server RESOURCE`. Credential
 
 `--state-dir DIR` overrides `ARTIFACTS_STATE_DIR`. The default is `~/.local/state/artifacts`. The state directory must be private and owned by the current user. Each state directory has its own saved connection and credential profiles. Credentials and the saved connection share one private database, separate from operation files. Profiles bind credentials to the exact resource. Retained operation paths hash the resource and request ID, so request IDs cannot select filesystem paths.
 
-HTTPS is required except for HTTP on the exact loopback hosts `localhost`, `127.0.0.1`, and `[::1]`. Server URLs cannot contain credentials, a query, or a fragment.
+HTTPS is required except for HTTP on the literal loopback addresses `127.0.0.1` and `[::1]`. The name `localhost` is rejected because it can resolve to another host; use `http://127.0.0.1` instead. This rule covers the server URL, an advertised `artifacts_rest_resource`, and the OAuth endpoints. Server URLs cannot contain credentials, a query, or a fragment.
 
 ## Authentication
 

@@ -1,6 +1,6 @@
 {
   "name": "@yargote/artifacts-cli",
-  "version": "0.1.0-beta.11",
+  "version": "0.1.0-beta.12",
   "private": true,
   "type": "module",
   "artifactsSkills": [
@@ -14,7 +14,7 @@
     "@yargote/artifacts-contracts": "workspace:*",
     "@yargote/artifacts-client": "workspace:*",
     "openid-client": "6.8.8",
-    "zod": "4.6.5"
+    "zod": "4.6.7"
   },
   "license": "MIT",
   "description": "Command-line client for the Artifacts REST API.",

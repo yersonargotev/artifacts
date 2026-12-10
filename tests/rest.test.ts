@@ -180,7 +180,7 @@ test('REST sharing enforces publish-only authority, ownership, artifact binding,
     const signIn = await app.auth.api.signInEmail({ body: { email: 'sharing-guest@example.test', password: app.password }, returnHeaders: true });
     const cookie = signIn.headers.getSetCookie().map((value) => value.split(';')[0]).join('; ');
     const guest = api(app, (await grant({ ...app, cookie }, fullScope)).access_token);
-    for (const [suffix, method, body] of [['', 'GET', undefined], ['', 'POST', command], [`/${share.shareId}`, 'DELETE', { requestId: 'sharing-guest-remove' }]] as const) await error(await guest(`${path}${suffix}`, method, body), 404, 'not_found');
+    for (const [suffix, method, body] of [['', 'GET', undefined], ['', 'POST', command], [`/${share.shareId}`, 'DELETE', { requestId: 'sharing-guest-remove' }]] as const) assert.deepEqual((await error(await guest(`${path}${suffix}`, method, body), 403, 'forbidden')).details, { requiredScopes: ['artifacts:publish'] });
     const remove = { requestId: 'sharing-authority-remove' };
     assert.equal((await publisher(`${path}/${share.shareId}`, 'DELETE', remove)).status, 204);
     const revoked = await fetch(`${app.config.origin}/revoke-all`, { method: 'POST', headers: { cookie: app.cookie, origin: app.config.origin }, redirect: 'manual' });
@@ -232,9 +232,7 @@ test('REST lists published artifacts shared with the caller without the owner pr
     const cookie = signIn.headers.getSetCookie().map((value) => value.split(';')[0]).join('; ');
     const guestToken = (await grant({ ...app, cookie }, fullScope)).access_token;
     const guest = api(app, guestToken);
-    const own = await create('shared-list-guest-own', guest);
-    await publish(own, guest);
-    await share(own, guest);
+    await error(await guest('/artifacts', 'POST', { requestId: 'shared-list-guest-own', snapshot }), 403, 'forbidden');
 
     const response = await guest('/shared');
     assert.equal(response.status, 200);
@@ -444,6 +442,31 @@ test('REST validates HTTP boundaries and complete route-bound commands before st
     const handler = createArtifactRestApp(app.mcpOptions, createArtifactStore(app.db, { access: app.config.access, publishOrigin: 'https://published.example.test' }));
     await error(await handler(new Request('http://attacker.example/mcp/v1/artifacts')), 400, 'invalid_host');
     assert.deepEqual(await (await call('/artifacts')).json(), { items: [], nextCursor: null });
+  } finally { await app.close(); }
+});
+
+test('REST rejects custom metadata nested past 64 levels as invalid input without reporting an error', async () => {
+  const app = await fixture({ transport: 'rest' });
+  try {
+    const reported: unknown[] = [];
+    app.setResourceHandler(createArtifactRestApp(app.mcpOptions, createArtifactStore(app.db, { access: app.config.access, publishOrigin: 'https://published.example.test' }), { reportError: (failure) => reported.push(failure) }));
+    const token = (await grant(app, fullScope)).access_token;
+    const send = (path: string, method: string, body: string) => fetch(`${restBase(app.config.resource)}${path}`, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body });
+    const objects = (depth: number) => '{"a":'.repeat(depth) + '0' + '}'.repeat(depth);
+    const arrays = (depth: number) => '['.repeat(depth) + ']'.repeat(depth);
+    const deep = (custom: string) => `{"metadata":{"title":"Deep","description":"","custom":${custom}},"content":{"kind":"text","text":"x"},"files":[]}`;
+    const created = await send('/artifacts', 'POST', `{"requestId":"depth-64","snapshot":${deep(objects(64))}}`);
+    assert.equal(created.status, 201);
+    const read = await created.json() as ArtifactRead;
+    assert.deepEqual(read.revision.snapshot.metadata.custom, JSON.parse(objects(64)));
+    for (const custom of [objects(65), arrays(65), arrays(10_000)]) {
+      const failure = await error(await send('/artifacts', 'POST', `{"requestId":"depth-create","snapshot":${deep(custom)}}`), 400, 'invalid_input');
+      assert.deepEqual(failure.details.issues, [{ code: 'custom', path: ['snapshot', 'metadata', 'custom'], message: 'Custom metadata can nest at most 64 levels' }]);
+    }
+    await error(await send(`/artifacts/${read.artifactId}`, 'PUT', `{"requestId":"depth-update","artifactId":"${read.artifactId}","expectedRevisionId":"${read.headRevisionId}","snapshot":${deep(objects(10_000))}}`), 400, 'invalid_input');
+    await error(await send('/batch', 'POST', `{"requestId":"depth-batch","operations":[{"op":"create","snapshot":${deep(arrays(10_000))}}]}`), 400, 'invalid_input');
+    assert.equal((await (await api(app, token)('/artifacts')).json() as { items: unknown[] }).items.length, 1);
+    assert.deepEqual(reported, []);
   } finally { await app.close(); }
 });
 
@@ -688,7 +711,7 @@ test('REST ownership, scopes, and central revocation apply before command receip
     const outsider = await grant({ ...app, cookie: outsiderCookie }, fullScope);
     const other = api(app, outsider.access_token);
     for (const path of [`/artifacts/${created.artifactId}`, `/artifacts/${created.artifactId}/history`, `/artifacts/${created.artifactId}/revisions/${created.revision.id}/export`]) await error(await other(path), 404, 'not_found');
-    await error(await other(`/artifacts/${created.artifactId}/publication`, 'PUT', publication), 404, 'not_found');
+    await error(await other(`/artifacts/${created.artifactId}/publication`, 'PUT', publication), 403, 'forbidden');
     const revoked = await fetch(`${app.config.origin}/revoke-all`, { method: 'POST', headers: { cookie: app.cookie, origin: app.config.origin }, redirect: 'manual' });
     assert.equal(revoked.status, 303);
     await error(await call('/artifacts', 'POST', command), 401, 'unauthenticated');
