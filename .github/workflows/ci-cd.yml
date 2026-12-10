@@ -117,6 +117,20 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 7
+      # A failed proof keeps its evidence directory; the retained verifier captures every page at the failure.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          name: browser-evidence-${{ matrix.shard }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            .test-artifacts/*/result.json
+            .test-artifacts/*/*.png
+            .test-artifacts/*/*.aria.yml
+            .test-artifacts/*/retained/result.json
+            .test-artifacts/*/retained/*.png
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7
 
   verify:
     name: Verify drives ${{ matrix.group }}/2
