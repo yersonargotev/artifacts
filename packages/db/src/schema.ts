@@ -70,6 +70,7 @@ export const artifactShare = sqliteTable('artifact_share', {
   value: text('value').notNull(),
   createdBy: text('created_by').notNull().references(() => user.id),
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  notifiedAt: integer('notified_at', { mode: 'timestamp_ms' }),
 }, (table) => [
   uniqueIndex('artifact_share_value_idx').on(table.artifactId, table.kind, table.value),
   index('artifact_share_recipient_idx').on(table.kind, table.value),

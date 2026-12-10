@@ -106,7 +106,7 @@ A share is an `artifact_share` row: `Absent`, `Active`, `Removed`. Removing a sh
 | `Active` | the address's last share is removed | not otherwise admitted | `Removed`; the guest's sessions and OAuth tokens are deleted | `index.ts` `revokeUnadmitted` |
 | `Removed` | `unshare` with a new request ID | — | `not_found`; the panel reports it as confirmed because it read the artifact first | `index.ts` `unshare`, `share.ts` `submitShare` |
 
-The notification has its own outcome: `skipped(disabled)`, `skipped(rate_limited)`, or `requested`. The day budget resets when `date('now')` differs from the stored day, and it is read and written in the share's transaction. The email is sent after the commit and only on a fresh receipt. A lost send stays `requested`, and an exact retry does not resend it.
+The notification has its own outcome: `skipped(disabled)`, `skipped(rate_limited)`, or `requested`. A share's `notified_at` records its last `requested` invitation, and a request before 24 hours have passed on the database clock is `skipped(rate_limited)` with `retryAt` at the end of that window and reserves no budget. The day budget resets when `date('now')` differs from the stored day. Both are read and written in the share's transaction. Removing a share deletes its `notified_at`, so a new share to the same address starts a new window. The email is sent after the commit and only on a fresh receipt. A lost send stays `requested`, and an exact retry does not resend it.
 
 ## Panel login transaction
 
