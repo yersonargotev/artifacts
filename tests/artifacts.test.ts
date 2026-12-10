@@ -5,10 +5,12 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { eq } from 'drizzle-orm';
 import { artifact, artifactCommand, artifactRevision, artifactPublication, artifactShare, publicationGrant, session, user } from '../packages/db/src/schema.ts';
 import { createArtifactStore } from '../packages/artifacts/src/index.ts';
-import { createSchema, moveSchema, projectNameSchema, readSchema, searchSchema, slugSchema, snapshotSchema, type Actor, type Snapshot } from '../packages/contracts/src/index.ts';
+import { createSchema, moveSchema, projectNameSchema, readSchema, searchSchema, slugSchema, snapshotBytes, snapshotSchema, type Actor, type Snapshot } from '../packages/contracts/src/index.ts';
 import { canonicalJson, sha256 } from '../packages/contracts/src/serialization.ts';
 import { openDatabase } from '../packages/db/src/index.ts';
-import { designSnapshot, fixture, grant } from './helpers.ts';
+import { createMcpApp } from '../apps/mcp/src/http.ts';
+import { designSnapshot, fillStorage, fixture, grant } from './helpers.ts';
+import { storageQuotaBytes } from '../packages/artifacts/src/limits.ts';
 
 const snapshot: Snapshot = {
   metadata: { title: 'Revision one', description: 'Original description', custom: { labels: ['retained'], order: 1 } },
@@ -287,8 +289,10 @@ test('projects group case-insensitively, move without new revisions, and vanish 
     const [outsiderSession] = await app.db.select().from(session).where(eq(session.userId, outsider.user.id));
     const other = { ...app.actor, userId: outsider.user.id, sessionId: outsiderSession.id };
     assert.deepEqual(await app.store.projects(other), { items: [] });
-    await assert.rejects(app.store.move(other, { requestId: randomUUID(), artifactId: accented.artifactId, project: null }), { code: 'not_found' });
-    assert.equal((await app.store.create(other, { ...createInput(), project: 'éxito' })).project, 'éxito');
+    await assert.rejects(app.store.move(other, { requestId: randomUUID(), artifactId: accented.artifactId, project: null }), { code: 'forbidden' });
+    const otherStore = createArtifactStore(app.db, { access: { ...app.config.access, ownerEmail: 'projects-other@example.test' }, publishOrigin: 'https://published.example.test' });
+    await assert.rejects(otherStore.move(other, { requestId: randomUUID(), artifactId: accented.artifactId, project: null }), { code: 'not_found' });
+    assert.equal((await otherStore.create(other, { ...createInput(), project: 'éxito' })).project, 'éxito');
   } finally { await app.close(); }
 });
 
@@ -346,7 +350,8 @@ test('slugs are unique per owner and canonical project, and read back by project
     const [outsiderSession] = await app.db.select().from(session).where(eq(session.userId, outsider.user.id));
     const other = { ...app.actor, userId: outsider.user.id, sessionId: outsiderSession!.id };
     await assert.rejects(app.store.read(other, { project: 'Mi-Wiki', slug: 'concepts/rag' }), { code: 'not_found' });
-    assert.equal((await app.store.create(other, { ...createInput(), project: 'Mi-Wiki', slug: 'concepts/rag' })).slug, 'concepts/rag', 'another owner has its own namespace');
+    const otherStore = createArtifactStore(app.db, { access: { ...app.config.access, ownerEmail: 'slugs-other@example.test' }, publishOrigin: 'https://published.example.test' });
+    assert.equal((await otherStore.create(other, { ...createInput(), project: 'Mi-Wiki', slug: 'concepts/rag' })).slug, 'concepts/rag', 'another owner has its own namespace');
   } finally { await app.close(); }
 });
 
@@ -512,7 +517,7 @@ test('MCP share tools share, list, and revoke an owned artifact, and a retry rep
   } finally { await app.close(); }
 });
 
-test('MCP share tools require artifacts:publish and ownership, and reject an invalid email without writing', async () => {
+test('MCP share tools require artifacts:publish, which a guest never gets, and reject an invalid email without writing', async () => {
   const app = await artifactFixture();
   try {
     const owner = await grant(app, allScopes);
@@ -527,22 +532,21 @@ test('MCP share tools require artifacts:publish and ownership, and reject an inv
     ] as const;
 
     const writer = await grant(app, 'openid profile artifacts:read artifacts:write');
-    for (const [name, input] of calls) {
-      const denied = await tool(writer.access_token, name, input);
-      assert.equal(denied.isError, true, name);
-      assert.deepEqual(denied.structuredContent, { error: 'forbidden', message: 'The artifacts:publish scope is required', requiredScope: 'artifacts:publish' }, name);
-    }
+    const deniedPublish = async (token: string) => {
+      for (const [name, input] of calls) {
+        const denied = await tool(token, name, input);
+        assert.equal(denied.isError, true, name);
+        assert.deepEqual(denied.structuredContent, { error: 'forbidden', message: 'The artifacts:publish scope is required', requiredScope: 'artifacts:publish' }, name);
+      }
+    };
+    await deniedPublish(writer.access_token);
 
     const signedUp = await app.auth.api.signUpEmail({ body: { name: 'Shared guest', email: 'guest@example.test', password: app.password } });
     await app.db.update(user).set({ emailVerified: true }).where(eq(user.id, signedUp.user.id));
     await app.db.insert(artifactShare).values({ id: randomUUID(), artifactId: (await app.db.select({ id: artifact.id }).from(artifact).where(eq(artifact.ownerId, app.ownerId)).limit(1))[0]!.id, kind: 'email', value: 'guest@example.test', createdBy: app.ownerId, createdAt: new Date() }).onConflictDoNothing();
     const signIn = await app.auth.api.signInEmail({ body: { email: 'guest@example.test', password: app.password }, returnHeaders: true });
     const guest = await grant({ ...app, cookie: signIn.headers.getSetCookie().map((value) => value.split(';')[0]).join('; ') }, allScopes);
-    for (const [name, input] of calls) {
-      const denied = await tool(guest.access_token, name, input);
-      assert.equal(denied.isError, true, name);
-      assert.deepEqual(denied.structuredContent, { error: 'not_found', message: 'Artifact not found' }, name);
-    }
+    await deniedPublish(guest.access_token);
 
     const invalid = await tool(owner.access_token, 'artifacts_share', { requestId: randomUUID(), artifactId, email: 'not-an-email' });
     assert.equal(invalid.isError, true);
@@ -552,6 +556,30 @@ test('MCP share tools require artifacts:publish and ownership, and reject an inv
   } finally { await app.close(); }
 });
 
+
+test('MCP rejects custom metadata nested past 64 levels as invalid input without reporting an error', async () => {
+  const app = await fixture();
+  try {
+    const reported: unknown[] = [];
+    app.setResourceHandler(createMcpApp(app.mcpOptions, createArtifactStore(app.db, { access: app.config.access, publishOrigin: 'https://published.example.test' }), { reportError: (failure) => reported.push(failure) }));
+    const token = (await grant(app, allScopes)).access_token;
+    const create = async (custom: string) => {
+      const body = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"artifacts_create","arguments":{"requestId":"${randomUUID()}","snapshot":{"metadata":{"title":"Deep","description":"","custom":${custom}},"content":{"kind":"text","text":"x"},"files":[]}}}}`;
+      const response = await fetch(app.config.resource, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${token}`, 'mcp-protocol-version': '2025-11-25' }, body });
+      assert.equal(response.status, 200);
+      const text = await response.text();
+      return JSON.parse(text.startsWith('event:') ? text.split('\n').find((line) => line.startsWith('data:'))!.slice(5) : text).result as { isError?: boolean; content: { text: string }[] };
+    };
+    const arrays = (depth: number) => '['.repeat(depth) + ']'.repeat(depth);
+    assert.equal((await create(arrays(64))).isError, undefined);
+    for (const depth of [65, 10_000]) {
+      const result = await create(arrays(depth));
+      assert.equal(result.isError, true);
+      assert.match(result.content[0]!.text, /Custom metadata can nest at most 64 levels/);
+    }
+    assert.deepEqual(reported, []);
+  } finally { await app.close(); }
+});
 
 test('database constraints reject historical rewrites and cross-artifact pointers', async () => {
   const app = await artifactFixture();
@@ -711,7 +739,8 @@ test('search returns only the caller\'s owned artifacts and authorizes artifacts
     await app.auth.api.signInEmail({ body: { email: 'search-other@example.test', password: app.password } });
     const [outsiderSession] = await app.db.select().from(session).where(eq(session.userId, outsider.user.id));
     const other = { ...app.actor, userId: outsider.user.id, sessionId: outsiderSession!.id };
-    const theirs = await app.store.create(other, { requestId: randomUUID(), snapshot: page('Theirs', 'mango') });
+    const otherStore = createArtifactStore(app.db, { access: { ...app.config.access, ownerEmail: 'search-other@example.test' }, publishOrigin: 'https://published.example.test' });
+    const theirs = await otherStore.create(other, { requestId: randomUUID(), snapshot: page('Theirs', 'mango') });
     await app.store.publish(app.actor, { requestId: randomUUID(), artifactId: mine.artifactId, revisionId: mine.revision.id, expectedPublicationVersion: 0 });
     assert.deepEqual((await app.store.search(app.actor, { query: 'mango' })).items.map((item) => item.artifactId), [mine.artifactId]);
     assert.deepEqual((await app.store.search(other, { query: 'mango' })).items.map((item) => item.artifactId), [theirs.artifactId], 'a shared artifact never appears');
@@ -719,5 +748,51 @@ test('search returns only the caller\'s owned artifacts and authorizes artifacts
     await assert.rejects(app.store.search({ ...app.actor, scopes: ['artifacts:write'] }, { query: 'mango' }), { code: 'forbidden', details: { requiredScope: 'artifacts:read' } });
     await app.db.update(session).set({ expiresAt: new Date(Date.now() - 1) }).where(eq(session.id, app.actor.sessionId));
     await assert.rejects(app.store.search(app.actor, { query: 'mango' }), { code: 'forbidden' });
+  } finally { await app.close(); }
+});
+
+test('MCP create, update, and batch past the storage quota fail with storage_quota and its usage, and deletion frees the space', async () => {
+  const app = await artifactFixture();
+  try {
+    const tokens = await grant(app, allScopes);
+    const tool = (name: string, input: unknown) => mcp(app.config.resource, tokens.access_token, 'tools/call', { name, arguments: input });
+    const free = 4096;
+    const filler = await fillStorage(app, free);
+    const first = await app.store.create(app.actor, createInput());
+    const used = storageQuotaBytes - free + snapshotBytes(snapshot);
+    const large: Snapshot = { ...snapshot, content: { kind: 'text', text: 'x'.repeat(free) } };
+    const expected = { error: 'storage_quota', message: 'Storage quota exceeded', used, requested: snapshotBytes(large), limit: storageQuotaBytes };
+    for (const [name, input] of [
+      ['artifacts_create', { requestId: randomUUID(), snapshot: large }],
+      ['artifacts_update', { requestId: randomUUID(), artifactId: first.artifactId, expectedRevisionId: first.headRevisionId, snapshot: large }],
+      ['artifacts_batch', { requestId: randomUUID(), operations: [{ op: 'create', snapshot: large }] }],
+    ] as const) {
+      const result = await tool(name, input);
+      assert.equal(result.isError, true, name);
+      assert.deepEqual(result.structuredContent, expected, name);
+    }
+    assert.equal((await app.store.list(app.actor)).items.length, 2, 'no refused write committed');
+    const held = await app.store.read(app.actor, { artifactId: filler });
+    await app.store.delete(app.actor, { requestId: randomUUID(), artifactId: filler, expectedRevisionId: held.headRevisionId, expectedPublicationVersion: 0 });
+    assert.equal((await tool('artifacts_create', { requestId: randomUUID(), snapshot: large })).isError, undefined, 'deleting an artifact frees its bytes');
+  } finally { await app.close(); }
+});
+
+test('MCP refuses the 31st write in a minute with rate_limited, keeps reads, and resets in the next window', async (t) => {
+  const app = await artifactFixture();
+  try {
+    const tokens = await grant(app, allScopes);
+    const tool = (name: string, input: unknown) => mcp(app.config.resource, tokens.access_token, 'tools/call', { name, arguments: input });
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    for (let index = 0; index < 30; index++) assert.equal((await tool('artifacts_create', createInput())).isError, undefined);
+    const limited = await tool('artifacts_create', createInput());
+    assert.equal(limited.isError, true);
+    assert.deepEqual(limited.structuredContent, { error: 'rate_limited', message: 'Too many requests', kind: 'write', limit: 30, windowSeconds: 60, retryAfter: 60 });
+    const listed = await tool('artifacts_list', {});
+    assert.equal(listed.isError, undefined, 'reads work after the write limit');
+    assert.equal(listed.structuredContent.items.length, 25);
+    assert.equal((await app.store.list(app.actor, { limit: 50 })).items.length, 30, 'the refused write committed nothing');
+    t.mock.timers.tick(60_000);
+    assert.equal((await tool('artifacts_create', createInput())).isError, undefined, 'the next window accepts writes');
   } finally { await app.close(); }
 });

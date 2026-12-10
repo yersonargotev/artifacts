@@ -364,7 +364,7 @@ Build the optional private server profile with `pnpm build:packages:native`. Its
 
 `OWNER_EMAIL` is required even when email delivery is disabled. Auth, MCP, and panel default to `ALLOW_GUEST_ACCESS=false`. Keep the same value on all three services. The flag is server configuration and requires a service restart or Worker configuration update.
 
-Set `ALLOW_GUEST_ACCESS=true` on all three services to admit the current guest population. A guest must have a current email share or own an artifact. An existing account alone does not qualify. Normal per-artifact sharing and verified-email checks still apply. Invalid flag values fail startup.
+Set `ALLOW_GUEST_ACCESS=true` on all three services to admit the current guest population. A guest must have a current email share. An existing account alone does not qualify, and neither does an owned artifact. A guest gets only the read scopes, so only the owner creates, edits, publishes, and shares. Normal per-artifact sharing and verified-email checks still apply. Invalid flag values fail startup.
 
 Closing the flag suspends other accounts at session and token use. Previously issued browser sessions, publication cookies, authorization codes, access tokens, and refresh tokens do not bypass the policy. Changing the flag does not delete accounts, sessions, shares, or token records. Normal expiry, explicit sign-out, single-use code consumption, and revocation still apply. Reopening the flag rechecks current admission. The owner retains password, email-code, CLI, and MCP access.
 

@@ -57,6 +57,20 @@
       "when": 1795240374833,
       "tag": "0007_revision_metadata",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796682244045,
+      "tag": "0008_share_notified_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796864591611,
+      "tag": "0009_revision_bytes",
+      "breakpoints": true
     }
   ]
 }

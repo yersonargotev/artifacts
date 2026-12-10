@@ -10,7 +10,7 @@ export type ShareSubmission = { outcome: 'confirmed'; result?: ShareResult; noti
 export const shareNotices: Record<ShareNotice, string> = {
   requested: 'Acceso concedido. Aviso por correo solicitado.',
   disabled: 'Acceso concedido. Los avisos por correo no están habilitados.',
-  rate_limited: 'Acceso concedido. Alcanzaste el límite diario de avisos. Podrás solicitar otro a partir de las 00:00 UTC.',
+  rate_limited: 'Acceso concedido. Alcanzaste el límite de avisos (uno por persona cada 24 horas, 100 al día). Podrás solicitar otro más tarde.',
 };
 export const encodeShareCommand = (command: ShareCommand) => new URLSearchParams(Object.entries(command).map(([key, value]) => [key, String(value)]));
 export type ShareView = {
@@ -63,7 +63,7 @@ export async function submitShare(store: Store, actor: Actor, artifactId: string
 }
 
 export async function loadShareView(panel: Pick<Panel, 'artifact'>, store: Pick<Store, 'listShares'>, actor: Actor, artifactId: string) {
-  const [subject, shares] = await Promise.all([
+  const [read, listed] = await Promise.allSettled([
     panel.artifact(actor, { artifactId, includeComparison: false }),
     store.listShares(actor, { artifactId }).then(({ items }) => ({ kind: 'ready' as const, items })).catch((error: unknown) => {
       if (error instanceof ArtifactError) throw error;
@@ -71,6 +71,10 @@ export async function loadShareView(panel: Pick<Panel, 'artifact'>, store: Pick<
       return { kind: 'unavailable' as const };
     }),
   ]);
+  // The artifact read's denial wins, so a guest gets not_found as for a missing artifact, whichever read settles first.
+  if (read.status === 'rejected') throw read.reason;
+  if (listed.status === 'rejected') throw listed.reason;
+  const [subject, shares] = [read.value, listed.value];
   const view: ShareView = {
     artifactId, title: subject.detail.selected.revision.snapshot.metadata.title, published: subject.detail.publication !== null,
     shares, requestIds: { share: crypto.randomUUID(), unshare: Object.fromEntries(shares.kind === 'ready' ? shares.items.map((item) => [item.shareId, crypto.randomUUID()]) : []) },

@@ -81,3 +81,14 @@ appId: com.sparkydevs.artifacts
     visible: ".*HTML body sentinel.*"
     timeout: 30000
 - takeScreenshot: html-dark
+- tapOn: Volver a la lista
+- tapOn: Cuenta
+- extendedWaitUntil:
+    visible: Cerrar sesión
+    timeout: 10000
+- tapOn: Cerrar sesión
+- extendedWaitUntil:
+    visible:
+      id: sign-in
+    timeout: 10000
+- takeScreenshot: signed-out

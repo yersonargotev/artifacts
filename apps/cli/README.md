@@ -11,9 +11,9 @@ Use Node 24 or later. The beta targets macOS and Linux. Windows has not been ver
 Choose one persistent installation:
 
 ```sh
-npm install --global @yargote/artifacts-cli@0.1.0-beta.11
+npm install --global @yargote/artifacts-cli@0.1.0-beta.12
 # Or, with pnpm and an existing global bin directory on PATH:
-pnpm add --global @yargote/artifacts-cli@0.1.0-beta.11
+pnpm add --global @yargote/artifacts-cli@0.1.0-beta.12
 artifacts --version
 ```
 
@@ -22,8 +22,8 @@ If pnpm reports that no global bin directory exists, run `pnpm setup` and reopen
 For one-off execution, pin the same version:
 
 ```sh
-npx --yes @yargote/artifacts-cli@0.1.0-beta.11 --help
-pnpm dlx @yargote/artifacts-cli@0.1.0-beta.11 --help
+npx --yes @yargote/artifacts-cli@0.1.0-beta.12 --help
+pnpm dlx @yargote/artifacts-cli@0.1.0-beta.12 --help
 ```
 
 `@beta` follows future prereleases. Exact versions remain reproducible. No stable `latest` release is part of this beta. An organization's pnpm minimum release age or trust policy can delay a new release. Follow that policy rather than disabling it globally.
@@ -99,7 +99,7 @@ A hostname change requires a new `artifacts login --server RESOURCE`. Credential
 
 `--state-dir DIR` overrides `ARTIFACTS_STATE_DIR`. The default is `~/.local/state/artifacts`. The state directory must be private and owned by the current user. Each state directory has its own saved connection and credential profiles. Credentials and the saved connection share one private database, separate from operation files. Profiles bind credentials to the exact resource. Retained operation paths hash the resource and request ID, so request IDs cannot select filesystem paths.
 
-HTTPS is required except for HTTP on the exact loopback hosts `localhost`, `127.0.0.1`, and `[::1]`. Server URLs cannot contain credentials, a query, or a fragment.
+HTTPS is required except for HTTP on the literal loopback addresses `127.0.0.1` and `[::1]`. The name `localhost` is rejected because it can resolve to another host; use `http://127.0.0.1` instead. This rule covers the server URL, an advertised `artifacts_rest_resource`, and the OAuth endpoints. Server URLs cannot contain credentials, a query, or a fragment.
 
 ## Authentication
 
@@ -281,7 +281,7 @@ A signed-in user whose verified email matches a share can view the published rev
 
 Share and unshare retain the complete normalized command before submission. Recover an uncertain result with `retry REQUEST_ID`. A replay confirms the original operation, so a historical share replay does not restore a revoked grant. An old unshare replay leaves a deliberate new share intact. Run `shares ARTIFACT_ID` to verify current grants.
 
-Share with `--notify` to request one email attempt. Access succeeds when mail is disabled or the owner has used the daily allowance. The JSON result adds `notification.status` as `requested` or `skipped`, with `disabled` or `rate_limited` as the skip reason. `requested` does not confirm delivery. A crash after commit can lose the message. An exact retry preserves the captured flag and never sends a second email. Use a new deliberate command to request another attempt for existing access.
+Share with `--notify` to request one email attempt. Access succeeds when mail is disabled or the owner has used the daily allowance. The JSON result adds `notification.status` as `requested` or `skipped`, with `disabled` or `rate_limited` as the skip reason. `requested` does not confirm delivery. A crash after commit can lose the message. An exact retry preserves the captured flag and never sends a second email. Use a new deliberate command to request another attempt for existing access. Each share gets at most one invitation every 24 hours; an earlier request is skipped as `rate_limited`.
 
 Owners can reserve 100 invitations per UTC day. Revoke, deletion, and failed delivery do not refund reservations. New access is limited to 100 people per artifact and 1000 grants per owner. Existing access remains listable and revocable.
 
@@ -320,7 +320,7 @@ Each invocation resolves one access token for its reads, owner check, and submis
 
 If a response is lost after commit, retry recovers the original receipt. If a conflict occurs, the retained operation remains available for inspection. A new read and a deliberate new command with a new request ID are required to incorporate another writer's changes.
 
-Commands exit with code `1` on failure and print a JSON error to stderr. Server errors preserve their HTTP status, code, and conflict details. Successful JSON stdout contains no progress messages or credentials.
+Commands exit with code `1` on failure and print a JSON error to stderr. Server errors preserve their HTTP status, code, and conflict details. A 429 `rate_limited` error changed nothing. After `details.retryAfter` seconds, `retry REQUEST_ID` sends the same command. A 413 `storage_quota` error reports the owner's `used`, `requested`, and `limit` bytes of retained revisions. Successful JSON stdout contains no progress messages or credentials.
 
 ## License and support
 

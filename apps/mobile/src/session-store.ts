@@ -13,11 +13,12 @@ export interface SecretStorage {
 // iOS keeps Keychain items after the app is deleted, but not AsyncStorage, so a missing marker means a new install.
 const installed = 'installed';
 
-export function createSessionStore({ secrets, storage, cache, refresh, now = Date.now }: {
+export function createSessionStore({ secrets, storage, cache, refresh, revoke, now = Date.now }: {
   secrets: SecretStorage;
   storage: Pick<KeyValueStorage, 'getItem' | 'setItem'>;
   cache: LastSeenCache;
   refresh: (refreshToken: string) => Promise<Tokens>;
+  revoke: (refreshToken: string) => Promise<void>;
   now?: () => number;
 }) {
   let current: Session = { kind: 'checking' };
@@ -78,8 +79,11 @@ export function createSessionStore({ secrets, storage, cache, refresh, now = Dat
       generation += 1;
       refreshing = undefined;
       become(notice === undefined ? { kind: 'signed-out' } : { kind: 'signed-out', notice });
+      const tokens = await readTokens().catch(() => undefined);
       await secrets.deleteItemAsync('tokens');
       await cache.clear();
+      // Sign-out never waits on the network or fails with it. An unreachable server leaves the refresh token valid until it expires.
+      if (tokens?.refreshToken) void revoke(tokens.refreshToken).catch(() => {});
     },
     // One refresh at a time: the provider rotates refresh tokens.
     async accessToken(): Promise<string> {

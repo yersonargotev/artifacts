@@ -27,7 +27,7 @@ Create and update save a complete snapshot. Publication selects an existing revi
 }
 ```
 
-`metadata.title` is required and contains 1 to 256 characters. `metadata.description` is required and accepts up to 8192 characters. `metadata.custom` is optional JSON.
+`metadata.title` is required and contains 1 to 256 characters. `metadata.description` is required and accepts up to 8192 characters. `metadata.custom` is optional JSON nested at most 64 levels of arrays and objects. A deeper value fails input validation.
 
 `content.kind` is `html`, `markdown`, `text`, or `design`. `content.text` is well-formed Unicode. `files` is required and accepts zero to 32 entries.
 
@@ -74,6 +74,8 @@ Lists default to 25 items and allow at most 100 per page. History defaults to 5 
 Create, update, move, and batch require `artifacts:write`. Publication, share, unshare, and the share list require `artifacts:publish`. Reads, lists, projects, history, and export require `artifacts:read`. Ownership and live session checks apply to every operation.
 
 Mutations return their original result for a retry with the same owner-scoped `requestId` and exact arguments. Reuse with different arguments fails. Stale expected revision or publication versions fail with `conflict`.
+
+A create, update, or batch that would take the owner's revisions past 256 MiB fails with `storage_quota`, `used`, `requested`, and `limit`, and commits nothing. Each user has 120 artifact tool calls a minute across MCP and REST, at most 30 of them writes. A call past either limit fails with `rate_limited`, `kind`, `limit`, `windowSeconds`, and `retryAfter` in seconds, and changes nothing.
 
 Export returns a ZIP, not a download URL. It contains `artifact.json`, a content document (`content.json` for `design`), and sorted `files/<path>` entries. Its SHA-256 covers the decoded archive bytes.
 

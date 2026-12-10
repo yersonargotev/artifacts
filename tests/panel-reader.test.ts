@@ -119,8 +119,9 @@ test('workspace and pages isolate owners even for empty searches, status filters
     await app.auth.api.signInEmail({ body: { email: 'panel-other@example.test', password: app.password } });
     const [otherSession] = await app.db.select().from(session).where(eq(session.userId, outsider.user.id));
     const other = { ...actor, userId: outsider.user.id, sessionId: otherSession.id };
-    await store.create(other, { requestId: randomUUID(), snapshot: snapshot('Other title'), project: 'alpha' });
-    await store.create(other, { requestId: randomUUID(), snapshot: snapshot('Other loose') });
+    const otherStore = createArtifactStore(app.db, { ...options, access: { ...options.access, ownerEmail: 'panel-other@example.test' } });
+    await otherStore.create(other, { requestId: randomUUID(), snapshot: snapshot('Other title'), project: 'alpha' });
+    await otherStore.create(other, { requestId: randomUUID(), snapshot: snapshot('Other loose') });
     const own = await panel.library(actor);
     for (const query of [{ q: 'Other' }, { status: 'published' as const }, { scope: { kind: 'unfiled' as const } }]) {
       const result = await panel.library(actor, query);

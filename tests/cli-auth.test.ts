@@ -207,6 +207,25 @@ test('CLI refuses issuer metadata with foreign, plaintext, or credential-bearing
   }
 });
 
+test('CLI allows plain HTTP only on the literal loopback addresses, not on localhost', { timeout: 25_000 }, async (t) => {
+  const { app, directory } = await setup(t);
+  const named = await command(t, app, directory, ['login', '--no-browser', '--server', app.config.resource.replace('127.0.0.1', 'localhost')], {}, false).result;
+  assert.equal(named.code, 1);
+  assert.match(named.stderr, /Use http:\/\/127\.0\.0\.1 instead of localhost/);
+  app.setResourceHandler(async (incoming) => new URL(incoming.url).pathname.startsWith('/.well-known/')
+    ? Response.json({ resource: app.config.resource, authorization_servers: [app.config.issuer.replace('127.0.0.1', 'localhost')] })
+    : app.resourceHandler(incoming));
+  const issuer = await command(t, app, directory, ['login', '--no-browser']).result;
+  assert.equal(issuer.code, 1);
+  assert.match(issuer.stderr, /Invalid authorization server URL in protected resource metadata/);
+  app.setResourceHandler(async (incoming) => new URL(incoming.url).pathname.startsWith('/.well-known/')
+    ? Response.json({ resource: app.config.resource, authorization_servers: [app.config.issuer], artifacts_rest_resource: app.config.resource.replace('127.0.0.1', 'localhost') })
+    : app.resourceHandler(incoming));
+  const relation = await command(t, app, directory, ['login', '--no-browser']).result;
+  assert.equal(relation.code, 1);
+  assert.match(relation.stderr, /Invalid artifacts_rest_resource in protected resource metadata/);
+});
+
 test('CLI never follows a redirect carrying refresh credentials', { timeout: 30_000 }, async (t) => {
   const { app, directory } = await setup(t);
   interceptTokens(app, shortInitialToken);

@@ -2,6 +2,12 @@ import { emailConfiguration, type EmailConfiguration, type EmailEnvironment } fr
 
 export const scopes = ['openid', 'profile', 'offline_access', 'artifacts:read', 'artifacts:write', 'artifacts:publish'] as const;
 export const identityScope = 'artifacts:read';
+export const ownerScopes: readonly string[] = ['artifacts:write', 'artifacts:publish'];
+
+// A display name reaches invitation emails, so line breaks, control characters and bidirectional overrides become spaces.
+const userNameBreaks = /[\p{Cc}\p{Zl}\p{Zp}\u{200e}\u{200f}\u{202a}-\u{202e}\u{2066}-\u{2069}]+/gu;
+export const userNameLimit = 64;
+export const userName = (name: string) => [...name.replace(userNameBreaks, ' ').trim()].slice(0, userNameLimit).join('').trim();
 
 export type Environment = Readonly<Record<string, string | undefined>>;
 type DatabaseEnvironment = { DATABASE_URL: string; DATABASE_AUTH_TOKEN?: string };

@@ -2,13 +2,13 @@ import { createHash } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { betterAuth } from 'better-auth';
 import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
-import { createAdmission } from '@artifacts/db/admission';
+import { createAdmission, type Role } from '@artifacts/db/admission';
 import { authRateStorage } from './rate-limit.ts';
 import { jwt } from 'better-auth/plugins';
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { mcp } from '@better-auth/mcp';
 import { cimd } from '@better-auth/cimd';
-import { scopes, type authConfig } from '@artifacts/config';
+import { ownerScopes, scopes, userName, userNameLimit, type authConfig } from '@artifacts/config';
 import type { Database } from '@artifacts/db';
 import * as schema from '@artifacts/db/schema';
 import type { EmailSender } from '@artifacts/config/email';
@@ -24,6 +24,13 @@ export function createAuth(db: Database, config: ReturnType<typeof authConfig>, 
   const admission = createAdmission(db, config.access);
   const tokenHash = (token: string) => createHash('sha256').update(token).digest('base64url');
   const denied = () => new APIError('FORBIDDEN', { code: 'ACCESS_DENIED', message: 'Account access is disabled' });
+  // Every write of a user row passes here, so sign-up, the email code's first sign-in, and profile updates share one rule.
+  const named = <T extends { name?: string }>(data: T) => {
+    if (data.name === undefined) return;
+    const name = data.name.trim();
+    if (userName(name) !== name) throw new APIError('BAD_REQUEST', { code: 'INVALID_NAME', message: `A name has at most ${userNameLimit} characters and no line breaks or control characters` });
+    return { data: { ...data, name } };
+  };
   return betterAuth({
     appName: 'Artifacts',
     disabledPaths: ['/token', ...(!codes ? emailCodePaths : [])],
@@ -39,14 +46,21 @@ export function createAuth(db: Database, config: ReturnType<typeof authConfig>, 
           const token = await db.select({ userId: schema.oauthRefreshToken.userId }).from(schema.oauthRefreshToken).where(eq(schema.oauthRefreshToken.token, tokenHash(ctx.body.refresh_token))).get();
           if (token && !await admission.user(token.userId)) throw new APIError('BAD_REQUEST', { error: 'invalid_grant', error_description: 'Account access is disabled' });
         }
+        let role: Role | undefined;
         if (ctx.path !== '/sign-out' && !ctx.path.startsWith('/sign-in/') && !emailCodePaths.includes(ctx.path)) {
           const current = await getSessionFromCtx(ctx);
-          if (current && !await admission.user(current.user.id)) {
+          role = current ? await admission.user(current.user.id) : undefined;
+          if (current && !role) {
             if (ctx.path === '/get-session') return ctx.json(null);
             throw denied();
           }
         }
         if (codes) await codes.before(ctx);
+        // Consent decides the scopes of every authorization code, so a guest's consent drops the owner scopes the client asked for.
+        if (ctx.path === '/oauth2/consent' && role === 'guest') {
+          const requested = typeof ctx.body?.scope === 'string' ? ctx.body.scope : new URLSearchParams(String(ctx.body?.oauth_query ?? '')).get('scope') ?? '';
+          return { context: { body: { ...ctx.body, scope: requested.split(' ').filter((scope: string) => scope && !ownerScopes.includes(scope)).join(' ') } } };
+        }
       }),
       after: createAuthMiddleware(async (ctx) => {
         if (ctx.path !== '/oauth2/introspect') return;
@@ -58,6 +72,7 @@ export function createAuth(db: Database, config: ReturnType<typeof authConfig>, 
     rateLimit: { enabled: true, customStorage: authRateStorage(db), customRules: { '/oauth2/introspect': false, ...(codes ? { '/email-otp/send-verification-otp': false, '/sign-in/email-otp': false } : {}) } },
     databaseHooks: {
       ...codes?.databaseHooks,
+      user: { create: { before: async (user) => named(user) }, update: { before: async (user) => named(user) } },
       session: { create: { before: async (session, ctx) => {
         if (!await admission.user(session.userId)) throw denied();
         await codes?.databaseHooks.session.create.before(session, ctx);

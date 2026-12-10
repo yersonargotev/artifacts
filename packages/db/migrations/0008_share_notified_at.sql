@@ -1,0 +1,1 @@
+ALTER TABLE `artifact_share` ADD `notified_at` integer;
