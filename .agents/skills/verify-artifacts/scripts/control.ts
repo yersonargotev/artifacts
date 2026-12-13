@@ -497,7 +497,6 @@ async function drive(feature: Feature) {
             await capture(page, dialog);
             await checkScreen(page, dialog);
             checks.push(dialog);
-            await page.getByRole('dialog').getByLabel('Proyecto', { exact: true }).press('Escape');
             await page.getByRole('dialog').getByRole('button', { name: 'Cancelar', exact: true }).press('Enter');
           }
         }

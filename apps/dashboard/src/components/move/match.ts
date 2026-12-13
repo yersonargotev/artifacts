@@ -6,10 +6,9 @@ const searchable = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, ''
 export function matchProjects(projects: readonly string[], draft: string) {
   const query = searchable(draft.trim());
   const matches = projects.filter((name) => searchable(name).includes(query));
-  const others = projects.filter((name) => !searchable(name).includes(query));
   const parsed = projectNameSchema.safeParse(draft);
   const create = parsed.success && !projects.some((name) => projectKey(name) === projectKey(parsed.data)) ? parsed.data : null;
-  return { matches, others, create, items: [...matches, ...others, ...(create === null ? [] : [create])] };
+  return { matches, create };
 }
 
 export function matchSegments(name: string, draft: string): { text: string; match: boolean }[] {

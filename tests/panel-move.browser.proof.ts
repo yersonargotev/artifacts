@@ -284,11 +284,11 @@ try {
   await dialog.waitFor();
   assert.equal(detail.url(), `${app.dashboard}/artifacts/${report.artifactId}`, 'Mover opens the dialog on the detail page');
   assert.deepEqual(await dialog.locator('.move-subjects li').allTextContents(), ['Informe trimestralOrigen']);
-  assert.equal(await dialog.getByLabel('Proyecto', { exact: true }).inputValue(), 'Origen', 'the dialog starts from the current project');
+  assert.equal(await dialog.getByRole('option', { name: /^Origen/ }).locator('.move-option-current').textContent(), 'Actual', 'the dialog marks the current project');
   await dialog.getByLabel('Proyecto', { exact: true }).fill('Destino del informe');
-  await dialog.getByLabel('Proyecto', { exact: true }).press('Tab');
+  await dialog.getByLabel('Proyecto', { exact: true }).press('Enter');
   await detail.screenshot({ path: join(evidence, 'detail-move-dialog.png'), fullPage: true });
-  await Promise.all([detail.waitForURL(`${app.dashboard}/?project=Destino+del+informe`), dialog.getByRole('button', { name: 'Mover', exact: true }).click()]);
+  await Promise.all([detail.waitForURL(`${app.dashboard}/?project=Destino+del+informe`), dialog.getByRole('button', { name: 'Crear «Destino del informe» y mover', exact: true }).click()]);
   const reading = detail.getByRole('navigation', { name: 'Artefactos', exact: true });
   assert.deepEqual([await reading.locator('.reader-item-title').allTextContents(), await reading.locator('[aria-current=page] .reader-item-title').allTextContents()], [['Informe trimestral'], ['Informe trimestral']], 'the move redirects to the destination reading list with the artifact selected');
   assert.equal(await detail.locator('#reader-title').textContent(), 'Informe trimestral');

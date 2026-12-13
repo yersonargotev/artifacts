@@ -181,10 +181,11 @@ try {
   assert.deepEqual([await publishButton(page).getAttribute('aria-label'), await publishButton(page).getAttribute('title')], ['Publicar rev. 2', 'Publicar rev. 2 (p)'], 'a pending selection offers to publish its head revision and names p in the tooltip');
   assert.equal(await barActions(page).getByRole('link', { name: 'Compartir', exact: true }).getAttribute('href'), `/artifacts/${pending.artifactId}/share`);
   assert.equal(await bar(page).getByRole('search').count() + await bar(page).getByRole('searchbox').count(), 0, 'the top bar holds no search');
-  const view = barActions(page).getByRole('group', { name: 'Ver', exact: true });
-  assert.equal(await view.getByRole('link', { name: 'Ver detalle', exact: true }).getAttribute('href'), `/artifacts/${pending.artifactId}`, 'the Ver group links the detail');
-  const fullscreenButton = view.getByRole('button', { name: 'Pantalla completa', exact: true });
-  assert.deepEqual([await fullscreenButton.getAttribute('aria-keyshortcuts'), await fullscreenButton.getAttribute('title')], ['F', 'Pantalla completa (f)'], 'the Ver group names f on Pantalla completa');
+  assert.equal(await barActions(page).getByRole('group').count(), 0, 'Detalle and Pantalla completa are separate buttons, not a group');
+  const detailLink = barActions(page).getByRole('link', { name: 'Ver detalle', exact: true });
+  assert.deepEqual([await detailLink.getAttribute('href'), await detailLink.locator('svg').count()], [`/artifacts/${pending.artifactId}`, 1], 'Detalle links the detail with the icon that says it leaves read mode');
+  const fullscreenButton = barActions(page).getByRole('button', { name: 'Pantalla completa', exact: true });
+  assert.deepEqual([await fullscreenButton.getAttribute('aria-keyshortcuts'), await fullscreenButton.getAttribute('title')], ['F', 'Pantalla completa (f)'], 'Pantalla completa names f');
   await fullscreenButton.click();
   await page.waitForFunction(() => document.fullscreenElement?.matches('iframe.reader-preview[sandbox="allow-scripts"]'));
   await page.evaluate(() => document.exitFullscreen());
@@ -269,22 +270,8 @@ try {
   checks.push('in read mode the skip link Ir al documento moves focus past the bar and the reading list to the document');
 
   await page.goto(`${app.dashboard}/?project=Lectura`);
-  await list(page).getByRole('link', { name: /^Notas sin publicar/ }).focus();
-  await page.keyboard.press('Tab');
-  const notesMenu = list(page).getByRole('button', { name: 'Acciones de Notas sin publicar', exact: true });
-  assert.equal(await notesMenu.evaluate((element) => element === document.activeElement && !element.closest('a') && Boolean(element.closest('li')?.querySelector(':scope > a[data-reader-item]'))), true, 'Tab from a row reaches its ⋯, a sibling of the row link in the same item');
-  assert.equal(await notesMenu.isVisible(), true, 'the ⋯ shows while its row holds focus');
-  await page.keyboard.press('Enter');
-  const rowMenu = page.getByRole('menu');
-  await rowMenu.waitFor();
-  assert.deepEqual(await rowMenu.getByRole('menuitem').allTextContents(), ['Mover a proyecto…', 'Compartir…', 'Eliminar…']);
-  await page.keyboard.press('j');
-  assert.deepEqual([page.url(), await current(page)], [`${app.dashboard}/?project=Lectura`, ['Borrador con cambios']], 'opening the ⋯ selects no row, and j waits while the menu is open');
-  await page.keyboard.press('Escape');
-  await rowMenu.waitFor({ state: 'hidden' });
-  assert.equal(await notesMenu.evaluate((element) => element === document.activeElement), true, 'Escape returns focus to the ⋯');
-  await capture(page, 'read-row-menu-1440');
-  checks.push('each row has a ⋯ named Acciones de TITLE beside its link, reachable with Tab, opening Mover a proyecto…, Compartir…, and Eliminar… by keyboard without selecting the row or letting j through, and Escape returns focus to it');
+  assert.equal(await list(page).getByRole('button', { name: /^Acciones de/ }).count(), 0, 'rows carry no ⋯; the title in the bar opens the actions');
+  checks.push('rows carry no ⋯, so the title menu in the bar is the one place for an artifact\'s actions');
 
   await page.evaluate(() => { (window as Window & { readerDocument?: string }).readerDocument = 'first'; });
   const sameDocument = () => page.evaluate(() => (window as Window & { readerDocument?: string }).readerDocument === 'first');
@@ -450,22 +437,24 @@ try {
 
   const toMove = await create('Nota para mover', 'Acciones');
   const toDelete = await create('Nota para borrar', 'Acciones');
+  /** Selects the row, then opens the actions from its title in the bar. */
   const openActions = async (title: string) => {
-    await list(page).getByRole('button', { name: `Acciones de ${title}`, exact: true }).focus();
-    await page.keyboard.press('Enter');
-    await page.getByRole('menu').waitFor();
+    await list(page).getByRole('link', { name: new RegExp(`^${title}`) }).click();
+    await barTitle(page).getByRole('heading', { level: 1, name: title, exact: true }).waitFor();
+    await openBarMenu(page);
   };
   await page.goto(`${app.dashboard}/?project=Acciones`);
   await openActions('Nota para mover');
   await page.getByRole('menuitem', { name: 'Mover a proyecto…', exact: true }).press('Enter');
   const moveDialog = page.getByRole('dialog', { name: 'Mover 1 artefacto', exact: true });
   await moveDialog.waitFor();
-  assert.equal(await moveDialog.getByLabel('Proyecto', { exact: true }).inputValue(), 'Acciones', 'the move dialog starts from the row project');
-  await moveDialog.getByLabel('Proyecto', { exact: true }).fill('Destino');
-  await moveDialog.getByLabel('Proyecto', { exact: true }).press('Tab');
-  await Promise.all([page.waitForURL(`${app.dashboard}/?project=Destino`), moveDialog.getByRole('button', { name: 'Mover', exact: true }).click()]);
-  assert.deepEqual([await titles(page), await current(page)], [['Nota para mover'], ['Nota para mover']], 'moving from the ⋯ returns to read mode in the destination project');
-  checks.push('Mover a proyecto… from a row ⋯ opens the move dialog on that artifact and returns to read mode in the destination project');
+  const moveField = moveDialog.getByLabel('Proyecto', { exact: true });
+  assert.equal(await moveDialog.getByRole('option', { name: /^Acciones/ }).locator('.move-option-current').textContent(), 'Actual', 'the move dialog marks the artifact\'s project');
+  await moveField.fill('Destino');
+  await moveField.press('Enter');
+  await Promise.all([page.waitForURL(`${app.dashboard}/?project=Destino`), moveDialog.getByRole('button', { name: 'Crear «Destino» y mover', exact: true }).click()]);
+  assert.deepEqual([await titles(page), await current(page)], [['Nota para mover'], ['Nota para mover']], 'moving from the title menu returns to read mode in the destination project');
+  checks.push('Mover a proyecto… from the title menu opens the move dialog on that artifact and returns to read mode in the destination project');
 
   await page.goto(`${app.dashboard}/?project=Acciones&sort=title`);
   await openActions('Nota para borrar');
@@ -482,22 +471,22 @@ try {
   await page.waitForFunction(() => document.querySelector('#create-here-feedback')?.textContent === 'Comando copiado.');
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), command, 'Copiar comando copies the command');
   await capture(page, 'read-empty-project-1440');
-  checks.push('Eliminar… from a row ⋯ confirms and returns to the same reading list, sort included, without the artifact, and the emptied project shows its create command, which Copiar comando copies');
+  checks.push('Eliminar… from the title menu confirms and returns to the same reading list, sort included, without the artifact, and the emptied project shows its create command, which Copiar comando copies');
 
   await page.goto(`${app.dashboard}/?project=Lectura`);
-  await openActions('Guía publicada');
-  await page.getByRole('menuitem', { name: 'Compartir…', exact: true }).press('Enter');
+  await list(page).getByRole('link', { name: /^Guía publicada/ }).click();
+  await barTitle(page).getByRole('heading', { level: 1, name: 'Guía publicada', exact: true }).waitFor();
+  await barActions(page).getByRole('link', { name: 'Compartir', exact: true }).click();
   const shareDialog = page.getByRole('dialog', { name: 'Compartir', exact: true });
   await shareDialog.getByLabel('Correo electrónico', { exact: true }).fill('guest@example.test');
   await shareDialog.getByRole('button', { name: 'Dar acceso', exact: true }).click();
   await shareDialog.getByText('guest@example.test', { exact: true }).waitFor();
   await shareDialog.getByRole('button', { name: 'Cerrar', exact: true }).click();
   await shareDialog.waitFor({ state: 'hidden' });
-  assert.equal(page.url(), `${app.dashboard}/?project=Lectura`, 'sharing from the ⋯ stays in read mode');
-  assert.equal(await list(page).getByRole('button', { name: 'Acciones de Guía publicada', exact: true }).evaluate((element) => element === document.activeElement), true, 'closing the share dialog returns focus to the ⋯');
+  assert.equal(new URL(page.url()).pathname, '/', 'sharing from the bar stays in read mode');
+  checks.push('Compartir in the bar shares through the dialog and leaves the owner in read mode');
   await page.goto(`${app.dashboard}/`);
   assert.equal(await page.locator('#shared-with-me').count(), 0, 'an owner nobody shared with sees no Compartidos conmigo');
-  checks.push('Compartir… from a row ⋯ shares through the dialog and leaves the owner in read mode with focus back on the ⋯');
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${app.dashboard}/?project=Lectura`);
@@ -674,21 +663,21 @@ try {
   await follow('search Notas', () => plain.getByRole('searchbox', { name: 'Buscar artefactos', exact: true }).press('Enter'));
   assert.deepEqual([drive.at(-1)!.url, drive.at(-1)!.selected, drive.at(-1)!.position], ['/?q=Notas&project=Lectura', ['Notas sin publicar'], '1 de 1']);
   await plain.goto(`${app.dashboard}/?project=Lectura`);
-  assert.equal(await list(plain).getByRole('button', { name: /^Acciones de/ }).count(), 0, 'without JavaScript the ⋯ button gives way to its native menu');
+  assert.equal(await list(plain).locator('.menu-fallback').count(), 0, 'without JavaScript rows carry no native ⋯ either');
   await plain.locator('.reader-sort > summary').click();
   await follow('sort Título Z–A', () => plain.getByRole('navigation', { name: 'Ordenar', exact: true }).getByRole('link', { name: 'Título Z–A', exact: true }).click());
   assert.deepEqual([drive.at(-1)!.url, await titles(plain), drive.at(-1)!.selected, drive.at(-1)!.position], ['/?project=Lectura&sort=title&dir=desc', ['Notas sin publicar', 'Guía publicada', 'Borrador con cambios'], ['Notas sin publicar'], '1 de 3']);
   await plain.goto(`${app.dashboard}/?project=Destino`);
-  await list(plain).locator('details.menu-fallback > summary').click();
-  const fallback = list(plain).getByRole('navigation', { name: 'Acciones de Nota para mover', exact: true });
-  assert.deepEqual(await fallback.getByRole('link').evaluateAll((links) => links.map((link) => [link.textContent, link.getAttribute('href')])), [['Mover a proyecto…', `/move?artifactId=${toMove.artifactId}`], ['Compartir…', `/artifacts/${toMove.artifactId}/share`], ['Eliminar…', `/artifacts/${toMove.artifactId}/delete?return=%2F%3Fproject%3DDestino`]]);
+  await barTitle(plain).locator('details.menu-fallback > summary').click();
+  const fallback = barTitle(plain).getByRole('navigation', { name: 'Acciones de Nota para mover', exact: true });
+  assert.deepEqual(await fallback.getByRole('link').evaluateAll((links) => links.map((link) => [link.textContent, link.getAttribute('href')])), [['Ver detalle', `/artifacts/${toMove.artifactId}`], ['Mover a proyecto…', `/move?artifactId=${toMove.artifactId}`], ['Eliminar…', `/artifacts/${toMove.artifactId}/delete?return=%2F%3Fproject%3DDestino`]]);
   await Promise.all([plain.waitForNavigation(), fallback.getByRole('link', { name: 'Eliminar…', exact: true }).click()]);
   await Promise.all([plain.waitForURL(`${app.dashboard}/?project=Destino`), plain.getByRole('button', { name: 'Eliminar artefacto', exact: true }).click()]);
   assert.equal(await plain.locator('.reader-empty code').textContent(), "artifacts create --snapshot snapshot.json --project 'Destino'");
   assert.equal(await plain.getByRole('button', { name: 'Copiar comando', exact: true }).count(), 0, 'without JavaScript the empty project shows only the command');
   await json('nojs-drive.json', drive);
   await native.close();
-  checks.push('without JavaScript each row, the bar Anterior and Siguiente across page edges, pagination, the status and project filters, the trail picker, the Orden menu, search, Publicar, the bar ⋯ (without Pantalla completa), and a row ⋯ whose Eliminar… returns to the emptied project work through plain links and forms, and the Copiar comando button stays hidden');
+  checks.push('without JavaScript each row, the bar Anterior and Siguiente across page edges, pagination, the status and project filters, the trail picker, the Orden menu, search, Publicar, and the bar ⋯ (without Pantalla completa), whose Eliminar… returns to the emptied project, work through plain links and forms, and the Copiar comando button stays hidden');
 
   const guestAccount = await app.auth.api.signUpEmail({ body: { name: 'Invitada', email: 'guest@example.test', password: app.password } });
   await app.db.update(user).set({ emailVerified: true }).where(eq(user.id, guestAccount.user.id));

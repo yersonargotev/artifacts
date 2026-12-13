@@ -109,7 +109,7 @@ try {
   const mac = process.platform === 'darwin';
   assert.equal(await trigger.locator('kbd').textContent(), mac ? '⌘K' : 'Ctrl K');
   assert.equal(await trigger.getAttribute('aria-keyshortcuts'), mac ? 'Meta+K' : 'Control+K');
-  checks.push('with JavaScript read mode names l, g, j, p for a pending selection, and t in the bar tooltips, f on Pantalla completa in the Ver group and beside it in the title menu, and shows the ⌘K trigger on Buscar artefactos atop the reading list');
+  checks.push('with JavaScript read mode names l, g, j, p for a pending selection, and t in the bar tooltips, f on Pantalla completa in the bar and beside it in the title menu, and shows the ⌘K trigger on Buscar artefactos atop the reading list');
 
   const opener = rowLink(page, 'Guía publicada');
   await opener.focus();

@@ -1,12 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog.tsx';
-import { MoveForm } from './MoveForm.tsx';
+import { MoveForm, type MoveProject } from './MoveForm.tsx';
 import { readMoveTrigger, type MoveSelection } from './trigger.ts';
 
 type Opening = MoveSelection & { requestId: string; trigger: HTMLElement; fallback: HTMLElement | null };
 
 export default function MoveDialog({ projects: encodedProjects }: { projects: string }) {
-  const [projects] = useState<string[]>(() => JSON.parse(encodedProjects));
+  const [projects] = useState<MoveProject[]>(() => JSON.parse(encodedProjects));
   const [opening, setOpening] = useState<Opening | null>(null);
   const [open, setOpen] = useState(false);
   const content = useRef<HTMLDivElement>(null);
@@ -30,7 +30,7 @@ export default function MoveDialog({ projects: encodedProjects }: { projects: st
         <DialogTitle>Mover {opening.artifactIds.length} {opening.artifactIds.length === 1 ? 'artefacto' : 'artefactos'}</DialogTitle>
         <DialogDescription>No crea revisiones ni cambia lo publicado.</DialogDescription>
         <ul className="move-subjects">{opening.items.map((item) => <li key={item.artifactId}>{item.title}<span>{item.project ?? 'Sin proyecto'}</span></li>)}</ul>
-        <MoveForm key={opening.requestId} form={{ artifactIds: opening.artifactIds, requestId: opening.requestId, project: opening.items.length === 1 ? opening.items[0].project ?? '' : '', intent: 'move' }} projects={projects} canRemove={opening.items.some((item) => item.project !== null)} invalid={false} cancel={<DialogClose type="button" className="secondary">Cancelar</DialogClose>} />
+        <MoveForm key={opening.requestId} form={{ artifactIds: opening.artifactIds, requestId: opening.requestId, project: opening.items.length === 1 ? opening.items[0].project ?? '' : '', intent: 'move' }} projects={projects} current={opening.items.length === 1 ? opening.items[0].project : undefined} canRemove={opening.items.some((item) => item.project !== null)} invalid={false} cancel={<DialogClose type="button" className="secondary">Cancelar</DialogClose>} />
       </>}
     </DialogContent>
   </Dialog>;

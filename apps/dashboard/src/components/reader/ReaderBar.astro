@@ -11,7 +11,7 @@ import PublishConfirm from '../PublishConfirm.astro';
 import Icon from '../Icon.astro';
 /**
  * The selected artifact's share of the top bar. Each part carries `data-reader-part`, so a row's template can swap it together with the pane.
- * `title` is the artifact's title as the button of its actions menu. `actions` leads with the Ver group, Ver detalle and Pantalla completa, which the phone leaves to that menu.
+ * `title` is the artifact's title as the button of its actions menu. `actions` leads with Detalle, which leaves read mode for the detail page, and Pantalla completa; the phone leaves both to that menu.
  * The walk hides when the artifact has no neighbor, so a single artifact shows no `1 de 1`.
  * `dock` is the phone's bottom bar, which carries the walk, the Lista button for the sheet, and Compartir.
  * `list` is the reading list without a selection, where a deletion returns.
@@ -54,10 +54,8 @@ const entries: MenuEntry[] = [
   <a class="reader-dock-button" href={shareHref(card.artifactId)} data-share-trigger><Icon name="share" size={18} /><span>Compartir</span></a>
 </div>}
 {part === 'actions' && <div class="reader-actions" data-reader-part="actions">
-  <div class="reader-view" role="group" aria-label="Ver">
-    <a class="reader-view-button" href={detail} aria-label="Ver detalle" title="Ver detalle"><Icon name="info-circle" size={16} /><span class="reader-view-label">Detalle</span></a>
-    <button type="button" class="reader-view-button" title="Pantalla completa (f)" aria-keyshortcuts="F" data-menu-action="fullscreen" data-fullscreen-only><Icon name="arrows-maximize" size={15} /><span class="reader-view-label">Pantalla completa</span></button>
-  </div>
+  <a class="button top-bar-button" href={detail} aria-label="Ver detalle" title="Ver detalle: sale del modo lectura"><span class="top-bar-button-label">Detalle</span><Icon name="external-link" size={15} /></a>
+  <button type="button" class="button top-bar-button" title="Pantalla completa (f)" aria-keyshortcuts="F" data-menu-action="fullscreen" data-fullscreen-only><Icon name="arrows-maximize" size={15} /><span class="top-bar-button-label">Pantalla completa</span></button>
   <a class="button top-bar-button" href={shareHref(card.artifactId)} aria-label="Compartir" title="Compartir" data-share-trigger><Icon name="share" size={15} /><span class="top-bar-button-label">Compartir</span></a>
   {publication.state === 'pending' && <PublicationForm command={{ artifactId: card.artifactId, revisionId: head.revisionId, expectedPublicationVersion: publication.version, requestId: crypto.randomUUID() }} label={`Publicar rev. ${head.sequence}`} returnPath={href} shortcut="p">Publicar<span class="top-bar-button-detail">rev. {head.sequence}</span></PublicationForm>}
   <PublishConfirm card={card} returnPath={href} />

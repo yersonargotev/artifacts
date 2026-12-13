@@ -13,7 +13,7 @@ if (reader?.querySelector('[data-reader-pane]')) {
   const current = () => items.findIndex((item) => item.hasAttribute('aria-current'));
   const byHref = (href: string) => items.find((item) => item.getAttribute('href') === href);
   const byId = (artifactId: string | null | undefined) => artifactId ? items.find((item) => item.dataset.artifactId === artifactId) : undefined;
-  // The Ver group's Pantalla completa shows only where the browser can put the frame in fullscreen.
+  // Pantalla completa shows only where the browser can put the frame in fullscreen.
   if (document.fullscreenEnabled) document.body.dataset.fullscreen = '';
   const fullscreen = () => { if (!document.fullscreenEnabled) return false; void frame().requestFullscreen().catch(() => {}); };
 

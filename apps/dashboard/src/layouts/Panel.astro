@@ -45,6 +45,6 @@ const palette: PaletteData = { artifacts, projects: (workspace?.projects ?? []).
     <main class="panel-main" id="main-content" data-flush={flush ? '' : undefined}><slot /></main>
     {identity && <><Palette data={JSON.stringify(palette)} client:load /><dialog class="publish-dialog" aria-labelledby="publish-dialog-title" data-publish-dialog></dialog></>}
     {share && <ShareDialog client:load />}
-    {move && workspace && <MoveDialog projects={JSON.stringify(workspace.projects.map(({ name }) => name))} client:load />}
+    {move && workspace && <MoveDialog projects={JSON.stringify(workspace.projects.map(({ name, count }) => ({ name, count, tone: tone(name) })))} client:load />}
   </body>
 </html>
