@@ -365,7 +365,8 @@ test('canvasDocument emits an inert source listing when interactive is false', (
 });
 
 test('previewDocument keeps HTML, Markdown, and text bytes and renders a design as a canvas', () => {
-  const shell = (policy: string, body: string) => `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${escapeHtml(policy)}"><meta name="referrer" content="no-referrer"></head><body>${body}</body></html>`;
+  const shell = (policy: string, body: string, head = '') => `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${escapeHtml(policy)}"><meta name="referrer" content="no-referrer">${head}</head><body>${body}</body></html>`;
+  const system = '<style>:root{color-scheme:light dark;background:Canvas;color:CanvasText}</style>';
   const scripts = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
   const inert = scripts.replace("script-src 'unsafe-inline'", "script-src 'none'");
   const read = (content: { kind: 'html' | 'markdown' | 'text'; text: string }) => ({ revision: { snapshot: { content, files: [] } } });
@@ -373,10 +374,10 @@ test('previewDocument keeps HTML, Markdown, and text bytes and renders a design 
   assert.equal(previewDocument(read({ kind: 'html', text: '<h1>Hi</h1>' }), true), shell(scripts, '<h1>Hi</h1>'));
   assert.equal(previewDocument(read({ kind: 'html', text: '<h1>Hi</h1>' })), shell(inert, '<h1>Hi</h1>'), 'an unsupported browser renders the HTML without scripts');
   assert.equal(previewDocument(read({ kind: 'html', text: '<link rel=preconnect href=//x.test><LINK\nrel=preconnect><link/><linked>' })), shell(inert, '<link-inert rel=preconnect href=//x.test><link-inert\nrel=preconnect><link-inert/><linked>'), 'no link element survives in a document without scripts');
-  assert.equal(previewDocument(read({ kind: 'markdown', text: '# <Hi>' }), true), shell(scripts, pre('# <Hi>')));
-  assert.equal(previewDocument(read({ kind: 'text', text: 'a & b' }), true), shell(scripts, pre('a & b')));
+  assert.equal(previewDocument(read({ kind: 'markdown', text: '# <Hi>' }), true), shell(scripts, pre('# <Hi>'), system), 'a source listing follows the system appearance');
+  assert.equal(previewDocument(read({ kind: 'text', text: 'a & b' }), true), shell(scripts, pre('a & b'), system));
   assert.equal(previewDocument({ revision: { snapshot: design } }, true), shell(scripts, canvasDocument(design, true)));
-  assert.equal(previewDocument({ revision: { snapshot: design } }), shell(inert, canvasDocument(design, false)));
+  assert.equal(previewDocument({ revision: { snapshot: design } }), shell(inert, canvasDocument(design, false), system));
 });
 
 test('previewDocument carries the panel theme to the root, the boards, and later switches', () => {
@@ -395,6 +396,8 @@ test('previewDocument carries the panel theme to the root, the boards, and later
   assert(canvas.includes(`event.data?.type === '${frameThemeMessage}'`), 'the canvas forwards a switch to its boards');
   assert(canvas.includes(escapeHtml(`${frameThemeListener};`)), 'each board takes the switches the canvas forwards');
   assert(!previewDocument({ revision: { snapshot: design } }, true).includes(escapeHtml("dataset.theme = '")), 'a publication canvas leaves its boards on the system theme');
+  const published = previewDocument(read({ kind: 'text', text: 'a' }), true);
+  assert(published.includes('<style>:root{color-scheme:light dark;background:Canvas;color:CanvasText}</style>') && !published.includes('<script>'), 'a published source listing follows the system appearance');
 });
 
 async function publishedKind(content: { kind: 'html' | 'markdown'; text: string }) {

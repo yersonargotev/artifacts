@@ -2,7 +2,7 @@ import type { ArtifactRead, SharedRead, Snapshot } from '@yargote/artifacts-cont
 import { canvasDocument } from './canvas.ts';
 import { markdownDocument } from '@artifacts/artifacts/panel/markdown';
 import { frameThemeListener } from '@artifacts/artifacts/panel/theme';
-import type { Theme } from '@artifacts/palette';
+import { colors, type Colors, type Theme } from '@artifacts/palette';
 import { escapeHtml, sourceBlock } from './markup.ts';
 
 export type PublicationUrls = Readonly<{ library: string; project: (name: string) => string; content: string; attachment: (path: string) => string; view: (view: ContentView) => string }>;
@@ -44,14 +44,14 @@ const renderers: Record<Snapshot['content']['kind'], (snapshot: RenderedSnapshot
 
 /**
  * `head` adds markup the panel's preview runs before the content, after the policy.
- * `theme` is the panel's theme. It becomes `data-theme` on the root, which a document with both themes follows, and interactive HTML or a design canvas also takes the theme the panel posts later. A source listing has no colors of its own, so it paints the theme's system colors over the frame's white background.
+ * `theme` is the panel's theme. It becomes `data-theme` on the root, which a document with both themes follows, and interactive HTML or a design canvas also takes the theme the panel posts later. A source listing has no colors of its own, so it paints the system colors of the theme, or of the viewer's system without one, over the frame's white background.
  */
 export function previewDocument(artifact: { revision: { snapshot: RenderedSnapshot } }, interactive = false, head = '', theme?: Theme) {
   const { snapshot } = artifact.revision;
   const body = renderers[snapshot.content.kind](snapshot, interactive, theme);
   const policy = interactive ? framePolicy : framePolicy.replace("script-src 'unsafe-inline'", "script-src 'none'");
   const sourceListing = snapshot.content.kind !== 'html' && (snapshot.content.kind !== 'design' || !interactive);
-  const themeHead = theme === undefined ? '' : `${sourceListing ? `<style>:root{color-scheme:${theme};background:Canvas;color:CanvasText}</style>` : ''}${interactive && !sourceListing ? `<script>${frameThemeListener}</script>` : ''}`;
+  const themeHead = `${sourceListing ? `<style>:root{color-scheme:${theme ?? 'light dark'};background:Canvas;color:CanvasText}</style>` : ''}${interactive && !sourceListing && theme !== undefined ? `<script>${frameThemeListener}</script>` : ''}`;
   return `<!doctype html><html lang="es"${theme === undefined ? '' : ` data-theme="${theme}"`}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${escapeHtml(policy)}"><meta name="referrer" content="no-referrer">${head}${themeHead}</head><body>${body}</body></html>`;
 }
 
@@ -77,6 +77,10 @@ function viewSwitch(current: ContentView, url: PublicationUrls['view']) {
   return `<nav class="view-switch" aria-label="Modo de lectura">${links}</nav>`;
 }
 
+// The header takes the panel's colors, light by default and Grafito when the viewer's system is dark.
+const headerTokens = ({ bg, bgRaised, bgSunken, border, text, text2, accent }: Colors) => `--bg:${bg};--raised:${bgRaised};--sunken:${bgSunken};--line:${border};--text:${text};--muted:${text2};--accent:${accent}`;
+const headerColors = `:root{${headerTokens(colors.light)};color-scheme:light}\n@media(prefers-color-scheme:dark){:root{${headerTokens(colors.dark)};color-scheme:dark}}`;
+
 export function publicationDocument(artifact: ArtifactRead | SharedRead, urls: PublicationUrls, interactive = false, view: ContentView = 'render') {
   const { snapshot } = artifact.revision;
   const owner = 'ownerId' in artifact ? artifact : null;
@@ -92,8 +96,8 @@ export function publicationDocument(artifact: ArtifactRead | SharedRead, urls: P
   const project = projectName === null ? '' : `<nav class="project-navigation" aria-label="Proyecto"><span class="route-separator" aria-hidden="true">/</span><a href="${escapeHtml(urls.project(projectName))}" rel="noreferrer" aria-label="Volver al proyecto ${escapeHtml(projectName)}" title="Volver al proyecto ${escapeHtml(projectName)}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2 -2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2H5a2 2 0 0 1 -2 -2z"/></svg><span>${escapeHtml(projectName)}</span></a><span class="route-separator" aria-hidden="true">/</span></nav>`;
   const metadata = `<dl><dt>Título</dt><dd>${escapeHtml(snapshot.metadata.title)}</dd><dt>Descripción</dt><dd>${escapeHtml(snapshot.metadata.description)}</dd>${snapshot.metadata.custom !== undefined ? `<dt>Metadatos personalizados</dt><dd><pre>${escapeHtml(JSON.stringify(snapshot.metadata.custom, null, 2))}</pre></dd>` : ''}<dt>Artefacto</dt><dd>${escapeHtml(artifact.artifactId)}</dd><dt>Revisión</dt><dd>${escapeHtml(artifact.revision.id)}</dd>${owner ? `<dt>Cliente autor</dt><dd>${escapeHtml(owner.revision.authorClientId)}</dd>` : ''}<dt>Creada</dt><dd>${escapeHtml(artifact.revision.createdAt)}</dd><dt>SHA-256</dt><dd>${escapeHtml(artifact.revision.sha256)}</dd><dt>Versión publicada</dt><dd>${artifact.publication?.version ?? 0}</dd></dl>`;
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(snapshot.metadata.title)} · Artifacts</title><style>
-:root{--bg:#18181b;--raised:#1f1f23;--sunken:#0f0f11;--line:#2e2e34;--text:#ececef;--muted:#a9a9b3;--accent:#8ab4f8}
-*{box-sizing:border-box}body{margin:0;height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--raised);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,'Avenir Next',Avenir,'Segoe UI','Helvetica Neue',Cantarell,Ubuntu,Roboto,Noto,Helvetica,Arial,sans-serif;color-scheme:dark}
+${headerColors}
+*{box-sizing:border-box}body{margin:0;height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--raised);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,'Avenir Next',Avenir,'Segoe UI','Helvetica Neue',Cantarell,Ubuntu,Roboto,Noto,Helvetica,Arial,sans-serif}
 header{min-width:0;position:relative;z-index:1;padding:6px 12px;border-bottom:1px solid var(--line);background:var(--bg)}
 .title-row{display:flex;align-items:center;gap:8px;height:44px;min-width:0}.revision{flex:none;padding:0 4px 0 12px;color:var(--muted);font-size:12px;white-space:nowrap}.revision-short{display:none}
 .home{flex:none;justify-content:center;width:44px;height:44px;border-radius:7px;color:var(--muted);text-decoration:none}.home:hover{background:var(--line);color:var(--text)}.home>svg{flex:none;width:19px;height:19px}
@@ -111,7 +115,7 @@ ${switchStyle}${guestStyle}${notice ? '.static-notice{margin:0 10px 6px 64px;col
 export function previewPage(snapshot: Pick<Snapshot, 'metadata' | 'content' | 'files'>, content: string, interactive: boolean, view: ContentView) {
   const notice = snapshot.content.kind === 'html' && !interactive ? `<p class="static-notice">${staticHtmlNotice}</p>` : '';
   // The notice takes the colors of the app's reader, which sits right above it.
-  const noticeStyle = notice ? '.static-notice{margin:0;padding:6px 16px;border-bottom:1px solid #ccd0da;background:#eff1f5;color:#494c66;font:12px/1.4 system-ui,sans-serif}@media(prefers-color-scheme:dark){.static-notice{border-color:#2e2e34;background:#18181b;color:#a9a9b3}}' : '';
+  const noticeStyle = notice ? `.static-notice{margin:0;padding:6px 16px;border-bottom:1px solid ${colors.light.border};background:${colors.light.bg};color:${colors.light.text2};font:12px/1.4 system-ui,sans-serif}@media(prefers-color-scheme:dark){.static-notice{border-color:${colors.dark.border};background:${colors.dark.bg};color:${colors.dark.text2}}}` : '';
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(snapshot.metadata.title)} · Artifacts</title><style>html,body{height:100%;margin:0}body{display:grid;grid-template-rows:auto minmax(0,1fr)}iframe{display:block;grid-row:2;width:100%;height:100%;border:0;background:white}${noticeStyle}</style></head><body>${notice}<iframe title="Contenido del artefacto" sandbox="${frameSandbox(snapshot, interactive, view)}" referrerpolicy="no-referrer" src="${escapeHtml(content)}"></iframe></body></html>`;
 }
 

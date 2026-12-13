@@ -13,7 +13,8 @@
     "jose": "6.2.12",
     "zod": "4.6.7",
     "@artifacts/config": "workspace:*",
-    "@artifacts/monitoring": "workspace:*"
+    "@artifacts/monitoring": "workspace:*",
+    "@artifacts/palette": "workspace:*"
   },
   "devDependencies": {
     "auth": "1.7.7"
