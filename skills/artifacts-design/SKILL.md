@@ -37,7 +37,7 @@ State the direction in one sentence to the user when you deliver the artifact.
 
 [The starter](templates/starter.html) shows the token roles, the light and dark theme blocks, and how each shared component uses the roles: contextual text and labels, lede, summary strip, pills, expandable rows, panel, note, table, filter bar, and footer. Keep the role names. Set your own values for color, font, radius, and width. Copy only the components the page uses, and restyle them to the direction. Add components the starter lacks.
 
-The starter's values are the Artifacts house look. Ship them unchanged only when the user asks for the house look.
+The starter's values are the Artifacts house look. Ship them unchanged only when the user asks for the house look or for Catppuccin.
 
 The purpose of the artifact sets the composition, whatever the direction:
 
@@ -72,7 +72,7 @@ For the CLI, `<skill-directory>` is the output of `artifacts skills path artifac
 
 ## Color
 
-Build a palette for the direction on the starter's role tokens. [House palette](references/house-palette.md) describes each role and shows the house palette as a worked example.
+Build a palette for the direction on the starter's role tokens. [Catppuccin roles](references/catppuccin.md) describes each role and shows the house palette as a worked example.
 
 - Follow the reader's theme. The panel sets `data-theme` on the root to its own theme, and elsewhere the system theme applies, so keep the starter's two dark blocks: the `prefers-color-scheme` block that skips `[data-theme="light"]` and the `[data-theme="dark"]` block. Define each color once as a token on bare `:root` and redefine only the tokens in both dark blocks. Never write a literal color in a component rule.
 - When the direction or the user calls for a single theme, set its values on bare `:root`, set the matching `color-scheme`, and drop the media blocks.

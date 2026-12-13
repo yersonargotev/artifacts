@@ -61,7 +61,7 @@ SOFTWARE.
 
 ## Catppuccin palette
 
-Adapted in [references/house-palette.md](references/house-palette.md). [Upstream license](https://raw.githubusercontent.com/catppuccin/palette/refs/heads/main/LICENSE).
+Adapted in [references/catppuccin.md](references/catppuccin.md). [Upstream license](https://raw.githubusercontent.com/catppuccin/palette/refs/heads/main/LICENSE).
 
 ```text
 MIT License
