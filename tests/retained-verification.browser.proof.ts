@@ -12,7 +12,7 @@ import type { ArtifactRead } from '../packages/contracts/src/index.ts';
 import { previewDocument, previewPolicy, documentPolicy, publicationDocument } from '../apps/publication/src/document.ts';
 import { escapeHtml } from '../apps/publication/src/markup.ts';
 import { panelPreviewDocument } from '../apps/dashboard/src/preview.ts';
-import { expectedRetainedArchive, verifyRetainedArtifact, type RetainedVerificationConfig } from '../.agents/skills/verify-artifacts/scripts/retained.ts';
+import { clickContent, expectedRetainedArchive, verifyRetainedArtifact, type RetainedVerificationConfig } from '../.agents/skills/verify-artifacts/scripts/retained.ts';
 
 const snapshot = { metadata: { title: 'Retained cost document', description: 'Exact complete snapshot', custom: { retained: true } }, content: { kind: 'html' as const, text: '<h1>Retained revision</h1><button id="change">Change cost</button><output id="total">5.00</output><script>document.querySelector("#change").onclick=()=>document.querySelector("#total").textContent="28.40"</script>' }, files: [{ path: 'nested/bytes.bin', mediaType: 'application/octet-stream', encoding: 'base64' as const, data: 'AAH/' }] };
 const canonical = JSON.stringify(snapshot, (_key, value: unknown) => value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : value);
@@ -138,6 +138,24 @@ describe('browser verifier', { concurrency: 4 }, () => {
     assert.equal(report.publication, 'verified');
     assert.deepEqual(report.viewports, [{ width: 1280, height: 900, panel: mode, publication: mode }, { width: 390, height: 844, panel: mode, publication: mode }]);
     assert.deepEqual(report.attachments, [{ path: 'nested/bytes.bin', bytes: 3, sha256: '26a66b061e8f48f39927c312f25293959729eee95978e2892d49d3512a5cc092' }]);
+  });
+
+  test('a content click that the parent page swallows is sent again, and one that arrives is sent once', async () => {
+    const context = await browser.newContext();
+    try {
+      const page = await context.newPage();
+      // When the pointer first enters the frame, the parent covers it until the press lands there, so the first press never reaches the content.
+      const content = '<button id="change">Change</button><output id="clicks">0</output><script>document.querySelector("#change").onclick=()=>{const clicks=document.querySelector("#clicks");clicks.textContent=String(Number(clicks.textContent)+1)}</script>';
+      for (const swallow of [true, false]) {
+        await page.setContent(`<iframe srcdoc="${escapeHtml(content)}" style="margin:200px 0 0 200px;width:300px;height:100px"></iframe><output id="swallowed">0</output><script>let armed=${swallow};addEventListener("pointerout",()=>{if(!armed)return;armed=false;const cover=document.createElement("div");cover.style.cssText="position:fixed;inset:0";cover.onclick=()=>{cover.remove();document.querySelector("#swallowed").textContent="1"};document.body.append(cover)})</script>`);
+        const frame = page.frameLocator('iframe');
+        await frame.locator('#change').waitFor();
+        await page.mouse.move(10, 10);
+        await clickContent(frame.locator('#change'), 5000);
+        assert.equal(await page.locator('#swallowed').textContent(), swallow ? '1' : '0', swallow ? 'The parent swallows the first press' : 'Nothing swallows the press');
+        assert.equal(await frame.locator('#clicks').textContent(), '1', 'The content receives exactly one click');
+      }
+    } finally { await context.close(); }
   });
 
   test('browser verifier accepts exact legacy srcdoc transport with its original network policy', async () => {

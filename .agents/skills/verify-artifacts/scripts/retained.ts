@@ -186,10 +186,32 @@ async function contentFrame(page: Page, iframe: Locator, sandbox: string) {
   return frame;
 }
 
+/**
+ * Clicks an element inside the content frame and confirms the click reached it.
+ * Playwright reports a click done once its hit check passes, even when the parent page then covers or moves the frame before the press, so the press lands on the panel. A click that never reached the element is sent again; one that did is never repeated, even if the content navigated.
+ */
+export async function clickContent(locator: Locator, timeout: number) {
+  const until = Date.now() + timeout;
+  for (;;) {
+    // The callbacks hold no named functions, because tsx would name them with a helper the page does not have.
+    const listener = await locator.evaluateHandle((element) => {
+      const state = { received: false, controller: new AbortController() };
+      element.ownerDocument.defaultView!.addEventListener('click', (event) => { if (event.isTrusted && element.contains(event.target as Node)) state.received = true; }, { capture: true, signal: state.controller.signal });
+      return state;
+    });
+    await locator.click();
+    const received = await listener.evaluate((state) => { state.controller.abort(); return state.received; }).catch(() => true);
+    await listener.dispose().catch(() => {});
+    if (received) return;
+    assert(Date.now() < until, 'A content click never reached its element');
+    await new Promise((done) => setTimeout(done, 100));
+  }
+}
+
 async function expectations(frame: Frame, values: ContentExpectation[], timeout: number) {
   for (const value of values) {
     const locator = frame.locator(value.selector);
-    if (value.kind === 'click') await locator.click();
+    if (value.kind === 'click') await clickContent(locator, timeout);
     else if (value.kind === 'fill') await locator.fill(value.value);
     else if (value.kind === 'check') await locator.setChecked(value.checked);
     else if (value.kind === 'select') await locator.selectOption(value.values);
