@@ -92,8 +92,8 @@ test('panel runtime recovers when an earlier startup outlives its request', { ti
   } finally { gate.resolve(); await simulator.dispose(); }
 });
 
-// The mcp fault hits a PRAGMA, which is sent once, and the auth fault hits a SELECT, whose retry stalls too.
-for (const [service, faultAt, retries] of [['mcp', 1, 0], ['auth', 3, 1]] as const) {
+// The mcp fault hits the startup foreign key check and the auth fault hits a SELECT. Each read's retry stalls too.
+for (const [service, faultAt, retries] of [['mcp', 1, 1], ['auth', 2, 1]] as const) {
   for (const fault of ['headers', 'body'] as const) {
     test(`${service} Worker recovers in the same environment after stalled database ${fault}`, { timeout: 15_000 }, async () => {
       const source = `import worker from './apps/${service}/src/worker.ts';
@@ -122,11 +122,11 @@ for (const [service, faultAt, retries] of [['mcp', 1, 0], ['auth', 3, 1]] as con
         const origin = await simulator.unsafeGetDirectURL();
         const initial = await fetch(origin, { signal: AbortSignal.timeout(7500) }).then((response) => ({ status: response.status }), (error: Error) => ({ error: error.name }));
         assert.deepEqual(initial, { status: 503 }, 'a stalled dependency must reject instead of keeping startup pending');
-        assert.equal(calls, faultAt + retries, retries ? 'a stalled read is retried once' : 'a stalled PRAGMA is not retried');
+        assert.equal(calls, faultAt + retries, 'a stalled read is retried once');
         const recovered = await fetch(origin, { signal: AbortSignal.timeout(2000) });
         assert.equal(recovered.status, 200);
         assert.deepEqual(await recovered.json(), { status: 'ok' });
-        assert.equal(calls, faultAt + retries + (service === 'auth' ? 4 : 2));
+        assert.equal(calls, faultAt + retries + (service === 'auth' ? 3 : 1));
       } finally {
         gate.resolve();
         for (const heldBody of heldBodies) try { heldBody.close(); } catch {}
@@ -160,7 +160,7 @@ test('a database exchange remains bounded after its invoking Worker request ends
     outboundService: async (request) => {
       const pipeline = await request.json() as Pipeline;
       calls++;
-      if (calls >= 3 && calls <= 42) await gate.promise;
+      if (calls >= 2 && calls <= 41) await gate.promise;
       return WorkerResponse.json(reply(pipeline));
     },
   }));
@@ -171,9 +171,9 @@ test('a database exchange remains bounded after its invoking Worker request ends
     assert.deepEqual(await (await fetch(new URL('/seed', origin))).json(), { seeded: true });
     const outcome = await fetch(new URL('/result', origin), { signal: AbortSignal.timeout(7500) }).then(async (response) => await response.json(), (error: Error) => ({ error: error.name }));
     assert.deepEqual(outcome, { result: Array.from({ length: 20 }, () => 'failed') });
-    assert.equal(calls, 42, 'each stalled read is retried once after its request ends, then fails');
+    assert.equal(calls, 41, 'each stalled read is retried once after its request ends, then fails');
     assert.deepEqual(await (await fetch(origin, { signal: AbortSignal.timeout(2000) })).json(), { healthy: true });
-    assert.equal(calls, 43, 'all concurrency permits remain reusable');
+    assert.equal(calls, 42, 'all concurrency permits remain reusable');
   } finally { gate.resolve(); await simulator.dispose(); }
 });
 
@@ -242,8 +242,8 @@ test('the Worker database transport preserves a supplied fetch and its response 
   try {
     await simulator.ready;
     const origin = await simulator.unsafeGetDirectURL();
-    assert.deepEqual(await (await fetch(origin)).json(), { calls: 2 });
-    assert.equal(calls, 2);
+    assert.deepEqual(await (await fetch(origin)).json(), { calls: 1 });
+    assert.equal(calls, 1);
     const failure = await (await fetch(new URL('/error', origin))).json() as { calls: number; message: string };
     assert.equal(failure.calls, 1);
     assert.match(failure.message, /418/);
@@ -254,18 +254,21 @@ test('the Worker database transport preserves a supplied fetch and its response 
   } finally { await simulator.dispose(); }
 });
 
-test('only a SELECT exchange outside an interactive transaction is retryable', () => {
+test('only a SELECT or foreign key check exchange outside an interactive transaction is retryable', () => {
   const pipeline = (requests: unknown[], baton: string | null = null) => JSON.stringify({ baton, requests });
   const execute = (sql: string) => ({ type: 'execute', stmt: { sql, args: [] } });
   const close = { type: 'close' };
   assert.equal(isRetryableRead(pipeline([execute('select "id" from "artifact"'), close])), true);
   assert.equal(isRetryableRead(pipeline([execute('  SELECT 1')])), true);
+  assert.equal(isRetryableRead(pipeline([execute('PRAGMA foreign_keys'), close])), true, 'the startup foreign key check');
   assert.equal(isRetryableRead(pipeline([{ type: 'batch', batch: { steps: [{ stmt: { sql: 'select 1' } }, { condition: { type: 'ok', step: 0 }, stmt: { sql: 'select 2' } }] } }, close])), true);
   for (const [requests, reason] of [
     [[execute('select 1'), execute('update "artifact" set "slug" = null')], 'a read mixed with a write'],
     [[{ type: 'batch', batch: { steps: [{ stmt: { sql: 'BEGIN DEFERRED' } }, { stmt: { sql: 'select 1' } }, { stmt: { sql: 'COMMIT' } }] } }, close], 'a batch transaction'],
     [[execute('with "recent" as (select 1) select * from "recent"'), close], 'a CTE'],
-    [[execute('PRAGMA foreign_keys'), close], 'a PRAGMA'],
+    [[execute('PRAGMA foreign_keys = ON'), close], 'a PRAGMA that sets foreign keys'],
+    [[execute('PRAGMA user_version = 3'), close], 'a PRAGMA that writes'],
+    [[execute('PRAGMA foreign_keys_list'), close], 'a PRAGMA that only starts with foreign_keys'],
     [[execute('insert into "artifact" select * from "artifact"'), close], 'an INSERT from a SELECT'],
     [[execute('selection'), close], 'a word that only starts with select'],
     [[{ type: 'execute', stmt: { sql_id: 1 } }, close], 'stored SQL'],
