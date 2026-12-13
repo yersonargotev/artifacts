@@ -87,7 +87,7 @@ function matchesSubject(selector: Selector, subject: Subject) {
   const target = selector.slice(lastCombinator + 1);
   return target.some((component) => {
     if (subject === 'document') return component.type === 'class' && component.name === 'reader-document';
-    if (subject === 'overlay') return (component.type === 'class' && ['artifact-menu', 'choice-list', 'top-bar-panel', 'dialog-content', 'combobox-content', 'palette', 'publish-dialog', 'project-picker-popup', 'project-picker-links', 'reader-list'].includes(component.name)) || (component.type === 'attribute' && component.name === 'data-slot' && component.operation?.operator === 'equal' && component.operation.value === 'dropdown-menu-content');
+    if (subject === 'overlay') return (component.type === 'class' && ['artifact-menu', 'choice-list', 'top-bar-panel', 'dialog-content', 'palette', 'publish-dialog', 'project-picker-popup', 'project-picker-links', 'reader-list'].includes(component.name)) || (component.type === 'attribute' && component.name === 'data-slot' && component.operation?.operator === 'equal' && component.operation.value === 'dropdown-menu-content');
     return (component.type === 'class' && component.name === 'brand-mark') || (component.type === 'attribute' && !component.namespace && component.name === 'data-variant' && component.operation?.operator === 'equal' && component.operation.value === 'primary');
   });
 }
@@ -306,7 +306,7 @@ test('effect policy rejects glow, stray gradients, shadows, aliases, and selecto
 
 test('effect policy permits scoped effect tokens and shadow tokens on their subjects', () => {
   assert.deepEqual(stylesheetViolations('effects.css', '[data-variant="primary"]:hover { background: var(--accent-fill) } .brand-mark { background: var(--accent-fill) } .reader-item[aria-current]::before { background: var(--accent) }'), []);
-  for (const selector of ['.artifact-menu', '.choice-list', '.top-bar-panel', '.dialog-content', '.combobox-content', '[data-slot=dropdown-menu-content]']) assert.deepEqual(stylesheetViolations('panel.css', `${selector} { box-shadow: var(--shadow-2) }`), [], selector);
+  for (const selector of ['.artifact-menu', '.choice-list', '.top-bar-panel', '.dialog-content', '[data-slot=dropdown-menu-content]']) assert.deepEqual(stylesheetViolations('panel.css', `${selector} { box-shadow: var(--shadow-2) }`), [], selector);
   assert.deepEqual(stylesheetViolations('panel.css', '.reader-document { box-shadow: var(--shadow-1) }'), []);
   assert.notDeepEqual(stylesheetViolations('panel.css', '.reader-pane { box-shadow: var(--shadow-1) }'), [], 'the reader pane holds the header and the document card, so only the card takes the document shadow');
   assert.deepEqual(stylesheetViolations('panel.css', '.top-bar-icon { box-shadow: none }'), []);

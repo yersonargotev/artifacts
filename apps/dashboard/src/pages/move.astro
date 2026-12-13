@@ -4,6 +4,7 @@ import MovePageForm from '../components/move/MoveForm.tsx';
 import { getRuntime } from '../runtime.ts';
 import { artifactErrorResponse, panelActor } from '../publication.ts';
 import { prepareMovePage } from '../move.ts';
+import { projectTones } from '@artifacts/palette';
 if (!['GET', 'POST'].includes(Astro.request.method)) return new Response('Método no permitido.', { status: 405, headers: { allow: 'GET, POST' } });
 if (!Astro.locals.identity) return new Response('Acceso denegado.', { status: 401 });
 const { panel } = await getRuntime();
@@ -12,6 +13,10 @@ if (page instanceof Response) return page;
 if (page.kind === 'redirect') return Astro.redirect(page.location, 303);
 Astro.response.status = page.status;
 const { form, outcome, subject, freshHref } = page;
+const projects = subject?.workspace.projects ?? [];
+const tone = projectTones(projects);
+const choices = projects.map(({ name, count }) => ({ name, count, tone: tone(name) }));
+const current = subject?.items.length === 1 ? subject.items[0].project : undefined;
 const heading = { confirm: 'Mover a proyecto', partial: 'Cambio de proyecto completado parcialmente', invalid: 'Mover a proyecto', conflict: 'La solicitud cambió', slug_conflict: 'Hay slugs en conflicto', uncertain: 'No pudimos confirmar el cambio de proyecto' }[outcome.kind];
 ---
 <Panel title={heading} workspace={subject?.workspace}>
@@ -33,7 +38,7 @@ const heading = { confirm: 'Mover a proyecto', partial: 'Cambio de proyecto comp
         <ul class="move-conflicts">{outcome.conflicts.map(({ artifactId, slug }) => <li>{subject?.items.find((item) => item.artifactId === artifactId)?.title ?? artifactId} <code>{slug}</code></li>)}</ul>
         <p>Elige otro proyecto o cambia esos slugs antes de mover.</p>
       </div>
-      <MovePageForm data={JSON.stringify({ form, projects: subject?.workspace.projects.map(({ name }) => name) ?? [], canRemove: !subject || subject.items.some(({ project }) => project !== null), invalid: false })} client:load />
+      <MovePageForm data={JSON.stringify({ form, projects: choices, current, canRemove: !subject || subject.items.some(({ project }) => project !== null), invalid: false })} client:load />
     </> : outcome.kind === 'uncertain' ? <>
       <p role="alert">La solicitud pudo haberse completado. Reintenta la misma acción para confirmar el resultado.</p>
       <form method="post" action="/move">
@@ -43,6 +48,6 @@ const heading = { confirm: 'Mover a proyecto', partial: 'Cambio de proyecto comp
         {form.project !== undefined && <input type="hidden" name="project" value={form.project} />}
         <div class="move-actions"><button data-variant="primary" type="submit">Reintentar {form.intent === 'remove' ? 'quitar del proyecto' : 'mover al proyecto'}</button><a class="button secondary" href="/">Cancelar</a></div>
       </form>
-    </> : <MovePageForm data={JSON.stringify({ form, projects: subject?.workspace.projects.map(({ name }) => name) ?? [], canRemove: !subject || subject.items.some(({ project }) => project !== null), invalid: outcome.kind === 'invalid' })} client:load />}
+    </> : <MovePageForm data={JSON.stringify({ form, projects: choices, current, canRemove: !subject || subject.items.some(({ project }) => project !== null), invalid: outcome.kind === 'invalid' })} client:load />}
   </section>
 </Panel>

@@ -1,29 +1,36 @@
 ---
 import type { ArtifactDetail } from '@artifacts/artifacts/panel/model';
 import { isPending, isSelectedPublished } from '@artifacts/artifacts/panel/model';
-import { contentLabels, revisionLabel } from '../../presentation.ts';
+import { absoluteTime, contentLabels, revisionLabel } from '../../presentation.ts';
 import { deleteHref, moveHref, readerHref, shareHref, exportHref, type DetailUrl } from '../../urls.ts';
 import ArtifactMenu from '../ArtifactMenu.tsx';
+import RevisionPicker from './RevisionPicker.tsx';
 import PublicationForm from '../PublicationForm.astro';
 import Icon from '../Icon.astro';
 interface Props { detail: ArtifactDetail; url: DetailUrl }
 const { detail, url } = Astro.props;
 const { revision } = detail.selected;
 const path = `/artifacts/${encodeURIComponent(detail.artifactId)}`;
+// Each link sends what the native form sends, so a revision keeps the tab, the history page, and the comparison.
+const revisionHref = (revisionId: string) => `${path}?${new URLSearchParams({ ...(url.tab === 'preview' ? {} : { tab: url.tab }), ...(url.before === undefined ? {} : { before: String(url.before) }), ...(url.compareTo === undefined ? {} : { compareTo: url.compareTo }), revisionId })}`;
+const choices = JSON.stringify(detail.choices.map((ref) => ({ href: revisionHref(ref.revisionId), sequence: ref.sequence, createdAt: ref.createdAt.toISOString(), date: absoluteTime(ref.createdAt), published: ref.revisionId === detail.publication?.revision.revisionId, head: ref.revisionId === detail.head.revisionId, selected: ref.revisionId === revision.id })));
 const command = { artifactId: detail.artifactId, revisionId: revision.id, expectedPublicationVersion: detail.publication?.version ?? 0, requestId: crypto.randomUUID() };
 ---
 <header class="detail-header">
   <div class="detail-heading">
     <div class="detail-title"><h1>{revision.snapshot.metadata.title}</h1><span class="kind-chip">{contentLabels[revision.snapshot.content.kind]}</span></div>
     <div class="detail-selection">
-      <form class="revision-select" method="get" action={path}>
+      <div class="revision-picker">
+      <RevisionPicker choices={choices} purpose="revision" client:load />
+      <noscript><form class="revision-select" method="get" action={path}>
         {url.tab !== 'preview' && <input type="hidden" name="tab" value={url.tab} />}
         {url.before !== undefined && <input type="hidden" name="before" value={url.before} />}
         {url.compareTo !== undefined && <input type="hidden" name="compareTo" value={url.compareTo} />}
         <label class="sr-only" for="revisionId">Revisión seleccionada</label>
         <select id="revisionId" name="revisionId">{detail.choices.map((ref) => <option value={ref.revisionId} selected={ref.revisionId === revision.id}>{revisionLabel(ref, detail)}</option>)}</select>
         <button class="secondary">Ver revisión</button>
-      </form>
+      </form></noscript>
+      </div>
       <span class="selected-publication">{detail.publication ? `Publicada: revisión ${detail.publication.revision.sequence}` : 'Sin publicar'}</span>
       {isPending(detail) && <span class="status-chip pending-chip">Cambios pendientes</span>}
     </div>

@@ -13,7 +13,6 @@ import ProjectPicker from './ProjectPicker.tsx';
 import type { PickerData } from './picker.ts';
 import ReaderPane from './ReaderPane.astro';
 import ReaderBar from './ReaderBar.astro';
-import RowActions from './RowActions.astro';
 import CreateHere from './CreateHere.astro';
 import { emptyList } from './list-state.ts';
 import { listCookie, listToggle, readListState } from './list-toggle.ts';
@@ -95,7 +94,6 @@ const picker: PickerData = {
               <time datetime={card.head.createdAt.toISOString()} title={absoluteTime(card.head.createdAt)}>{relativeTime(card.head.createdAt, now)}</time>
               <span class="reader-item-meta"><span class="artifact-status" data-state={card.publication.state}>{publicationStates[card.publication.state].label}</span><span>Rev. {card.head.sequence}</span><span class="artifact-kind">{contentLabels[card.kind]}</span></span>
             </a>
-            <RowActions card={card} list={list} />
           </li>)}</ol>
         </div>)}</nav>}
         {shared.length > 0 && <section class="reader-group" id="shared-with-me" aria-labelledby="shared-with-me-heading">

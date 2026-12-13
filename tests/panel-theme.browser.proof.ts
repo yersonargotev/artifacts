@@ -454,6 +454,8 @@ try {
         await page.getByRole('link', { name: 'Mover', exact: true }).press('Enter');
         const dialog = page.getByRole('dialog');
         await dialog.getByLabel('Proyecto', { exact: true }).waitFor();
+        // The search's placeholder is measured once the dialog has finished fading in.
+        await page.waitForFunction(() => { const content = document.querySelector('.dialog-content'); return content !== null && !content.hasAttribute('data-starting-style') && getComputedStyle(content).opacity === '1'; });
         await measure(page, theme, 'move-dialog', 'placeholder', page.locator('body'), 'placeholder');
         await dialog.getByLabel('Proyecto', { exact: true }).fill('New project');
         await page.getByRole('option', { name: 'Crear proyecto «New project»', exact: true }).waitFor();
@@ -520,7 +522,7 @@ try {
     assert.equal(new Set([paint.rest, paint.hover, paint.selected]).size, 3, `${theme} ${width}: rest, hover, and selected reader rows paint differently`);
   }
   await writeFile(join(evidence, 'reader-rows.json'), JSON.stringify(readerStates, null, 1));
-  checks.push('a reader row is 36px in the card at 1440 and 1024 and 55px in the 390 sheet in both themes; rest, hover, and selected paint differently, only the selected row in the sheet carries the 3px indicator over its whole height, and none has a glow; for the pending artifact the bar offers Anterior, Siguiente, the Ver group (Ver detalle, Pantalla completa), Compartir, and Publicar rev. 2 above 760px and Publicar rev. 2 below, where the rows are measured in the list sheet and Anterior, Lista, Siguiente, and Compartir sit in the dock, and its title menu offers Ver detalle, Abrir publicación, Pantalla completa, Mover a proyecto…, and Eliminar…');
+  checks.push('a reader row is 36px in the card at 1440 and 1024 and 55px in the 390 sheet in both themes; rest, hover, and selected paint differently, only the selected row in the sheet carries the 3px indicator over its whole height, and none has a glow; for the pending artifact the bar offers Anterior, Siguiente, Ver detalle, Pantalla completa, Compartir, and Publicar rev. 2 above 760px and Publicar rev. 2 below, where the rows are measured in the list sheet and Anterior, Lista, Siguiente, and Compartir sit in the dock, and its title menu offers Ver detalle, Abrir publicación, Pantalla completa, Mover a proyecto…, and Eliminar…');
   for (const shell of bars) {
     const label = `${shell.theme} ${shell.width} ${shell.page}${shell.scrolled ? ' scrolled' : ''}`;
     const { bar, tokens, title, global, viewport } = shell;

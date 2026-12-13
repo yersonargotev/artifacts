@@ -15,6 +15,25 @@ import { createPublicationApp } from '../apps/publication/src/http.ts';
 import { publishSelectedRevision } from '../apps/dashboard/src/publish.ts';
 import { fixture } from './helpers.ts';
 
+/** The detail header's revision picker and the comparison's picker are menus of links, one per revision. */
+const revisionCaption = (page: Page) => page.locator('.detail-selection .revision-caption').innerText();
+const compareCaption = (page: Page) => page.locator('.comparison .revision-caption').innerText();
+const comparePicker = (page: Page) => page.locator('.comparison .revision-trigger');
+async function pickRevision(page: Page, where: '.detail-selection' | '.comparison', sequence: number) {
+  await page.locator(`${where} .revision-trigger`).click();
+  await page.getByRole('menuitem', { name: new RegExp(`^Revisión ${sequence}(?!\\d)`) }).click();
+}
+/** The search parameters of each link in a picker, in order. */
+async function revisionLinks(page: Page, where: '.detail-selection' | '.comparison') {
+  await page.locator(`${where} .revision-trigger`).click();
+  const menu = page.getByRole('menu');
+  await menu.waitFor();
+  const hrefs = await menu.getByRole('menuitem').evaluateAll((items) => items.map((item) => item.getAttribute('href')!));
+  await page.keyboard.press('Escape');
+  await menu.waitFor({ state: 'hidden' });
+  return hrefs.map((href) => new URL(href, 'http://panel.test').searchParams);
+}
+
 async function assertPreviewInViewport(page: Page) {
   await page.evaluate(() => scrollTo(0, 0));
   const bounds = await page.locator('.preview').evaluate((frame) => {
@@ -378,13 +397,13 @@ try {
   assert.equal(await panel.locator('body').getAttribute('data-review-escaped'), null);
   await panel.keyboard.press('Escape');
   await panel.getByRole('menu').waitFor({ state: 'hidden' });
-  assert.equal(await panel.getByLabel('Revisión seleccionada', { exact: true }).inputValue(), reviewOne.revision.id);
+  assert.equal(await revisionCaption(panel), 'Revisión 1');
   assert.equal(await panel.locator('.selected-publication').innerText(), 'Sin publicar');
   await panel.locator('.detail-tabs').getByRole('link', { name: 'Comparar', exact: true }).press('Enter');
   await panel.locator('#comparison').waitFor();
   const singleRevisionComparison = {
-    forms: await panel.locator('.compare-form').count(),
-    selectors: await panel.getByLabel('Comparar la seleccionada con', { exact: true }).count(),
+    forms: await panel.locator('.compare-form, .comparison .revision-picker').count(),
+    selectors: await comparePicker(panel).count(),
     comparisons: await panel.locator('.content-comparison').count(),
     emptyState: await panel.getByText('No hay otra revisión disponible para comparar.', { exact: true }).count(),
     selfLinks: await panel.getByRole('link', { name: 'Comparar con revisión 1', exact: true }).count(),
@@ -397,31 +416,31 @@ try {
   await panel.goto(`${unpublishedUrl}?tab=compare`);
   const unpublishedComparison = {
     selected: await panel.locator('.artifact-detail').getAttribute('data-revision-id'),
-    target: await panel.getByLabel('Comparar la seleccionada con', { exact: true }).inputValue(),
-    options: await panel.locator('#compareTo option').evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value)),
+    target: await compareCaption(panel),
+    options: (await revisionLinks(panel, '.comparison')).map((params) => params.get('compareTo')),
     contents: await panel.locator('.content-comparison pre').allTextContents(),
   };
   await panel.screenshot({ path: '.test-artifacts/artifact-comparison-unpublished.png', fullPage: true });
   assert.deepEqual({ singleRevisionComparison, unpublishedComparison }, {
     singleRevisionComparison: { forms: 0, selectors: 0, comparisons: 0, emptyState: 1, selfLinks: 0, publicationNotice: 1 },
-    unpublishedComparison: { selected: unpublishedTwo.revision.id, target: unpublishedOne.revision.id, options: [unpublishedOne.revision.id], contents: [unpublishedOne.revision.snapshot.content.text, unpublishedTwo.revision.snapshot.content.text] },
+    unpublishedComparison: { selected: unpublishedTwo.revision.id, target: 'Comparar con revisión 1', options: [unpublishedOne.revision.id], contents: [unpublishedOne.revision.snapshot.content.text, unpublishedTwo.revision.snapshot.content.text] },
   });
-  await Promise.all([panel.waitForURL((url) => url.searchParams.get('compareTo') === unpublishedOne.revision.id), panel.getByRole('button', { name: 'Comparar', exact: true }).press('Enter')]);
+  await Promise.all([panel.waitForURL((url) => url.searchParams.get('compareTo') === unpublishedOne.revision.id), pickRevision(panel, '.comparison', 1)]);
   assert.equal(new URL(panel.url()).searchParams.get('revisionId'), unpublishedTwo.revision.id);
   assert.equal(new URL(panel.url()).searchParams.get('compareTo'), unpublishedOne.revision.id);
   await Promise.all([panel.waitForURL((url) => url.searchParams.get('revisionId') === unpublishedOne.revision.id), panel.getByRole('link', { name: 'Ver revisión 1', exact: true }).press('Enter')]);
   assert.equal(new URL(panel.url()).searchParams.get('compareTo'), null);
-  assert.equal(await panel.getByLabel('Comparar la seleccionada con', { exact: true }).inputValue(), unpublishedTwo.revision.id);
-  assert.deepEqual(await panel.locator('#compareTo option').evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value)), [unpublishedTwo.revision.id]);
+  assert.equal(await compareCaption(panel), 'Comparar con revisión 2');
+  assert.deepEqual((await revisionLinks(panel, '.comparison')).map((params) => params.get('compareTo')), [unpublishedTwo.revision.id]);
   await panel.goto(`${unpublishedUrl}?before=1&tab=compare`);
   assert.equal(await panel.locator('.revision-list li').count(), 0);
-  assert.equal(await panel.getByLabel('Comparar la seleccionada con', { exact: true }).inputValue(), unpublishedOne.revision.id);
+  assert.equal(await compareCaption(panel), 'Comparar con revisión 1');
   await panel.goto(`${unpublishedUrl}?revisionId=${unpublishedTwo.revision.id}&compareTo=${unpublishedTwo.revision.id}&tab=compare`);
-  assert.equal(await panel.getByLabel('Comparar la seleccionada con', { exact: true }).inputValue(), unpublishedOne.revision.id);
+  assert.equal(await compareCaption(panel), 'Comparar con revisión 1');
   assert.equal(await panel.locator('.content-comparison pre').first().innerText(), unpublishedOne.revision.snapshot.content.text);
   assert.equal(await panel.locator('.content-comparison pre').last().innerText(), unpublishedTwo.revision.snapshot.content.text);
   await panel.goto(`${reviewUrl}?revisionId=${reviewOne.revision.id}&compareTo=${reviewOne.revision.id}&tab=compare`);
-  assert.equal(await panel.locator('.compare-form, .content-comparison').count(), 0);
+  assert.equal(await panel.locator('.compare-form, .comparison .revision-picker, .content-comparison').count(), 0);
   assert.equal(await panel.getByText('No hay otra revisión disponible para comparar.', { exact: true }).count(), 1);
   const firstPanelCommand = await panel.locator('.publish-form input').evaluateAll((inputs) => Object.fromEntries(inputs.map((input) => [(input as HTMLInputElement).name, (input as HTMLInputElement).value]))) as Record<string, string>;
   assert.equal(firstPanelCommand.revisionId, reviewOne.revision.id);
@@ -454,8 +473,8 @@ try {
   assert.equal(await panel.locator('.artifact-detail').getAttribute('data-revision-id'), reviewTwo.revision.id);
   assert.equal(await panel.locator('.artifact-detail').getAttribute('data-revision-sha256'), reviewTwo.revision.sha256);
   assert.equal(await panel.locator('.artifact-detail').getAttribute('data-publication-version'), '1');
-  assert.equal(await panel.getByLabel('Revisión seleccionada', { exact: true }).inputValue(), reviewTwo.revision.id);
-  assert.equal(await panel.locator('#revisionId option').first().getAttribute('value'), reviewHead.revision.id);
+  assert.equal(await revisionCaption(panel), 'Revisión 2');
+  assert.equal((await revisionLinks(panel, '.detail-selection'))[0]!.get('revisionId'), reviewHead.revision.id, 'the picker lists the newest revision first');
   assert.equal(await panel.locator('.selected-publication').innerText(), 'Publicada: revisión 1');
   assert.equal(new URL((await panel.locator('.published-revision a').getAttribute('href'))!, dashboard).searchParams.get('revisionId'), reviewOne.revision.id);
   await assertPreviewInViewport(panel);
@@ -486,9 +505,8 @@ try {
   assert.equal(new URL(panel.url()).searchParams.get('before'), '3');
   assert.equal(await panel.locator('.artifact-detail').getAttribute('data-revision-id'), reviewTwo.revision.id);
   assert.equal(await panel.locator('.revision-list li').count(), 2);
-  await panel.getByLabel('Revisión seleccionada', { exact: true }).selectOption(reviewOne.revision.id);
   const selectorGet = panel.waitForRequest((request) => new URL(request.url()).pathname === new URL(reviewUrl).pathname && request.isNavigationRequest());
-  await Promise.all([panel.waitForURL((url) => url.searchParams.get('revisionId') === reviewOne.revision.id), panel.getByRole('button', { name: 'Ver revisión', exact: true }).press('Enter')]);
+  await Promise.all([panel.waitForURL((url) => url.searchParams.get('revisionId') === reviewOne.revision.id), pickRevision(panel, '.detail-selection', 1)]);
   assert.equal((await selectorGet).method(), 'GET');
   assert.equal(new URL(panel.url()).searchParams.get('revisionId'), reviewOne.revision.id);
   assert.equal(new URL(panel.url()).searchParams.get('compareTo'), reviewOne.revision.id);
@@ -504,8 +522,7 @@ try {
   assert.equal(new URL((await panel.getByRole('menuitem', { name: 'Descargar revisión 1', exact: true }).getAttribute('href'))!, dashboard).searchParams.get('revisionId'), reviewOne.revision.id);
   await panel.keyboard.press('Escape');
   await panel.getByRole('menu').waitFor({ state: 'hidden' });
-  await panel.getByLabel('Revisión seleccionada', { exact: true }).selectOption(reviewTwo.revision.id);
-  await Promise.all([panel.waitForURL((url) => url.searchParams.get('revisionId') === reviewTwo.revision.id), panel.getByRole('button', { name: 'Ver revisión', exact: true }).press('Enter')]);
+  await Promise.all([panel.waitForURL((url) => url.searchParams.get('revisionId') === reviewTwo.revision.id), pickRevision(panel, '.detail-selection', 2)]);
   assert.equal(new URL(panel.url()).searchParams.get('before'), '3');
   assert.equal(new URL(panel.url()).searchParams.get('compareTo'), reviewOne.revision.id);
   assert.equal(await panel.locator('.artifact-detail').getAttribute('data-revision-id'), reviewTwo.revision.id);
@@ -523,7 +540,7 @@ try {
   assert.equal(new URL(panel.url()).searchParams.get('compareTo'), null);
   await panel.locator('.detail-tabs').getByRole('link', { name: 'Comparar', exact: true }).press('Enter');
   await panel.locator('#comparison').waitFor();
-  assert.equal(await panel.getByLabel('Comparar la seleccionada con', { exact: true }).inputValue(), reviewHead.revision.id);
+  assert.equal(await compareCaption(panel), `Comparar con revisión ${reviewHead.revision.sequence}`);
   await panel.locator('.detail-tabs').getByRole('link', { name: 'Vista previa', exact: true }).press('Enter');
   await panel.frameLocator('.preview').getByRole('heading', { name: 'Saved review one', exact: true }).waitFor();
   await panel.goto(`${reviewUrl}?revisionId=${reviewTwo.revision.id}&compareTo=${reviewOne.revision.id}`);

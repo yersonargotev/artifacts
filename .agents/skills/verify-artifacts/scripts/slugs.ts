@@ -92,9 +92,9 @@ export async function driveSlugs({ page, panel, directory, firstSnapshot, checks
   await page.locator('.facts-card').getByRole('link', { name: 'Mover', exact: true }).click();
   await page.getByRole('dialog').getByRole('heading', { name: 'Mover 1 artefacto', exact: true }).waitFor();
   await page.getByLabel('Proyecto', { exact: true }).fill('mi-wiki');
-  await page.getByLabel('Proyecto', { exact: true }).press('Tab');
+  await page.getByLabel('Proyecto', { exact: true }).press('Enter');
   const response = page.waitForResponse((candidate) => candidate.request().method() === 'POST' && new URL(candidate.url()).pathname === '/move');
-  await page.getByRole('dialog').getByRole('button', { name: 'Mover', exact: true }).press('Enter');
+  await page.getByRole('dialog').getByRole('button', { name: 'Mover a Mi-Wiki', exact: true }).press('Enter');
   assert.equal((await response).status(), 409, 'The move answers 409');
   await page.getByRole('heading', { level: 1, name: 'Hay slugs en conflicto', exact: true }).waitFor();
   const alert = page.getByRole('alert');

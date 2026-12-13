@@ -5,11 +5,11 @@ import { readMoveSelection } from '../apps/dashboard/src/components/move/trigger
 
 test('project choices preserve partitions and use persisted case folding for creation', () => {
   const projects = ['Alpha', 'Café', 'Checkout · pagos', 'Pagos', 'Zebra'];
-  assert.deepEqual(matchProjects(projects, 'pag'), { matches: ['Checkout · pagos', 'Pagos'], others: ['Alpha', 'Café', 'Zebra'], create: 'pag', items: ['Checkout · pagos', 'Pagos', 'Alpha', 'Café', 'Zebra', 'pag'] });
-  assert.deepEqual(matchProjects(['PAG', 'Pagos'], ' pag '), { matches: ['PAG', 'Pagos'], others: [], create: null, items: ['PAG', 'Pagos'] });
-  assert.deepEqual(matchProjects(['Café', 'Alpha'], 'cafe'), { matches: ['Café'], others: ['Alpha'], create: 'cafe', items: ['Café', 'Alpha', 'cafe'] });
-  assert.deepEqual(matchProjects(['Café', 'Alpha'], 'CAFE\u0301'), { matches: ['Café'], others: ['Alpha'], create: null, items: ['Café', 'Alpha'] });
-  assert.deepEqual(matchProjects(['Alpha'], ' '), { matches: ['Alpha'], others: [], create: null, items: ['Alpha'] });
+  assert.deepEqual(matchProjects(projects, 'pag'), { matches: ['Checkout · pagos', 'Pagos'], create: 'pag' });
+  assert.deepEqual(matchProjects(['PAG', 'Pagos'], ' pag '), { matches: ['PAG', 'Pagos'], create: null });
+  assert.deepEqual(matchProjects(['Café', 'Alpha'], 'cafe'), { matches: ['Café'], create: 'cafe' });
+  assert.deepEqual(matchProjects(['Café', 'Alpha'], 'CAFE\u0301'), { matches: ['Café'], create: null });
+  assert.deepEqual(matchProjects(['Alpha'], ' '), { matches: ['Alpha'], create: null });
   for (const query of ['a\nname', 'x'.repeat(81), '\ud800']) assert.equal(matchProjects([], query).create, null);
 });
 

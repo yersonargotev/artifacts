@@ -78,11 +78,6 @@ async function shareFromReader(page: Page, title: string) {
   await page.getByRole('banner').getByRole('heading', { level: 1, name: title, exact: true }).waitFor();
   await page.getByRole('banner').getByRole('link', { name: 'Compartir', exact: true }).click();
 }
-/** The row's ⋯ shares without selecting the row. */
-async function shareFromRowMenu(page: Page, title: string) {
-  await page.getByRole('navigation', { name: 'Artefactos', exact: true }).getByRole('button', { name: `Acciones de ${title}`, exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Compartir…', exact: true }).click();
-}
 async function close(page: Page) { await dialog(page).getByRole('button', { name: 'Cerrar', exact: true }).click(); await dialog(page).waitFor({ state: 'hidden' }); }
 async function add(page: Page, email: string) {
   await dialog(page).getByLabel('Correo electrónico', { exact: true }).fill(email);
@@ -218,7 +213,8 @@ try {
     assert.equal(await currentPage.getByRole('banner').getByRole('link', { name: 'Compartir', exact: true }).isVisible(), false, 'the 390px top bar leaves Compartir to the dock');
     assert.equal(await currentPage.locator('[data-reader-part=dock]').getByRole('link', { name: 'Compartir', exact: true }).isVisible(), true, 'the 390px dock offers Compartir');
     await currentPage.locator('[data-reader-part=dock]').getByRole('button', { name: /^Lista/ }).click();
-    await shareFromRowMenu(currentPage, 'Sharing proof');
+    await currentPage.getByRole('navigation', { name: 'Artefactos', exact: true }).getByRole('link', { name: /^Sharing proof/ }).click();
+    await currentPage.locator('[data-reader-part=dock]').getByRole('link', { name: 'Compartir', exact: true }).click();
     await opened(currentPage);
     const longEmail = `${'long'.repeat(15)}@${'domain'.repeat(9)}.example.test`;
     await add(currentPage, longEmail);
@@ -232,7 +228,7 @@ try {
     pass(9, '390px read mode entry, long email, and Quitar remain visible without horizontal overflow');
     await currentPage.keyboard.press('Escape');
     await dialog(currentPage).waitFor({ state: 'hidden' });
-    assert.equal(await currentPage.getByRole('navigation', { name: 'Artefactos', exact: true }).getByRole('button', { name: 'Acciones de Sharing proof', exact: true }).evaluate((element) => element === document.activeElement), true, 'Escape returns focus to the row ⋯ that opened the dialog');
+    assert.equal(await currentPage.locator('[data-reader-part=dock]').getByRole('link', { name: 'Compartir', exact: true }).evaluate((element) => element === document.activeElement), true, 'Escape returns focus to the dock Compartir that opened the dialog');
     await capture(currentPage, 'escape');
     await clear(artifact.artifactId);
     const native = await context({ storageState: ownerState, javaScriptEnabled: false });
