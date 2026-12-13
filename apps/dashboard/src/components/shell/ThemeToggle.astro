@@ -12,15 +12,18 @@ const { theme, labeled = false, class: className } = Astro.props;
 </form>
 <script>
   import { bindKeys } from './keys.ts';
+  import { themeFrames, themeFramesOnLoad } from '../../frame-theme.ts';
+  import type { Theme } from '../../theme.ts';
   // With JavaScript the theme flips in place, so the page keeps its scroll, selection, and open disclosures; the form is the fallback.
   const forms = [...document.querySelectorAll<HTMLFormElement>('form[data-theme-cookie]')];
   const flip = (event: SubmitEvent) => {
     event.preventDefault();
     const field = (event.currentTarget as HTMLFormElement).elements.namedItem('theme') as HTMLInputElement;
-    const next = field.value;
+    const next = field.value as Theme;
     const root = document.documentElement;
     root.dataset.theme = next;
     document.cookie = `${forms[0]!.dataset.themeCookie}=${next}; path=/; max-age=31536000; samesite=lax${location.protocol === 'https:' ? '; secure' : ''}`;
+    themeFrames(next);
     for (const form of forms) {
       (form.elements.namedItem('theme') as HTMLInputElement).value = next === 'dark' ? 'light' : 'dark';
       for (const label of form.querySelectorAll<HTMLElement>('[data-theme-label]')) {
@@ -31,5 +34,6 @@ const { theme, labeled = false, class: className } = Astro.props;
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(root).getPropertyValue('--bg').trim());
   };
   for (const form of forms) form.addEventListener('submit', flip);
+  themeFramesOnLoad();
   if (forms[0]) bindKeys({ t: () => forms[0]!.requestSubmit() });
 </script>

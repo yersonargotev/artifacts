@@ -74,7 +74,7 @@ For the CLI, `<skill-directory>` is the output of `artifacts skills path artifac
 
 Build a palette for the direction on the starter's role tokens. [House palette](references/house-palette.md) describes each role and shows the house palette as a worked example.
 
-- Follow the viewer's system theme. Define each color once as a token on bare `:root` and redefine only the tokens in both dark blocks. Never write a literal color in a component rule.
+- Follow the reader's theme. The panel sets `data-theme` on the root to its own theme, and elsewhere the system theme applies, so keep the starter's two dark blocks: the `prefers-color-scheme` block that skips `[data-theme="light"]` and the `[data-theme="dark"]` block. Define each color once as a token on bare `:root` and redefine only the tokens in both dark blocks. Never write a literal color in a component rule.
 - When the direction or the user calls for a single theme, set its values on bare `:root`, set the matching `color-scheme`, and drop the media blocks.
 - Compute the contrast of every pair you ship, in each theme. `--fg`, `--muted`, and each `*-ink` token reach 4.5:1 on `--page`, `--surface`, and their own `*-soft` background. `--control` reaches 3:1. Fix a failing token before saving.
 - Keep `body` on `var(--page)`. Use `--surface` for the objects you set apart, and `--sunken` for table headers and hover.

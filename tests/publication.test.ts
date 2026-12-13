@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { Script } from 'node:vm';
 import { canvasDocument } from '../apps/publication/src/canvas.ts';
 import { markdownPolicy, markdownPreviewSandbox, previewDocument, publicationDocument, staticHtmlNotice } from '../apps/publication/src/document.ts';
+import { frameThemeListener, frameThemeMessage } from '../packages/artifacts/src/panel/theme.ts';
 import { createPublicationApp } from '../apps/publication/src/http.ts';
 import { escapeHtml } from '../apps/publication/src/markup.ts';
 import { snapshotSchema, type ArtifactRead } from '../packages/contracts/src/index.ts';
@@ -376,6 +377,24 @@ test('previewDocument keeps HTML, Markdown, and text bytes and renders a design 
   assert.equal(previewDocument(read({ kind: 'text', text: 'a & b' }), true), shell(scripts, pre('a & b')));
   assert.equal(previewDocument({ revision: { snapshot: design } }, true), shell(scripts, canvasDocument(design, true)));
   assert.equal(previewDocument({ revision: { snapshot: design } }), shell(inert, canvasDocument(design, false)));
+});
+
+test('previewDocument carries the panel theme to the root, the boards, and later switches', () => {
+  const read = (content: { kind: 'html' | 'text'; text: string }) => ({ revision: { snapshot: { content, files: [] } } });
+  const html = previewDocument(read({ kind: 'html', text: '<h1>Hi</h1>' }), true, '', 'dark');
+  assert(html.startsWith('<!doctype html><html lang="es" data-theme="dark"><head>'));
+  assert(html.includes(`<script>${frameThemeListener}</script></head>`), 'a document with scripts takes later switches');
+  assert(!html.includes('name="color-scheme"'), 'HTML keeps its own color-scheme');
+  const inert = previewDocument(read({ kind: 'html', text: '<h1>Hi</h1>' }), false, '', 'light');
+  assert(inert.startsWith('<!doctype html><html lang="es" data-theme="light">') && !inert.includes('<script>'), 'an inert document has no listener');
+  const text = previewDocument(read({ kind: 'text', text: 'a' }), true, '', 'dark');
+  assert(text.includes('<style>:root{color-scheme:dark;background:Canvas;color:CanvasText}</style>'), 'a source listing paints the theme system colors over the white frame');
+  assert(!text.includes('<script>'), 'a source listing reloads on a switch, so it carries no listener');
+  const canvas = previewDocument({ revision: { snapshot: design } }, true, '', 'dark');
+  assert(canvas.includes(escapeHtml("document.documentElement.dataset.theme = 'dark';")), 'each board starts in the panel theme');
+  assert(canvas.includes(`event.data?.type === '${frameThemeMessage}'`), 'the canvas forwards a switch to its boards');
+  assert(canvas.includes(escapeHtml(`${frameThemeListener};`)), 'each board takes the switches the canvas forwards');
+  assert(!previewDocument({ revision: { snapshot: design } }, true).includes(escapeHtml("dataset.theme = '")), 'a publication canvas leaves its boards on the system theme');
 });
 
 async function publishedKind(content: { kind: 'html' | 'markdown'; text: string }) {

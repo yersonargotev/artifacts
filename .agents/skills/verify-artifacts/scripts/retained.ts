@@ -8,6 +8,7 @@ import { artifactReadSchema, decodeFile, type ArtifactRead } from '../../../../p
 import { documentPolicy, frameSandbox, inertPreviewPolicy, markdownPolicy, markdownPreviewSandbox, previewDocument, publicationContent, previewPolicy, supportsInteractiveHtml } from '../../../../apps/publication/src/document.ts';
 import { markdownDocument } from '../../../../packages/artifacts/src/panel/markdown.ts';
 import { panelPreviewDocument } from '../../../../apps/dashboard/src/preview.ts';
+import { isTheme } from '../../../../apps/dashboard/src/theme.ts';
 
 export type ContentExpectation =
   | { kind: 'text'; selector: string; text: string }
@@ -312,9 +313,12 @@ export async function verifyRetainedArtifact(context: BrowserContext, input: Ret
       assert.equal(new URL((await iframe.getAttribute('src'))!, config.panelUrl).href, previewUrl, 'Panel preview URL must pin the exact revision');
       assert.equal(realPreview.url(), previewUrl, 'Actual iframe response must come from the pinned preview URL');
       const { content } = expected.revision.snapshot;
+      // The preview carries the panel theme, which the panel page states on its root.
+      const panelTheme = await panel.locator('html').getAttribute('data-theme');
+      const theme = isTheme(panelTheme) ? panelTheme : undefined;
       await policy(realPreview, content.kind === 'markdown' ? markdownPolicy : report.interactive ? previewPolicy : inertPreviewPolicy, 'Actual iframe preview response', content.kind === 'markdown' ? 'markdown' : 'document');
-      if (content.kind === 'markdown') assert.equal(unwrapWikiLinks((await realPreview.body()).toString()), markdownDocument(content.text, []), 'Actual Markdown preview differs from the expected retained content outside its wiki links');
-      else assert.deepEqual(await realPreview.body(), Buffer.from(panelPreviewDocument(expected, report.interactive)), 'Actual iframe response bytes differ from the expected retained content');
+      if (content.kind === 'markdown') assert.equal(unwrapWikiLinks((await realPreview.body()).toString()), markdownDocument(content.text, [], theme), 'Actual Markdown preview differs from the expected retained content outside its wiki links');
+      else assert.deepEqual(await realPreview.body(), Buffer.from(panelPreviewDocument(expected, report.interactive, theme)), 'Actual iframe response bytes differ from the expected retained content');
       const frame = await contentFrame(panel, iframe, content.kind === 'markdown' ? markdownPreviewSandbox : 'allow-scripts');
       assert.equal(frame.url(), previewUrl, 'Actual content frame must load the exact pinned preview URL');
       const titleMenu = panel.locator('.artifact-title-trigger');

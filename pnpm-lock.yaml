@@ -473,6 +473,9 @@ importers:
       '@artifacts/monitoring':
         specifier: workspace:*
         version: link:../../packages/monitoring
+      '@artifacts/palette':
+        specifier: workspace:*
+        version: link:../../packages/palette
       '@yargote/artifacts-contracts':
         specifier: workspace:*
         version: link:../../packages/contracts

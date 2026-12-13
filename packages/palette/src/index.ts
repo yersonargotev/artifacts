@@ -1,6 +1,8 @@
 export const projectPalette = ['peach', 'teal', 'pink', 'sky', 'lavender', 'flamingo', 'sapphire', 'maroon'] as const;
 export type ProjectTone = typeof projectPalette[number];
-export type ColorScheme = 'dark' | 'light';
+/** The panel's two themes, which the documents it shows take too. */
+export const themes = ['dark', 'light'] as const;
+export type Theme = typeof themes[number];
 
 /** The panel's color tokens, which `apps/dashboard/src/styles/tokens.css` declares as custom properties of the same names in kebab case. */
 export const colors = {
@@ -20,8 +22,8 @@ export const colors = {
     peach: '#9b3902', teal: '#066368', pink: '#992a80', sky: '#045f86', lavender: '#404cbd', flamingo: '#97393d', sapphire: '#056271', maroon: '#b4022c',
     scrim: '#4c4f6966',
   },
-} as const satisfies Record<ColorScheme, Record<string, string> & Record<ProjectTone, string>>;
-export type Colors = (typeof colors)[ColorScheme];
+} as const satisfies Record<Theme, Record<string, string> & Record<ProjectTone, string>>;
+export type Colors = (typeof colors)[Theme];
 
 const toneKey = (name: string) => name.toLowerCase();
 const toneAt = (index: number): ProjectTone => projectPalette[index % projectPalette.length]!;
