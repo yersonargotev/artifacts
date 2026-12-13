@@ -22,7 +22,7 @@ A board script still shares renderer resources with its host. A busy script can 
 
 ## Interaction and authoring
 
-[`canvasDocument`](../../apps/publication/src/canvas.ts) owns drag and wheel pan, cursor-centered zoom, fit, page buttons, and board focus. Focus view uses the declared dimensions and preserves the canvas transform for return. Boards without a page use the first page when pages exist. The canvas ground follows Catppuccin Latte and Mocha. Board documents retain their own styles.
+[`canvasDocument`](../../apps/publication/src/canvas.ts) owns drag and wheel pan, cursor-centered zoom, fit, page buttons, and board focus. Focus view uses the declared dimensions and preserves the canvas transform for return. Boards without a page use the first page when pages exist. The canvas ground follows Catppuccin Latte in light and the panel's Grafito in dark. Board documents retain their own styles.
 
 The [canvas authoring guide](../../skills/artifacts-design/references/canvas.md) records the complete index contract, geometry conventions, directory workflow, and font budget. Fonts remain embedded independently in each board through [`embed-fonts.mjs`](../../skills/artifacts-design/scripts/embed-fonts.mjs). Repeated embedded font bytes count repeatedly toward the shared revision limit.
 

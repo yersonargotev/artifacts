@@ -12,7 +12,7 @@ The `artifacts-design` skill owns document design for both the MCP and CLI skill
 
 The skill bundles Latin subsets of Bricolage Grotesque, Public Sans, JetBrains Mono, and Newsreader under the OFL. `scripts/embed-fonts.mjs` rewrites a page in place with `data:` font faces for the families it names. It is idempotent and refuses output above the 1 MiB revision limit. A typical page gains about 135 KB. The sandbox policy is unchanged. Documents still make no network requests.
 
-The starter template follows the viewer's system theme. Latte is the light theme and Mocha is the dark theme, with Blue as the only accent. Status uses soft fills with darkened ink colors that reach 4.5:1 in Latte. The application shell keeps the decision in [Catppuccin blue application design](catppuccin-blue.md).
+The starter template follows the viewer's system theme. Latte is the light theme and Grafito, the panel's neutral graphite, is the dark theme, with Blue as the only accent. Grafito replaced Mocha on 2026-12-13 so that a house-look artifact read in dark matches the panel around it. Status uses soft fills with darkened ink colors that reach 4.5:1 in Latte. The application shell keeps the decision in [Catppuccin blue application design](catppuccin-blue.md).
 
 `artifacts skills get --full` labels binary files with their size instead of printing their bytes, so loading the design skill does not put font data into an agent's context.
 

@@ -619,7 +619,7 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-
 .reader-pane-empty { align-items: center; justify-content: center; padding: 24px; color: var(--text-2); text-align: center; }
 @media (min-width: 761px) {
   /* One gap separates the window, the card, and the document. The card always measures --wide and the rail only clips it, so neither the rail nor its unfolding moves the document. The rail's look is these properties, which the noscript block in ReadMode.astro resets to the pinned values. */
-  .reader { --g: 12px; --rail: 60px; --wide: 312px; --slot: var(--wide); --clip: none; --label: 1; --chip: 16px; --group-tint: 14%; --row-tint: 12%; grid-template-columns: calc(var(--g) + var(--slot)) minmax(0, 1fr); background: var(--bg-sunken); }
+  .reader { --g: 12px; --rail: 60px; --wide: 312px; --slot: var(--wide); --clip: none; --label: 1; --chip: 16px; --group-tint: var(--group-fill); --row-tint: 12%; grid-template-columns: calc(var(--g) + var(--slot)) minmax(0, 1fr); background: var(--bg-sunken); }
   .reader[data-list="rail"] { --slot: var(--rail); }
   .reader[data-list="rail"]:not([data-open]) { --clip: inset(0 calc(100% - var(--rail)) 0 0 round var(--r-lg)); --label: 0; --chip: 5px; --group-tint: 0%; --row-tint: 0%; }
   .reader[data-list="rail"][data-open] { --clip: inset(-40px -40px -40px 0 round var(--r-lg)); }
