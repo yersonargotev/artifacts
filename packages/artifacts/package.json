@@ -6,7 +6,8 @@
     ".": "./src/index.ts",
     "./panel": "./src/panel/index.ts",
     "./panel/markdown": "./src/panel/markdown.ts",
-    "./panel/model":"./src/panel/model.ts"
+    "./panel/model": "./src/panel/model.ts",
+    "./panel/theme": "./src/panel/theme.ts"
   },
   "dependencies": {
     "@artifacts/config": "workspace:*",

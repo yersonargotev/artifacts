@@ -1,7 +1,6 @@
-import { colors } from '@artifacts/palette';
+import { colors, themes, type Theme } from '@artifacts/palette';
 
-export const themes = ['dark', 'light'] as const;
-export type Theme = typeof themes[number];
+export { themes, type Theme };
 export const themeCookie = 'panel_theme';
 export const isTheme = (value: unknown): value is Theme => themes.some((theme) => theme === value);
 

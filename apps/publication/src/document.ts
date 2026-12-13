@@ -1,6 +1,8 @@
 import type { ArtifactRead, SharedRead, Snapshot } from '@yargote/artifacts-contracts';
 import { canvasDocument } from './canvas.ts';
 import { markdownDocument } from '@artifacts/artifacts/panel/markdown';
+import { frameThemeListener } from '@artifacts/artifacts/panel/theme';
+import type { Theme } from '@artifacts/palette';
 import { escapeHtml, sourceBlock } from './markup.ts';
 
 export type PublicationUrls = Readonly<{ library: string; project: (name: string) => string; content: string; attachment: (path: string) => string; view: (view: ContentView) => string }>;
@@ -33,19 +35,24 @@ export const staticHtmlNotice = 'Vista sin interactividad. Ábrelo en Chrome 152
 const inertHtml = (text: string) => text.replace(/<link(?=[\s/>])/gi, '<link-inert');
 
 type RenderedSnapshot = Pick<Snapshot, 'content' | 'files'>;
-const renderers: Record<Snapshot['content']['kind'], (snapshot: RenderedSnapshot, interactive: boolean) => string> = {
+const renderers: Record<Snapshot['content']['kind'], (snapshot: RenderedSnapshot, interactive: boolean, theme?: Theme) => string> = {
   html: ({ content }, interactive) => interactive ? content.text : inertHtml(content.text),
   markdown: ({ content }) => sourceBlock(content.text),
   text: ({ content }) => sourceBlock(content.text),
   design: canvasDocument,
 };
 
-/** `head` adds markup the panel's preview runs before the content, after the policy. */
-export function previewDocument(artifact: { revision: { snapshot: RenderedSnapshot } }, interactive = false, head = '') {
+/**
+ * `head` adds markup the panel's preview runs before the content, after the policy.
+ * `theme` is the panel's theme. It becomes `data-theme` on the root, which a document with both themes follows, and interactive HTML or a design canvas also takes the theme the panel posts later. A source listing has no colors of its own, so it paints the theme's system colors over the frame's white background.
+ */
+export function previewDocument(artifact: { revision: { snapshot: RenderedSnapshot } }, interactive = false, head = '', theme?: Theme) {
   const { snapshot } = artifact.revision;
-  const body = renderers[snapshot.content.kind](snapshot, interactive);
+  const body = renderers[snapshot.content.kind](snapshot, interactive, theme);
   const policy = interactive ? framePolicy : framePolicy.replace("script-src 'unsafe-inline'", "script-src 'none'");
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${escapeHtml(policy)}"><meta name="referrer" content="no-referrer">${head}</head><body>${body}</body></html>`;
+  const sourceListing = snapshot.content.kind !== 'html' && (snapshot.content.kind !== 'design' || !interactive);
+  const themeHead = theme === undefined ? '' : `${sourceListing ? `<style>:root{color-scheme:${theme};background:Canvas;color:CanvasText}</style>` : ''}${interactive && !sourceListing ? `<script>${frameThemeListener}</script>` : ''}`;
+  return `<!doctype html><html lang="es"${theme === undefined ? '' : ` data-theme="${theme}"`}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${escapeHtml(policy)}"><meta name="referrer" content="no-referrer">${head}${themeHead}</head><body>${body}</body></html>`;
 }
 
 const rendersMarkdown = (snapshot: RenderedSnapshot, view: ContentView) => snapshot.content.kind === 'markdown' && view === 'render';

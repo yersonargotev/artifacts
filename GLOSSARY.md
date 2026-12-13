@@ -30,6 +30,10 @@ _Avoid_: Library list, feed
 The part of read mode that shows one artifact's document with its status, revision and actions.
 _Avoid_: Viewer, preview pane
 
+**Theme**:
+The light or dark look the owner picks in the panel. Documents shown in the panel take it, and pages outside the panel take the device's appearance.
+_Avoid_: Dark mode, light mode (a mode is read mode), color scheme
+
 **Preview grant**:
 A short-lived, single-use permission to read one revision of an artifact on the publication origin.
 _Avoid_: Preview token, signed URL

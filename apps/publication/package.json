@@ -11,6 +11,7 @@
     "@yargote/artifacts-contracts": "workspace:*",
     "jose": "6.2.12",
     "zod": "4.6.7",
-    "@artifacts/monitoring": "workspace:*"
+    "@artifacts/monitoring": "workspace:*",
+    "@artifacts/palette": "workspace:*"
   }
 }

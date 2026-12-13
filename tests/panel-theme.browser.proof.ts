@@ -266,7 +266,8 @@ try {
   const toneProjects = Array.from({ length: projectPalette.length - 1 }, (_, index) => `Tono ${index}`);
   // Long enough to overflow the widest bar, the detail page's, which has no search.
   const longTitle = 'Una guía de lectura con un título tan largo, tan largo y tan detallado que la barra superior tiene que cortarlo con puntos suspensivos en vez de empujar los controles fuera de la pantalla';
-  const html = (heading: string) => `<!doctype html><html lang="en"><meta charset="utf-8"><title>Theme</title><h1>${heading}</h1><p>Preview body.</p></html>`;
+  // The fixture has both themes and the starter's data-theme hook, so its document shows which theme the panel gave it.
+  const html = (heading: string) => `<!doctype html><html lang="en"><meta charset="utf-8"><title>Theme</title><style>:root{color-scheme:light;background:#fff;color:#111}:root[data-theme=dark]{color-scheme:dark;background:#111;color:#eee}</style><h1>${heading}</h1><p>Preview body.</p></html>`;
   const seeds = [
     { title: 'Alpha overview', project: 'Alpha', slug: 'alpha/overview', kind: 'html', publication: 'pending', files: true },
     { title: 'Alpha delivery', project: 'Alpha', slug: 'alpha/delivery', kind: 'markdown', text: '# Alpha delivery\n\nSee [the overview](overview.md) and [a missing page](missing.md).\n', publication: 'current' },
@@ -536,9 +537,9 @@ try {
   }
   await writeFile(join(evidence, 'bar.json'), JSON.stringify(bars, null, 1));
   checks.push('the top bar is fixed at the top, spans the viewport, and is 56px at 1440 and 1024 and 52px at 390 in both themes, before and after scrolling, on --bg that equals theme-color; its title stays visible and cuts a long title with an ellipsis; it shows search, theme, tools, and account above 1180px and a search icon and account below, where Mi cuenta holds the theme and tools help; the tools and account panels open inside the viewport, measure every text node, and close on Escape');
-  assert.deepEqual(previews.light, previews.dark, 'The sandboxed preview keeps its own document background in both panel themes');
-  assert.equal((previews.dark as { iframe: string }).iframe, 'rgb(255, 255, 255)');
-  checks.push(`the preview iframe keeps a white background and its own document in both themes: ${JSON.stringify(previews.dark)}`);
+  assert.deepEqual(previews.dark, { iframe: 'rgb(255, 255, 255)', document: ['dark', 'rgb(17, 17, 17)', 'rgb(238, 238, 238)', 'dark'] }, 'The preview document takes the dark panel theme through data-theme');
+  assert.deepEqual(previews.light, { iframe: 'rgb(255, 255, 255)', document: ['light', 'rgb(255, 255, 255)', 'rgb(17, 17, 17)', 'light'] }, 'The preview document takes the light panel theme through data-theme');
+  checks.push(`the preview iframe keeps a white background, and its document follows the panel theme through data-theme: ${JSON.stringify(previews)}`);
 
   const failing = measured.filter((row) => row.ratio < minimum);
   const summary = Object.fromEntries(themes.map((theme) => {
@@ -586,6 +587,40 @@ try {
   await page.reload();
   assert.deepEqual(await theme(), ['dark', '#18181b']);
   checks.push('with JavaScript the toggle flips the theme in place, keeps the selection, writes the cookie, and survives reload and navigation');
+
+  // The open preview follows a switch: a Markdown frame reloads in the new theme, and an interactive HTML frame switches in place.
+  const frameTheme = (selector: string) => page.frameLocator(selector).locator('html').evaluate((element) => [element.getAttribute('data-theme'), getComputedStyle(element).backgroundColor]);
+  const until = async (selector: string, expected: (string | null)[], message: string) => {
+    let last: unknown;
+    for (const deadline = Date.now() + 10_000; Date.now() < deadline; await page.waitForTimeout(100)) {
+      last = await frameTheme(selector).catch((error: Error) => error.message);
+      if (JSON.stringify(last) === JSON.stringify(expected)) return;
+    }
+    assert.deepEqual(last, expected, message);
+  };
+  await page.frameLocator('iframe.preview').locator('h1').waitFor();
+  await until('iframe.preview', ['dark', 'rgb(24, 24, 27)'], 'A Markdown preview opens in the dark panel theme');
+  await page.getByRole('button', { name: 'Cambiar a tema claro', exact: true }).click();
+  await until('iframe.preview', ['light', 'rgb(255, 255, 255)'], 'A Markdown preview reloads in the light panel theme');
+  await page.goto(`${instance.panel}/?project=Alpha&artifact=${overview}`);
+  await settle(page);
+  await page.frameLocator('[data-reader-frame]').locator('h1').waitFor();
+  await until('[data-reader-frame]', ['light', 'rgb(255, 255, 255)'], 'An HTML preview opens in the light panel theme');
+  const previewFrame = page.frames().find((frame) => frame.url().includes('/preview'))!;
+  await previewFrame.evaluate(() => { (window as Window & { kept?: boolean }).kept = true; });
+  await page.keyboard.press('t');
+  await until('[data-reader-frame]', ['dark', 'rgb(17, 17, 17)'], 'An HTML preview switches to the dark panel theme');
+  assert.equal(await previewFrame.evaluate(() => (window as Window & { kept?: boolean }).kept), true, 'An interactive HTML preview switches theme without a reload');
+  await page.evaluate(() => { document.cookie = 'panel_theme=light; path=/'; const frame = document.querySelector<HTMLIFrameElement>('[data-reader-frame]')!; frame.setAttribute('src', frame.getAttribute('src')!); });
+  await until('[data-reader-frame]', ['dark', 'rgb(17, 17, 17)'], 'An HTML preview that loads under the old cookie takes the panel theme once it loads');
+  await page.evaluate(() => { document.cookie = 'panel_theme=dark; path=/'; });
+  await page.goto(`${instance.panel}/?project=Alpha&artifact=${encodeURIComponent(ids['Alpha notes']!)}`);
+  await settle(page);
+  const listing = page.frameLocator('[data-reader-frame]').locator('body');
+  await listing.locator('pre').waitFor();
+  const listingRows = await listing.evaluate(textContrast, 'text' as Mode);
+  assert(listingRows.length > 0 && listingRows.every((row) => row.ratio >= 4.5), `A text listing reads in the dark panel theme: ${JSON.stringify(listingRows)}`);
+  checks.push('the open preview follows the toggle: a Markdown frame reloads in the new theme, an interactive HTML frame switches in place and again when it loads late, and a text listing reads in dark');
 
   const plain = await context(undefined, { storageState: owner, javaScriptEnabled: false });
   const noScript = active = await plain.newPage();

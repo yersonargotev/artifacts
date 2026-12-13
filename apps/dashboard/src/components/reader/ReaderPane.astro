@@ -1,7 +1,7 @@
 ---
 import { previewSandbox } from '../../presentation.ts';
 import { previewHref } from '../../urls.ts';
-import { rendersStaticHtml, staticHtmlNotice } from '../../preview.ts';
+import { rendersStaticHtml, staticHtmlNotice, frameThemeMode } from '../../preview.ts';
 import type { ReaderRow } from './rows.ts';
 /** The pane takes its name from the title in the top bar, which the reader swaps with it. */
 interface Props { row: ReaderRow }
@@ -10,6 +10,6 @@ const { row: { card } } = Astro.props;
 <section class="reader-pane" id="reader-document" tabindex="-1" aria-labelledby="reader-title" data-reader-pane data-reader-part="pane">
   {rendersStaticHtml(card.kind, Astro.request.headers.get('user-agent')) && <p class="static-notice reader-static-notice">{staticHtmlNotice}</p>}
   <div class="reader-document">
-    <iframe class="reader-preview" title={`Vista previa de ${card.title}`} sandbox={previewSandbox(card.kind)} referrerpolicy="no-referrer" src={previewHref(card.artifactId, card.head.revisionId)} data-reader-frame></iframe>
+    <iframe class="reader-preview" title={`Vista previa de ${card.title}`} sandbox={previewSandbox(card.kind)} referrerpolicy="no-referrer" src={previewHref(card.artifactId, card.head.revisionId)} data-reader-frame data-frame-theme={frameThemeMode(card.kind, Astro.request.headers.get('user-agent'))}></iframe>
   </div>
 </section>

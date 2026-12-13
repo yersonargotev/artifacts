@@ -1,4 +1,6 @@
 import { parseCanvas, type Snapshot } from '@yargote/artifacts-contracts';
+import { darkRule, frameThemeListener, frameThemeMessage } from '@artifacts/artifacts/panel/theme';
+import { colors, type Theme } from '@artifacts/palette';
 import { escapeHtml, sourceBlock } from './markup.ts';
 
 const icon = (...paths: string[]) => `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${paths.map((path) => `<path d="${path}"/>`).join('')}</svg>`;
@@ -10,10 +12,13 @@ const icons = {
   back: icon('M5 12l14 0', 'M5 12l6 6', 'M5 12l6 -6'),
 };
 
+// The ground follows the panel's theme when the root carries one, and the viewer's system theme otherwise.
+const grafito = colors.dark;
+const dark = `--ground:${grafito.bgSunken};--panel:${grafito.bg};--line:${grafito.border};--text:${grafito.text};--muted:${grafito.text2};--accent:${grafito.accent};--on-accent:${grafito.onAccent};--edge:${grafito.borderStrong};--shadow:0 6px 24px rgb(0 0 0/.5);color-scheme:dark`;
 // Items on other pages stay laid out but invisible, so their boards load at their declared size instead of 0 x 0.
 const style = `
-:root{--ground:#dce0e8;--panel:#eff1f5;--line:#ccd0da;--text:#4c4f69;--muted:#5c5f77;--accent:#1e66f5;--on-accent:#fff;--edge:rgb(76 79 105/.16);--shadow:0 6px 24px rgb(76 79 105/.18);--bar:60px;color-scheme:light dark}
-@media(prefers-color-scheme:dark){:root{--ground:#0f0f11;--panel:#18181b;--line:#2e2e34;--text:#ececef;--muted:#a9a9b3;--accent:#8ab4f8;--on-accent:#0f0f11;--edge:#45454e;--shadow:0 6px 24px rgb(0 0 0/.5)}}
+:root{--ground:#dce0e8;--panel:#eff1f5;--line:#ccd0da;--text:#4c4f69;--muted:#5c5f77;--accent:#1e66f5;--on-accent:#fff;--edge:rgb(76 79 105/.16);--shadow:0 6px 24px rgb(76 79 105/.18);--bar:60px;color-scheme:light}
+${darkRule(dark)}
 *{box-sizing:border-box}html,body{height:100%}body{margin:0;overflow:hidden;background:var(--ground);color:var(--text);font:14px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif}
 button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:44px;min-height:44px;padding:0 10px;border:0;border-radius:10px;background:none;color:inherit;font:inherit;font-weight:500;cursor:pointer}
 button:hover{background:var(--line)}button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}svg{flex:none}
@@ -86,6 +91,9 @@ function render() {
 
 const syncLock = (frame) => frame.contentWindow.postMessage({ type: 'artifacts:board-inert', inert: frame.inert }, '*');
 for (const board of boards) board.querySelector('iframe').addEventListener('load', (event) => syncLock(event.target));
+addEventListener('message', (event) => {
+  if (event.source === parent && event.data?.type === '${frameThemeMessage}') for (const board of boards) board.querySelector('iframe').contentWindow.postMessage(event.data, '*');
+});
 
 function move(change) {
   state.view = change(state.view ?? fitted());
@@ -181,16 +189,20 @@ render();
 
 // Chrome does not carry an iframe's inert into the board's own document, so a board script could still take focus and the keys meant for the host.
 // Each board document therefore starts inert, and only the host's message for the focus view lifts it.
-const lock = `<script>{
-document.documentElement.inert = true;
+// The lock also gives the board the panel's theme, first from the preview and then from each switch the host forwards.
+const lock = (theme: Theme | undefined) => `<script>{
+${theme === undefined ? '' : `document.documentElement.dataset.theme = '${theme}';\n`}document.documentElement.inert = true;
 const focusWindow = window.focus;
 window.focus = () => { if (!document.documentElement.inert) focusWindow.call(window); };
-addEventListener('message', (event) => { if (event.source === parent && event.data?.type === 'artifacts:board-inert') document.documentElement.inert = event.data.inert; });
+addEventListener('message', (event) => {
+  if (event.source === parent && event.data?.type === 'artifacts:board-inert') document.documentElement.inert = event.data.inert;
+});
+${frameThemeListener};
 }</script>`;
 // The lock goes after any doctype, since markup before it would switch the board to quirks mode.
-const locked = (html: string) => html.replace(/^(?:\s*<!--[\s\S]*?-->)*\s*(?:<!doctype[^>]*>)?/i, (prefix) => prefix + lock);
+const locked = (html: string, theme: Theme | undefined) => html.replace(/^(?:\s*<!--[\s\S]*?-->)*\s*(?:<!doctype[^>]*>)?/i, (prefix) => prefix + lock(theme));
 
-export function canvasDocument(snapshot: Pick<Snapshot, 'content' | 'files'>, interactive: boolean) {
+export function canvasDocument(snapshot: Pick<Snapshot, 'content' | 'files'>, interactive: boolean, theme?: Theme) {
   const { index, boards } = parseCanvas(snapshot);
   const name = (board: { title?: string; path: string }) => escapeHtml(board.title ?? board.path);
   const notes = Object.values(index.notes ?? {});
@@ -201,7 +213,7 @@ export function canvasDocument(snapshot: Pick<Snapshot, 'content' | 'files'>, in
   const pageBar = pages.length ? `<nav class="pages" aria-label="Páginas">${pages.map((item, position) => `<button type="button" data-action="page" data-page="${escapeHtml(item.id)}" aria-label="Página ${escapeHtml(item.name)}" aria-pressed="${position === 0}">${escapeHtml(item.name)}</button>`).join('')}</nav>` : '';
   const focusBar = `<header class="focus-bar"><button type="button" data-action="close" aria-label="Volver al lienzo">${icons.back}<span>Volver al lienzo</span></button><p><span class="focus-name"></span><span class="focus-size"></span></p></header>`;
   // Boards stay inert on the canvas so pointer input and Tab reach the host; the focus view makes one board interactive.
-  const boardMarkup = boards.map((board) => `<section class="board"${page(board.page)} style="--x:${board.x};--y:${board.y};--w:${board.w};--h:${board.h}"><button class="board-name" type="button" data-action="open" aria-label="Abrir ${name(board)} a tamaño real"><span>${name(board)}</span>${icons.open}</button><iframe title="${name(board)}" sandbox="allow-scripts" inert srcdoc="${escapeHtml(locked(board.html))}"></iframe></section>`).join('');
+  const boardMarkup = boards.map((board) => `<section class="board"${page(board.page)} style="--x:${board.x};--y:${board.y};--w:${board.w};--h:${board.h}"><button class="board-name" type="button" data-action="open" aria-label="Abrir ${name(board)} a tamaño real"><span>${name(board)}</span>${icons.open}</button><iframe title="${name(board)}" sandbox="allow-scripts" inert srcdoc="${escapeHtml(locked(board.html, theme))}"></iframe></section>`).join('');
   const noteMarkup = notes.map((note) => `<p class="note"${page(note.page)} style="--x:${note.x};--y:${note.y}${note.w === undefined ? '' : `;--w:${note.w}`}">${escapeHtml(note.text)}</p>`).join('');
   const zoomBar = `<div class="zoom" role="group" aria-label="Zoom del lienzo"><button type="button" data-action="zoom-out" aria-label="Alejar">${icons.minus}</button><span class="zoom-level">100 %</span><button type="button" data-action="zoom-in" aria-label="Acercar">${icons.plus}</button><button type="button" data-action="fit" aria-label="Ajustar a la vista">${icons.fit}<span>Ajustar</span></button></div>`;
   return `<style>${style}</style><div class="controls">${pageBar}${zoomBar}</div>${focusBar}<main class="canvas" aria-label="Lienzo"><div class="world">${boardMarkup}${noteMarkup}</div></main><script>${script}</script>`;

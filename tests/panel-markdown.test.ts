@@ -61,26 +61,28 @@ const firefox = 'Mozilla/5.0 Firefox/152.0';
 
 test('the panel preview renders Markdown under a script-free policy that only adds link navigation', async () => {
   for (const agent of [chrome, firefox]) {
-    const response = previewResponse(preview('markdown', '# Wiki [web](https://example.com)', []), agent);
+    const response = previewResponse(preview('markdown', '# Wiki [web](https://example.com)', []), agent, 'dark');
     const policy = response.headers.get('content-security-policy')!;
     assert.equal(policy, `${inertPreviewPolicy} allow-top-navigation-by-user-activation allow-popups allow-popups-to-escape-sandbox`);
     assert(policy.includes("script-src 'none'") && policy.includes("frame-ancestors 'self'") && !/allow-scripts|allow-same-origin/.test(policy));
     assert.equal(markdownPreviewSandbox, 'allow-top-navigation-by-user-activation allow-popups allow-popups-to-escape-sandbox');
     assert.equal(response.headers.get('connection-allowlist'), null, 'an empty allowlist would block the link navigations');
     assert.deepEqual([response.headers.get('cache-control'), response.headers.get('x-dns-prefetch-control')], ['private, no-store', 'off']);
-    assert((await response.text()).includes('<h1>Wiki <a href="https://example.com" target="_blank" rel="noopener noreferrer">web</a></h1>'));
+    const body = await response.text();
+    assert(body.includes('<h1>Wiki <a href="https://example.com" target="_blank" rel="noopener noreferrer">web</a></h1>'));
+    assert(body.startsWith('<!doctype html><html lang="es" data-theme="dark">'), 'the Markdown preview takes the panel theme');
   }
 });
 
 test('the panel preview of HTML and text keeps its document and policy', async () => {
-  for (const [kind, text] of [['html', '<h1>Hi</h1>'], ['text', '# not a heading']] as const) {
-    const supported = previewResponse(preview(kind, text), chrome);
+  for (const [kind, text] of [['html', '<h1>Hi</h1>'], ['text', '# not a heading']] as const) for (const theme of ['dark', 'light'] as const) {
+    const supported = previewResponse(preview(kind, text), chrome, theme);
     assert.equal(supported.headers.get('content-security-policy'), previewPolicy);
     assert.equal(supported.headers.get('connection-allowlist'), '()');
-    assert.equal(await supported.text(), previewDocument({ revision: { snapshot: snapshot(kind, text) } }, true, kind === 'html' ? frameLinkScript : ''), 'only interactive HTML gets the link script');
-    const unsupported = previewResponse(preview(kind, text), firefox);
+    assert.equal(await supported.text(), previewDocument({ revision: { snapshot: snapshot(kind, text) } }, true, kind === 'html' ? frameLinkScript : '', theme), 'only interactive HTML gets the link script');
+    const unsupported = previewResponse(preview(kind, text), firefox, theme);
     assert.equal(unsupported.headers.get('content-security-policy'), inertPreviewPolicy);
-    assert.equal(await unsupported.text(), previewDocument({ revision: { snapshot: snapshot(kind, text) } }, false));
+    assert.equal(await unsupported.text(), previewDocument({ revision: { snapshot: snapshot(kind, text) } }, false, '', theme));
   }
 });
 
