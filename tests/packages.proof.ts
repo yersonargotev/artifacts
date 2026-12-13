@@ -71,6 +71,8 @@ export async function migrateDatabase(url) {
     ['packages/config/src/email-sender-node.ts', '@artifacts/config/email-sender'],
   ].map(([source, name]) => [resolve(root, source!), name!]));
   await build({ entryPoints: [join(root, 'tests/invitation-concurrency.test.ts'), join(root, 'tests/invitation-process.ts')], outdir: proof, outExtension: { '.js': '.mjs' }, bundle: true, packages: 'external', platform: 'node', format: 'esm', target: 'es2024', plugins: [{ name: 'installed-server-packages', setup(builder) {
+    // The palette is source-only workspace data that no package publishes, so the proof bundles it.
+    builder.onResolve({ filter: /^@artifacts\/palette$/ }, () => ({ path: resolve(root, 'packages/palette/src/index.ts') }));
     builder.onResolve({ filter: /^\./ }, (args) => {
       const name = modules.get(resolve(args.resolveDir, args.path));
       return name ? { path: name, external: true } : undefined;

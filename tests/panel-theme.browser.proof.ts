@@ -541,6 +541,23 @@ try {
   assert.deepEqual(previews.light, { iframe: 'rgb(255, 255, 255)', document: ['light', 'rgb(255, 255, 255)', 'rgb(17, 17, 17)', 'light'] }, 'The preview document takes the light panel theme through data-theme');
   checks.push(`the preview iframe keeps a white background, and its document follows the panel theme through data-theme: ${JSON.stringify(previews)}`);
 
+  // The sign-in page lives outside the panel, so it follows the system appearance rather than the panel cookie.
+  const signIn: Partial<Record<Theme, string>> = {};
+  for (const theme of themes) {
+    const system = await context(undefined, { colorScheme: theme });
+    const page = active = await system.newPage();
+    await page.goto(instance.panel);
+    await page.getByRole('link', { name: 'Iniciar sesión', exact: true }).click();
+    await page.getByLabel('Correo electrónico', { exact: true }).waitFor();
+    await measure(page, theme, 'sign-in', 'static');
+    await hoverStates(page, theme, 'sign-in');
+    await focusStates(page, theme, 'sign-in');
+    signIn[theme] = await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
+    await page.close();
+  }
+  assert.deepEqual(signIn, { dark: 'dark', light: 'light' }, 'The sign-in page follows the system appearance');
+  checks.push('the sign-in page follows the system appearance in both themes');
+
   const failing = measured.filter((row) => row.ratio < minimum);
   const summary = Object.fromEntries(themes.map((theme) => {
     const rows = measured.filter((row) => row.theme === theme);
