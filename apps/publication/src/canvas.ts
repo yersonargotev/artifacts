@@ -13,7 +13,7 @@ const icons = {
 // Items on other pages stay laid out but invisible, so their boards load at their declared size instead of 0 x 0.
 const style = `
 :root{--ground:#dce0e8;--panel:#eff1f5;--line:#ccd0da;--text:#4c4f69;--muted:#5c5f77;--accent:#1e66f5;--on-accent:#fff;--edge:rgb(76 79 105/.16);--shadow:0 6px 24px rgb(76 79 105/.18);--bar:60px;color-scheme:light dark}
-@media(prefers-color-scheme:dark){:root{--ground:#11111b;--panel:#1e1e2e;--line:#313244;--text:#cdd6f4;--muted:#a6adc8;--accent:#89b4fa;--on-accent:#11111b;--edge:#45475a;--shadow:0 6px 24px rgb(0 0 0/.5)}}
+@media(prefers-color-scheme:dark){:root{--ground:#0f0f11;--panel:#18181b;--line:#2e2e34;--text:#ececef;--muted:#a9a9b3;--accent:#8ab4f8;--on-accent:#0f0f11;--edge:#45454e;--shadow:0 6px 24px rgb(0 0 0/.5)}}
 *{box-sizing:border-box}html,body{height:100%}body{margin:0;overflow:hidden;background:var(--ground);color:var(--text);font:14px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif}
 button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:44px;min-height:44px;padding:0 10px;border:0;border-radius:10px;background:none;color:inherit;font:inherit;font-weight:500;cursor:pointer}
 button:hover{background:var(--line)}button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}svg{flex:none}

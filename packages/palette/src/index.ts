@@ -5,12 +5,12 @@ export type ColorScheme = 'dark' | 'light';
 /** The panel's color tokens, which `apps/dashboard/src/styles/tokens.css` declares as custom properties of the same names in kebab case. */
 export const colors = {
   dark: {
-    bg: '#1e1e2e', bgChrome: '#181825', bgSunken: '#11111b', bgRaised: '#25263a', bgHover: '#2a2b3d',
-    borderSubtle: '#2a2b3d', border: '#363849', borderStrong: '#585b70',
-    text: '#cdd6f4', text2: '#a6adc8', text3: '#9399b2', accent: '#89b4fa', onAccent: '#11111b',
-    ok: '#a6e3a1', warn: '#f9e2af', danger: '#f38ba8',
-    peach: '#fab387', teal: '#94e2d5', pink: '#f5c2e7', sky: '#89dceb', lavender: '#b4befe', flamingo: '#f2cdcd', sapphire: '#74c7ec', maroon: '#eba0ac',
-    scrim: '#11111bb3',
+    bg: '#18181b', bgChrome: '#141416', bgSunken: '#0f0f11', bgRaised: '#1f1f23', bgHover: '#27272c',
+    borderSubtle: '#232327', border: '#2e2e34', borderStrong: '#45454e',
+    text: '#ececef', text2: '#a9a9b3', text3: '#9595a0', accent: '#8ab4f8', onAccent: '#0f0f11',
+    ok: '#8fd19e', warn: '#e8c97a', danger: '#f28b9b',
+    peach: '#dba27e', teal: '#84c5ba', pink: '#d3a4c8', sky: '#7fbdd0', lavender: '#a3a9e3', flamingo: '#d2b0b0', sapphire: '#8ab4f8', maroon: '#cf919a',
+    scrim: '#000000a8',
   },
   light: {
     bg: '#eff1f5', bgChrome: '#e6e9ef', bgSunken: '#dce0e8', bgRaised: '#ffffff', bgHover: '#e4e7ee',

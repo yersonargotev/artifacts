@@ -1,6 +1,6 @@
 # Catppuccin blue application design
 
-The panel, artifact review page, and publication header use Catppuccin with blue as the primary accent. The panel has a dark theme from Catppuccin Mocha and a light theme from Catppuccin Latte. The publication header stays on Mocha. The application presents saved work and its publication state. It does not impose its appearance on the document inside the sandbox.
+The panel, artifact review page, and publication header use Catppuccin with blue as the primary accent. The panel has a dark theme called Grafito and a light theme from Catppuccin Latte. The publication header, the canvas ground in dark, and the preview's static notice in dark use Grafito too. The application presents saved work and its publication state. It does not impose its appearance on the document inside the sandbox.
 
 ## Reference sources
 
@@ -26,7 +26,9 @@ The owner switches the theme with a button in the top bar, or in the Mi cuenta p
 
 `tokens.css` defines every color token once in `[data-theme="dark"]` and once in `[data-theme="light"]`, with the same names, and each block sets `color-scheme`. The alpha steps and the project tones derive from those tokens, so no other stylesheet branches on the theme. The sandboxed preview and the publication Worker keep their own appearance. The preview iframe keeps a white background in both themes. The mobile app cannot read CSS, so `packages/palette` holds the same color values and the project tone assignment for the app and the panel, and `tests/panel-conventions.test.ts` fails when `tokens.css` and the package disagree.
 
-The light theme starts from Latte. Its text and status colors are darker than Latte, because Latte's values fail on the panel's sunken, hover, and tinted surfaces. The three text tiers keep the same contrast steps as the dark theme on `--bg`: about 11, 7.4, and 6. The project tones are darker versions of their Latte hues, because a project chip uses its tone as text.
+The dark theme is Grafito, a neutral graphite that replaced Mocha on 2026-12-13. Mocha's blue-violet cast tired the owner during long reading sessions. The owner compared it with Mocha and with a warm theme on light and dark artifacts in a throwaway prototype, the `prototype/dark-dialogs` branch, and chose Grafito. Its surfaces are neutral grays, a surface is told apart by its border, and the project tones are desaturated so they do not compete with the artifact. Flat surfaces also change three effects in the dark theme: the primary action is solid `--accent` with no gradient, the reader's document card has no shadow because `--shadow-1` is `none`, and the reading list's project headers have no tinted fill because `--group-fill` is `0%`. The headers keep the tone in their label and their square. The three text tiers measure about 15, 7.6, and 6 on `--bg`. `--text-3` is lighter than a plain step would be so that it stays above 5 on `--bg-hover`.
+
+The light theme starts from Latte. Its text and status colors are darker than Latte, because Latte's values fail on the panel's sunken, hover, and tinted surfaces. The three text tiers measure about 11, 7.4, and 6 on `--bg`. The project tones are darker versions of their Latte hues, because a project chip uses its tone as text.
 
 ### Contrast rule
 
@@ -42,11 +44,11 @@ The panel uses two variable fonts: Inter Variable for text and JetBrains Mono Va
 
 ## Panel effects
 
-`effects.css` applies the 120-degree gradient to `[data-variant="primary"]` and the top bar's brand mark with no shadow, and the indicator to current or selected items. Destructive primary actions keep a solid red background. Other buttons use `--bg-raised` with a `--border` outline.
+`effects.css` applies `--accent-fill` to `[data-variant="primary"]` and the top bar's brand mark with no shadow, and the indicator to current or selected items. In the light theme `--accent-fill` is the 120-degree gradient. In the dark theme it is solid `--accent`. Destructive primary actions keep a solid red background. Other buttons use `--bg-raised` with a `--border` outline.
 
 Current and selected items have no glow. The current reader item and the current project filter show a 3px `--accent` bar on their leading edge over an `--accent-a1` or `--accent-a2` surface. Detail tabs keep their underline, and the status filters and view toggle keep their tinted or raised fill. This replaces the earlier decision to mark active items with a blue glow.
 
-The focus ring is `2px solid var(--accent)` with a 2px offset. Shadows come only from `--shadow-1`, for the reader's document card, and `--shadow-2`, for menus, dialogs, and popups. A dialog dims the page with `--scrim`.
+The focus ring is `2px solid var(--accent)` with a 2px offset. Shadows come only from `--shadow-1`, for the reader's document card in the light theme, and `--shadow-2`, for menus, dialogs, and popups. A dialog dims the page with `--scrim`.
 
 ## Motion
 

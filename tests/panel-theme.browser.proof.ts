@@ -562,7 +562,7 @@ try {
   const selected = () => page.locator('.reader-item[aria-current] .reader-item-title').textContent();
   await page.goto(`${instance.panel}/?project=Alpha`);
   await settle(page);
-  assert.deepEqual(await theme(), ['dark', '#1e1e2e']);
+  assert.deepEqual(await theme(), ['dark', '#18181b']);
   await page.getByRole('button', { name: 'Cambiar a tema claro', exact: true }).waitFor();
   await page.getByRole('navigation', { name: 'Artefactos', exact: true }).getByRole('link', { name: /^Alpha notes/ }).click();
   await page.waitForFunction(() => document.querySelector('.reader-item[aria-current] .reader-item-title')?.textContent === 'Alpha notes');
@@ -582,9 +582,9 @@ try {
   assert.match(await (await owned.request.get(instance.panel)).text(), /^<!DOCTYPE html><html lang="es" data-theme="light">/i, 'The server renders the stored theme in the first byte of markup, so the first paint has it');
   await page.getByRole('button', { name: 'Cambiar a tema oscuro', exact: true }).click();
   await page.getByRole('button', { name: 'Cambiar a tema claro', exact: true }).waitFor();
-  assert.deepEqual(await theme(), ['dark', '#1e1e2e']);
+  assert.deepEqual(await theme(), ['dark', '#18181b']);
   await page.reload();
-  assert.deepEqual(await theme(), ['dark', '#1e1e2e']);
+  assert.deepEqual(await theme(), ['dark', '#18181b']);
   checks.push('with JavaScript the toggle flips the theme in place, keeps the selection, writes the cookie, and survives reload and navigation');
 
   const plain = await context(undefined, { storageState: owner, javaScriptEnabled: false });
