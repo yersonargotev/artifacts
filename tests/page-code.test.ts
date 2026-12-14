@@ -174,7 +174,7 @@ test('a document carries the code stylesheet only when it holds a code block, re
   assert.doesNotMatch(document.slice(document.indexOf('.code{')), /#[0-9a-f]{3,8}\b/i, 'the code rules paint only with custom properties');
 });
 
-test('syntax colors, code text and line numbers reach 4.5:1 on the block and on marked, added and removed lines, for every Catppuccin accent and every specimen direction', () => {
+test('syntax colors, code text and line numbers reach 4.5:1 on the block and on marked, added and removed lines, for every theme and accent and every specimen direction', () => {
   const failures: string[] = [];
   const check = (label: string, document: string, sunken: Record<'light' | 'dark', string>) => {
     for (const [appearance, colors] of Object.entries(codeColors(document)) as ['light' | 'dark', Record<string, string>][]) {

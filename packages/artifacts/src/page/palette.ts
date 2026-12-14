@@ -1,5 +1,5 @@
 import type { Direction, Theme } from '@yargote/artifacts-contracts';
-import { themeLooks } from './themes.ts';
+import { themeLooks, type ThemeColors } from './themes.ts';
 
 export type PageTheme = 'light' | 'dark';
 export type Palette = Readonly<Record<typeof paletteTokens[number], string>>;
@@ -186,12 +186,15 @@ export const fitHex = (value: string, backgrounds: readonly string[], ratio: num
 /**
  * The colors of a theme with one of its accents in one appearance, as the same tokens a direction sets and with the same contrast guarantees.
  * Each token starts from the theme's color and moves away from the backgrounds only as far as its ratio needs. A soft is its color at a low opacity over page.
+ * A theme that starts from a direction's ground takes the palette that direction derives from that ground and the accent.
  */
 export function themePalette(name: Theme['name'], accent: NonNullable<Theme['accent']>, appearance: PageTheme): Palette {
+  const { colors } = themeLooks[name];
+  if ('ground' in colors) return palette({ ground: colors.ground, accent: accent as Direction['accent'] }, appearance);
   const key = `${name}/${accent}/${appearance}`;
   const known = palettes.get(key);
   if (known) return known;
-  const source = themeLooks[name].colors[appearance];
+  const source: ThemeColors<string> = colors[appearance];
   const { page, surface, sunken, line } = source;
   const backgrounds = [page, surface, sunken];
   const soft = (value: string) => composite(`${value}${appearance === 'light' ? '26' : '33'}`, page);

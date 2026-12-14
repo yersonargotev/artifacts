@@ -8,7 +8,7 @@ import * as components from './components.ts';
 import { enhancementScript } from './enhancement.ts';
 import { fontFaces } from './fonts.ts';
 import { palette, paletteTokens, themePalette, type PageTheme, type Palette } from './palette.ts';
-import { themeLooks } from './themes.ts';
+import { directionShapes, pairings, themeGround, themeLooks } from './themes.ts';
 
 export type FontFace = { readonly family: string; readonly style: string; readonly weight: string; readonly sha256: string; readonly woff2: string };
 export type PageDesign = { readonly stylesheet: string; readonly faces: readonly FontFace[] };
@@ -41,21 +41,6 @@ const families = {
   Geist: 'Geist,"Segoe UI",system-ui,sans-serif',
   'Geist Mono': '"Geist Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace',
 } as const satisfies Record<typeof fontFaces[number]['family'], string>;
-type Family = keyof typeof families;
-type Pairing = { display: Family; body: Family; mono: Family; weight: number; tracking: string; scale: number; size: number };
-
-// weight and tracking set the headings, scale multiplies their size, and size is the body text in px.
-const pairings: Record<Direction['type'], Pairing> = {
-  grotesque: { display: 'Bricolage Grotesque', body: 'Public Sans', mono: 'JetBrains Mono', weight: 700, tracking: '-.01em', scale: 1, size: 15 },
-  editorial: { display: 'Newsreader', body: 'Public Sans', mono: 'JetBrains Mono', weight: 600, tracking: '-.01em', scale: 1.1, size: 15 },
-  book: { display: 'Newsreader', body: 'Newsreader', mono: 'JetBrains Mono', weight: 600, tracking: '0em', scale: 1.1, size: 17 },
-  technical: { display: 'Geist Mono', body: 'Geist', mono: 'Geist Mono', weight: 600, tracking: '-.03em', scale: 0.92, size: 15 },
-  modern: { display: 'Space Grotesk', body: 'Inter', mono: 'JetBrains Mono', weight: 600, tracking: '-.025em', scale: 1.04, size: 15 },
-  literary: { display: 'Fraunces', body: 'Literata', mono: 'JetBrains Mono', weight: 600, tracking: '-.01em', scale: 1.06, size: 16 },
-  elegant: { display: 'Instrument Serif', body: 'Inter', mono: 'JetBrains Mono', weight: 400, tracking: '0em', scale: 1.25, size: 15 },
-  plain: { display: 'Public Sans', body: 'Public Sans', mono: 'JetBrains Mono', weight: 800, tracking: '-.02em', scale: 1, size: 15 },
-};
-
 type Shape = typeof shapes[number];
 type ShapeSize = { radius: number; pad: number };
 
@@ -67,7 +52,6 @@ const shapeTokens: Record<Shape, (size: ShapeSize) => string> = {
   soft: ({ radius, pad }) => `--radius:${radius}px;--box-bg:var(--surface);--box-solid:var(--surface);--box-border:1px solid transparent;--box-shadow:0 1px 2px #0000000d,0 10px 28px #00000014;--box-pad:${pad}px;--rule:1px solid var(--line)`,
   block: ({ radius, pad }) => `--radius:${radius}px;--box-bg:var(--surface);--box-solid:var(--surface);--box-border:2px solid var(--fg);--box-shadow:none;--box-pad:${pad}px;--rule:2px solid var(--fg)`,
 };
-const directionShapes: Record<Shape, ShapeSize> = { hairline: { radius: 0, pad: 16 }, bordered: { radius: 6, pad: 16 }, filled: { radius: 10, pad: 18 }, soft: { radius: 18, pad: 22 }, block: { radius: 0, pad: 16 } };
 
 const declarations = (values: Palette, theme: PageTheme) => `${paletteTokens.map((token) => `--${token}:${values[token]}`).join(';')};color-scheme:${theme}`;
 const colors = (direction: Direction, theme: PageTheme) => declarations(palette(direction, theme), theme);
@@ -112,7 +96,7 @@ export function themeStyle(theme: Theme): { css: string; families: ReadonlySet<s
 export function contentLook({ theme, direction }: Pick<Snapshot['content'], 'theme' | 'direction'>, bandSelector: string): { css: string; families: ReadonlySet<string>; rules: string; code: () => string } {
   if (direction) return { ...directionStyle(direction), rules: direction.ground === 'band' ? bandRule(bandSelector) : '', code: () => codeStyle((appearance) => palette(direction, appearance)) };
   const look = theme ?? defaultTheme;
-  return { ...themeStyle(look), rules: themeRules, code: () => codeStyle(colorsOf(look), themeLooks[look.name].syntax) };
+  return { ...themeStyle(look), rules: themeGround(look.name) === 'band' ? `${themeRules}\n${bandRule(bandSelector)}` : themeRules, code: () => codeStyle(colorsOf(look), themeLooks[look.name].syntax) };
 }
 
 export const fontFaceRules = (faces: readonly FontFace[]) => faces.map(({ family, style, weight, woff2 }) => `@font-face{font-family:"${family}";font-style:${style};font-weight:${weight};font-display:swap;src:url(data:font/woff2;base64,${woff2}) format("woff2")}`).join('\n');
