@@ -86,7 +86,7 @@ export const fontFaceRules = (faces: readonly FontFace[]) => faces.map(({ family
 export const bandRule = (selector: string) => `${selector}{--fg:var(--on-band);--muted:var(--on-band-muted);--accent-ink:var(--on-band);color:var(--fg);background:var(--band);border-image:conic-gradient(var(--band) 0 0) fill 0//0 100vmax;margin-top:calc(0px - var(--page-top));padding-top:calc(var(--page-top) + 12px);padding-bottom:28px}`;
 
 const stylesheet = [
-  ':root{--neutral-soft:color-mix(in srgb,var(--fg) 10%,transparent);--width:1120px;--measure:70ch;--page-top:32px}',
+  ':root{--width:1120px;--measure:70ch;--page-top:32px}',
   '*,*::before,*::after{box-sizing:border-box}',
   'html{background:var(--page)}',
   'body{margin:0;background:var(--page);color:var(--fg);font:var(--body-size)/1.55 var(--f-body);-webkit-font-smoothing:antialiased;text-size-adjust:100%}',
@@ -112,7 +112,7 @@ const stylesheet = [
   'mark{background:var(--warn-soft);color:inherit;border-radius:3px;padding:0 .15em}',
   'abbr[title]{text-decoration:underline dotted;text-underline-offset:3px}',
   'code,kbd,pre{font-family:var(--f-mono);font-size:.86em}',
-  ':not(pre)>code,kbd{background:color-mix(in srgb,var(--fg) 8%,transparent);border-radius:min(var(--radius),5px);padding:.1em .35em}',
+  ':not(pre)>code,kbd{background:var(--neutral-soft);border-radius:min(var(--radius),5px);padding:.1em .35em}',
   'kbd{border:1px solid var(--line);border-bottom-width:2px}',
   'pre{padding:14px 16px;background:var(--sunken);border-radius:min(var(--radius),8px);overflow-x:auto;line-height:1.5;white-space:pre}',
   'ul,ol{padding-left:1.4em}',
@@ -178,7 +178,7 @@ const stylesheet = [
   '.chart.bar{display:grid;grid-template-columns:fit-content(40%) minmax(0,1fr) auto;column-gap:12px}',
   '.chart.bar li{height:32px;line-height:32px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
   '.chart.bar .chart-values{color:var(--fg);text-align:right}',
-  '.chart-track{fill:var(--sunken)}',
+  '.chart-track{fill:var(--neutral-soft)}',
   '.chart-bar{fill:var(--accent)}',
   '.chart-axis,.chart-grid{fill:none;stroke:var(--line);stroke-width:1}',
   '.chart.line{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px}',
@@ -189,7 +189,7 @@ const stylesheet = [
   '.chart-line{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round}',
   '.chart-dot{fill:none;stroke:var(--accent);stroke-width:7;stroke-linecap:round}',
   '.chart.donut{display:flex;flex-wrap:wrap;align-items:center;gap:16px 28px}',
-  '.chart-ring{fill:none;stroke:var(--sunken);stroke-width:18}',
+  '.chart-ring{fill:none;stroke:var(--neutral-soft);stroke-width:18}',
   '.chart-slice{fill:none;stroke:var(--series);stroke-width:18}',
   '.chart-total{fill:var(--fg);font-family:var(--f-display);font-weight:700}',
   '.chart-legend{display:grid;gap:6px;flex:1 1 220px}',
@@ -209,7 +209,7 @@ const stylesheet = [
   ...pagePaints.map((paint) => `.fill-${paint}{fill:var(--${paint})}.stroke-${paint}{stroke:var(--${paint})}`),
   ':focus-visible{outline:2px solid var(--accent);outline-offset:2px}',
   '@media (max-width:720px){:root{--page-top:24px}.page{padding-bottom:48px}th,td,tbody th{padding-inline:10px}.columns{grid-auto-flow:row}.sidebar,.sidebar:has(>aside:first-child){grid-template-columns:minmax(0,1fr)}}',
-  '@media (hover:hover) and (pointer:fine){tbody tr:hover>td{background:var(--sunken)}summary:hover{color:var(--accent-ink)}.rows>details>summary:hover{background:var(--sunken)}}',
+  '@media (hover:hover) and (pointer:fine){tbody tr:hover>td{background:var(--neutral-soft)}summary:hover{color:var(--accent-ink)}.rows>details>summary:hover{background:var(--neutral-soft)}}',
 ].join('\n');
 
 export const pageDesign: PageDesign = { stylesheet, faces: fontFaces };

@@ -6,6 +6,7 @@ import { artifact, artifactRevision } from '../packages/db/src/schema.ts';
 import { createArtifactStore } from '../packages/artifacts/src/index.ts';
 import { revisionMetadata } from '../packages/artifacts/src/revision.ts';
 import { dealDirection, defaultDirection, directionStyle, pageDesign, palette, renderPage, specimenDirections } from '../packages/artifacts/src/page/index.ts';
+import { composite } from '../packages/artifacts/src/page/palette.ts';
 import { markdownDocument } from '../packages/artifacts/src/panel/markdown.ts';
 import { accents, directionSchema, grounds, shapes, snapshotSchema, typePairings, type Actor, type Direction, type Snapshot } from '../packages/contracts/src/index.ts';
 import { canonicalJson, sha256 } from '../packages/contracts/src/serialization.ts';
@@ -49,6 +50,13 @@ test('every direction keeps text at 4.5:1 and the marks that carry meaning at 3:
       for (const background of ['page', 'surface', 'sunken'] as const) {
         for (const text of ['fg', 'muted', 'accent-ink', 'ok-ink', 'warn-ink', 'bad-ink'] as const) check(text, background, 4.5);
         for (const mark of ['accent', 'ok', 'warn', 'bad', 'line-strong'] as const) check(mark, background, 3);
+      }
+      for (const background of ['page', 'surface', 'sunken'] as const) {
+        const neutral = composite(colors['neutral-soft'], colors[background]);
+        for (const text of ['fg', 'muted'] as const) {
+          const measured = ratio(colors[text], neutral);
+          if (measured < 4.5) failures.push(`${JSON.stringify(direction)} ${theme}: ${text} on neutral-soft over ${background} is ${measured.toFixed(2)}:1`);
+        }
       }
       for (const tone of ['accent', 'ok', 'warn', 'bad'] as const) {
         for (const text of ['fg', 'muted', `${tone}-ink`] as const) check(text, `${tone}-soft`, 4.5);

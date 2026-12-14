@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { pageComponents } from '../packages/contracts/src/page.ts';
-import { pageDesign, renderPage, validatePage } from '../packages/artifacts/src/page/index.ts';
+import { defaultDirection, directionStyle, pageDesign, renderPage, validatePage } from '../packages/artifacts/src/page/index.ts';
 import { specimen } from '../packages/artifacts/src/page/specimen.ts';
 import { vocabulary } from '../packages/artifacts/src/page/vocabulary.ts';
 
@@ -116,6 +116,13 @@ test('a chart takes its colours from the direction tokens only', () => {
   assert.ok(rules.length > 10);
   for (const rule of rules) assert.doesNotMatch(rule, /#[0-9a-f]{3,8}\b|\b(rgba?|hsla?)\(/i, rule);
   for (const source of Object.values(charts)) assert.doesNotMatch(svgOf(body(source)), /fill=|stroke=|style=/);
+});
+
+test('the stylesheet paints only with colors the direction derives', () => {
+  const set = new Set([...`${directionStyle(defaultDirection).css}\n${pageDesign.stylesheet}`.matchAll(/(--[\w-]+):/g)].map(([, name]) => name));
+  const read = new Set([...pageDesign.stylesheet.matchAll(/var\((--[\w-]+)\)/g)].map(([, name]) => name));
+  assert.deepEqual([...read].filter((name) => !set.has(name)), [], 'every custom property the stylesheet reads is set');
+  assert.doesNotMatch(pageDesign.stylesheet, /#[0-9a-f]{3,8}\b|\b(rgba?|hsla?|oklch|oklab)\(/i);
 });
 
 test('a chart rejects data it cannot draw with a precise message', () => {

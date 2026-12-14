@@ -5,7 +5,7 @@ export type Palette = Readonly<Record<typeof paletteTokens[number], string>>;
 type Oklch = { l: number; c: number; h: number };
 type Ground = { page: Oklch; surface: Oklch; sunken: Oklch; line: Oklch; band?: Oklch };
 
-export const paletteTokens = ['page', 'surface', 'sunken', 'line', 'line-strong', 'fg', 'muted', 'accent', 'accent-ink', 'accent-soft', 'on-accent', 'ok', 'ok-ink', 'ok-soft', 'warn', 'warn-ink', 'warn-soft', 'bad', 'bad-ink', 'bad-soft', 'band', 'on-band', 'on-band-muted'] as const;
+export const paletteTokens = ['page', 'surface', 'sunken', 'line', 'line-strong', 'fg', 'muted', 'accent', 'accent-ink', 'accent-soft', 'on-accent', 'ok', 'ok-ink', 'ok-soft', 'warn', 'warn-ink', 'warn-soft', 'bad', 'bad-ink', 'bad-soft', 'neutral-soft', 'band', 'on-band', 'on-band-muted'] as const;
 
 const accentHues: Record<Direction['accent'], number> = { blue: 258, indigo: 278, violet: 302, magenta: 348, copper: 48, olive: 112, teal: 188, cyan: 218, ink: 258 };
 const statusHues = { ok: 148, warn: 72, bad: 26 } as const;
@@ -79,6 +79,15 @@ function luminance(value: string): number {
   return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!;
 }
 
+/** A translucent #rrggbbaa color laid over an opaque #rrggbb one, as the browser paints it. */
+export function composite(top: string, bottom: string): string {
+  const alpha = Number.parseInt(top.slice(7, 9), 16) / 255;
+  return `#${[1, 3, 5].map((start) => {
+    const [over, under] = [top, bottom].map((value) => Number.parseInt(value.slice(start, start + 2), 16));
+    return Math.round(over! * alpha + under! * (1 - alpha)).toString(16).padStart(2, '0');
+  }).join('')}`;
+}
+
 /** The WCAG 2 contrast ratio of two hex colors. */
 export function contrast(first: string, second: string): number {
   const [lighter, darker] = [luminance(first), luminance(second)].sort((left, right) => right - left);
@@ -99,6 +108,7 @@ const palettes = new Map<string, Palette>();
 
 /**
  * The colors of a direction in one theme. Text (fg, muted and every ink) reaches 4.5:1 on page, surface and sunken, an ink also on its own soft, fg and muted on every soft, on-accent on accent-ink and on-band and on-band-muted on band.
+ * neutral-soft is fg at 10% opacity, so it shows on whatever box it sits; fg and muted reach 4.5:1 on it over page, surface and sunken.
  * Marks that carry meaning (accent, ok, warn, bad and line-strong) reach 3:1 on page, surface and sunken. Line only separates and carries no meaning.
  */
 export function palette({ ground, accent }: Pick<Direction, 'ground' | 'accent'>, theme: PageTheme): Palette {
@@ -121,6 +131,8 @@ export function palette({ ground, accent }: Pick<Direction, 'ground' | 'accent'>
   };
   const text = [...backgrounds, ...Object.values(softs)];
   const fg = fit(color(light ? 0.24 : 0.93, 0.012, base.hue), text, 4.5);
+  const neutralSoft = `${fg}1a`;
+  const neutral = backgrounds.map((background) => composite(neutralSoft, background));
   const mark = (hue: number, chroma: number) => fit(color(light ? 0.6 : 0.72, chroma, hue), backgrounds, 3);
   const inkOn = (hue: number, chroma: number, own: string) => fit(color(light ? 0.5 : 0.8, light ? chroma : chroma * 0.8, hue), [...backgrounds, own], 4.5);
   const accentInk = ink ? fg : inkOn(h, accentChroma, softs.accent);
@@ -132,7 +144,7 @@ export function palette({ ground, accent }: Pick<Direction, 'ground' | 'accent'>
     line,
     'line-strong': fit(color(light ? 0.62 : 0.55, 0.012, base.hue), backgrounds, 3),
     fg,
-    muted: fit(color(light ? 0.48 : 0.76, 0.018, base.hue), text, 4.5),
+    muted: fit(color(light ? 0.48 : 0.76, 0.018, base.hue), [...text, ...neutral], 4.5),
     accent: ink ? fg : mark(h, accentChroma),
     'accent-ink': accentInk,
     'accent-soft': softs.accent,
@@ -146,6 +158,7 @@ export function palette({ ground, accent }: Pick<Direction, 'ground' | 'accent'>
     bad: mark(statusHues.bad, 0.17),
     'bad-ink': inkOn(statusHues.bad, 0.17, softs.bad),
     'bad-soft': softs.bad,
+    'neutral-soft': neutralSoft,
     band,
     'on-band': base.band ? fit(color(0.98, 0.01, h), [band], 4.5) : fg,
     'on-band-muted': base.band ? fit(color(0.86, 0.03 * (ink ? 0 : 1), h), [band], 4.5) : fg,
