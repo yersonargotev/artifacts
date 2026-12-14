@@ -407,8 +407,8 @@ async function drive(feature: Feature) {
       assert.equal(identity.userId, instance.ownerId, 'CLI identity matches disposable owner');
       await json(join(directory, 'snapshot-1.json'), firstSnapshot);
       const created = artifactReadSchema.parse(await ok('create', '--snapshot', join(directory, 'snapshot-1.json'), '--response', 'full'));
-      await json(join(directory, 'changes.json'), { content: { text: secondSnapshot.content.text } });
-      const edited = leanArtifactReadSchema.parse(await ok('edit', created.artifactId, '--changes', join(directory, 'changes.json')));
+      await json(join(directory, 'edits.json'), { edits: [{ old: 'Verification revision 1', new: 'Verification revision 2' }] });
+      const edited = leanArtifactReadSchema.parse(await ok('edit', created.artifactId, '--edits', join(directory, 'edits.json'), '--expected-revision', created.revision.id));
       assert.equal(edited.revision.parentRevisionId, created.revision.id);
       assert.deepEqual(edited.revision.snapshot, leanSnapshot(secondSnapshot), 'Edit preserves metadata and attachment');
       const stale = await cli('update', created.artifactId, '--snapshot', join(directory, 'snapshot-1.json'), '--expected-revision', created.revision.id);

@@ -97,7 +97,7 @@ export async function driveBatch({ page, panel, directory, checks, call, cli, ok
 
   const edit = { requestId: randomUUID(), operations: [
     { op: 'create', project: 'Mi-Wiki', slug: 'sources/sabaneta', snapshot: markdown('Sabaneta', '# Sabaneta\n\nNotas del taller.\n') },
-    { op: 'edit', project: 'mi-wiki', slug: 'log', changes: { content: { text: '# Log\n\n- Ingesta de la charla de Karpathy.\n- Ingesta del taller de Sabaneta.\n' } } },
+    { op: 'edit', project: 'mi-wiki', slug: 'log', expectedRevisionId: applied.results[5]!.revisionId, edits: [{ old: 'Karpathy.\n', new: 'Karpathy.\n- Ingesta del taller de Sabaneta.\n' }] },
   ] };
   const editFile = await command('edit', edit);
   await record('Append to the log with a batch edit', { argv: ['batch', '--command', editFile], operations: edit.operations.length });
@@ -106,7 +106,7 @@ export async function driveBatch({ page, panel, directory, checks, call, cli, ok
   assert.equal(edited.results[1]!.artifactId, log.artifactId, 'The edit addresses the log by its slug');
   const editedLog = artifactReadSchema.parse(await call('artifacts_read', { response: 'full', project: 'mi-wiki', slug: 'log' }));
   assert.deepEqual([editedLog.headRevisionId, editedLog.revision.sequence, editedLog.revision.parentRevisionId], [edited.results[1]!.revisionId, 3, applied.results[5]!.revisionId], 'The edit writes one revision on the prior log head');
-  assert.deepEqual(editedLog.revision.snapshot, markdown('Log', '# Log\n\n- Ingesta de la charla de Karpathy.\n- Ingesta del taller de Sabaneta.\n'), 'The edit changes the log text and keeps its title, description, and kind');
+  assert.deepEqual(editedLog.revision.snapshot, { ...markdown('Log', ''), content: { ...log.revision.snapshot.content, text: '# Log\n\n- Ingesta de la charla de Karpathy.\n- Ingesta del taller de Sabaneta.\n' } }, 'The edit changes the log text and keeps its title, description, kind, and direction');
 
   await login(page);
   await showReadingList(page);
