@@ -16,7 +16,7 @@ export const rules: Rule[] = [
   { when: /^(apps\/mobile\/|apps\/publication\/src\/preview)/, run: 'pnpm verify:mobile', why: 'mobile app or preview route change (needs Xcode, Maestro, Java 17; CI does not run it)' },
   { when: /^(packages\/monitoring\/|apps\/dashboard\/src\/worker\.ts$)/, run: 'pnpm test:panel-monitoring', why: 'error monitoring or panel Worker entry change' },
   { when: batchCovered, run: 'node .agents/skills/verify-batch-concurrency/scripts/check.ts', why: 'batch command, receipts or schema change (TLA+ model, about 4 minutes)' },
-  { when: /^(packages\/(contracts|client|rest)|apps\/cli|skills)\//, run: 'pnpm test:rest-cli && pnpm test:cli-skills', why: 'contract, client, REST or CLI change' },
+  { when: /^(packages\/(contracts|client|rest)|apps\/cli|skills)\//, run: 'pnpm test:rest-cli && pnpm test:packages', why: 'contract, client, REST or CLI change (CI runs the package proofs)' },
   { when: /^packages\/db\/migrations\//, run: 'echo "Migrate production before merge: docs/ci-cd.md#migrate-the-production-database-before-merge"', why: 'new migration; no check can do this, it needs production credentials' },
 ];
 
