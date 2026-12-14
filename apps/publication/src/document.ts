@@ -1,4 +1,4 @@
-import type { ArtifactRead, SharedRead, Snapshot } from '@yargote/artifacts-contracts';
+import { isDirectedKind, type ArtifactRead, type SharedRead, type Snapshot } from '@yargote/artifacts-contracts';
 import { canvasDocument } from './canvas.ts';
 import { markdownDocument } from '@artifacts/artifacts/panel/markdown';
 import { renderPage } from '@artifacts/artifacts/page';
@@ -60,7 +60,7 @@ export function previewDocument(artifact: { revision: { snapshot: RenderedSnapsh
 const rendersMarkdown = (snapshot: RenderedSnapshot, view: ContentView) => snapshot.content.kind === 'markdown' && view === 'render';
 
 export const frameSandbox = (snapshot: RenderedSnapshot, interactive: boolean, view: ContentView) =>
-  rendersMarkdown(snapshot, view) || snapshot.content.kind === 'page' ? markdownPreviewSandbox : interactive ? 'allow-scripts' : '';
+  isDirectedKind(snapshot.content.kind) && view === 'render' ? markdownPreviewSandbox : interactive ? 'allow-scripts' : '';
 
 /** The framed content of a publication and the policy that serves it. `navigates` content follows its links, so it must not get an empty connection allowlist. */
 export function publicationContent(snapshot: Pick<Snapshot, 'metadata' | 'content' | 'files'>, interactive: boolean, view: ContentView) {

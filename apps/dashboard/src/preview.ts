@@ -1,3 +1,4 @@
+import { isDirectedKind } from '@yargote/artifacts-contracts';
 import { markdownDocument } from '@artifacts/artifacts/panel/markdown';
 import { renderPage } from '@artifacts/artifacts/page';
 import type { PreviewSnapshot } from '@artifacts/artifacts/panel/model';
@@ -20,7 +21,7 @@ export const panelPreviewDocument = (artifact: { revision: { snapshot: PreviewSn
 
 export function previewResponse({ revision: { snapshot }, links }: PreviewSnapshot, userAgent: string | null, theme: Theme) {
   const { kind } = snapshot.content;
-  const navigates = kind === 'markdown' || kind === 'page';
+  const navigates = isDirectedKind(kind);
   const interactive = !navigates && supportsInteractiveHtml(userAgent);
   const body = kind === 'markdown' ? markdownDocument(snapshot.content, links ?? [], theme) : kind === 'page' ? renderPage(snapshot, { theme }) : panelPreviewDocument({ revision: { snapshot } }, interactive, theme);
   const policy = navigates ? markdownPolicy : interactive ? previewPolicy : inertPreviewPolicy;

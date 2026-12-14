@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ArtifactError, decodeFile, directedKinds, snapshotSchema, type LeanSnapshot, type Snapshot } from '@yargote/artifacts-contracts';
+import { ArtifactError, decodeFile, isDirectedKind, snapshotSchema, type LeanSnapshot, type Snapshot } from '@yargote/artifacts-contracts';
 import { dataUris, hasMarkers, replaceMarkers } from '@yargote/artifacts-contracts/lean';
 import { sha256Hex } from '@yargote/artifacts-contracts/serialization';
 import { dealDirection, validatePage } from './page/index.ts';
@@ -7,9 +7,8 @@ import { dealDirection, validatePage } from './page/index.ts';
 type Parent = { id: string; snapshot: Snapshot } | null;
 
 export const isLean = (snapshot: LeanSnapshot) => hasMarkers(snapshot.content.text) || snapshot.files.some((file) => !('data' in file) || (file.encoding === 'utf8' && hasMarkers(file.data)));
-const directed = (kind: string) => (directedKinds as readonly string[]).includes(kind);
 /** The write takes something from the head: the bytes of its markers and elided files, or the direction it omits. */
-export const needsHead = (snapshot: LeanSnapshot) => isLean(snapshot) || (directed(snapshot.content.kind) && !snapshot.content.direction);
+export const needsHead = (snapshot: LeanSnapshot) => isLean(snapshot) || (isDirectedKind(snapshot.content.kind) && !snapshot.content.direction);
 
 /**
  * Every write stores what this returns: the snapshot with the bytes of its markers and elided files restored, a direction for a page or Markdown, and, for a page, its markup checked against the page vocabulary.
@@ -20,8 +19,8 @@ export function restoreSnapshot(snapshot: LeanSnapshot, parent: Parent, details:
   const issues = restored.content.kind === 'page' ? validatePage(restored.content.text, restored.files) : [];
   if (issues.length) throw new z.ZodError(issues.map(({ message }) => ({ code: 'custom', path: [...(typeof details.index === 'number' ? ['operations', details.index] : []), 'content', 'text'], message, input: undefined })));
   const { content } = restored;
-  if (!directed(content.kind) || content.direction) return restored;
-  const direction = parent && directed(parent.snapshot.content.kind) ? parent.snapshot.content.direction : dealDirection();
+  if (!isDirectedKind(content.kind) || content.direction) return restored;
+  const direction = parent && isDirectedKind(parent.snapshot.content.kind) ? parent.snapshot.content.direction : dealDirection();
   return direction ? { ...restored, content: { ...content, direction } } : restored;
 }
 

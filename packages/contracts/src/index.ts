@@ -7,6 +7,9 @@ const requestId = z.string().min(8).max(128);
 export const contentKinds = ['html', 'markdown', 'text', 'design', 'page'] as const;
 /** The kinds whose look comes from the platform. Each takes a direction; html, text and design carry their own look. */
 export const directedKinds = ['page', 'markdown'] as const;
+export type DirectedKind = typeof directedKinds[number];
+/** Whether the kind takes a direction. The panel and the publication also use it to frame the rendered view without scripts and with links a reader can follow. */
+export const isDirectedKind = (kind: string): kind is DirectedKind => (directedKinds as readonly string[]).includes(kind);
 export const grounds = ['white', 'cool', 'warm', 'tinted', 'band'] as const;
 export const accents = ['blue', 'indigo', 'violet', 'magenta', 'copper', 'olive', 'teal', 'cyan', 'ink'] as const;
 export const typePairings = ['grotesque', 'editorial', 'book', 'technical', 'modern', 'literary', 'elegant', 'plain'] as const;
@@ -92,7 +95,7 @@ function checkSnapshot(snapshot: LeanSnapshot, context: z.core.$RefinementCtx) {
   const paths = snapshot.files.map((file) => file.path);
   if (paths.some((path, index) => paths.some((other, otherIndex) => index !== otherIndex && (path === other || other.startsWith(`${path}/`))))) context.addIssue({ code: 'custom', path: ['files'], message: 'File paths must be unique and cannot contain another file' });
   const { kind, direction } = snapshot.content;
-  if (direction && !(directedKinds as readonly string[]).includes(kind)) context.addIssue({ code: 'custom', path: ['content', 'direction'], message: `A ${kind} carries its own look, so only a page or Markdown takes a direction` });
+  if (direction && !isDirectedKind(kind)) context.addIssue({ code: 'custom', path: ['content', 'direction'], message: `A ${kind} carries its own look, so only a page or Markdown takes a direction` });
   const bytes = snapshotBytes(snapshot);
   if (bytes > 1_048_576) context.addIssue({ code: 'custom', message: 'A revision must fit within 1 MiB of decoded content and metadata' });
   // A request body can reach 8 MiB, so the index of an oversized design is not parsed.
