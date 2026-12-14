@@ -188,7 +188,7 @@ The discovery file instructs the agent to run `artifacts skills get artifacts-cl
 
 ## Artifact input and output
 
-Create and update snapshot files contain a domain snapshot. An update snapshot can also be the lean snapshot of a read, described below.
+Create and update snapshot files contain a domain snapshot. An update snapshot can also be the lean snapshot of a read, described below. `content.kind` is `html`, `markdown`, `text`, `design`, or `page`. A page's `content.text` is an HTML body fragment in the page vocabulary: headings, paragraphs, lists, description lists, blockquotes, figures, `details`, sections, `header`, `footer`, tables, links, inline text elements, `<note tone>` with tone `accent`, `ok`, `warn`, or `bad`, and `<img src alt>` whose `src` names an image attachment by path. Every element takes `id`, `title`, and `lang`, plus its own attributes. Saving rejects `<style>`, `<script>`, the `style` attribute, event handlers, `data:` URIs, and any other element or attribute, with an `invalid_input` issue at `content.text` that names each one and its line and column. The platform renders a page with its own CSS, fonts, and attached images and no scripts, so a design change reaches every page without a new revision.
 
 ```json
 {
@@ -202,7 +202,7 @@ Create and update snapshot files contain a domain snapshot. An update snapshot c
 
 Check installed help for `--quiet` support. Version `0.1.0-beta.1` predates this option. With that version, `artifacts read ARTIFACT_ID --out saved.json > /dev/null` suppresses stdout while preserving stderr and the exit status.
 
-`read --response full` contains the complete snapshot under `revision.snapshot`. `export --out FILE` saves the exact ZIP and prints its filename, local path, media type, SHA-256, and byte count. Output files use exclusive creation and never overwrite an existing path.
+`read --response full` contains the complete snapshot under `revision.snapshot`. `export --out FILE` saves the exact ZIP and prints its filename, local path, media type, SHA-256, and byte count. A page's ZIP also holds `index.html`, the page rendered as the publication serves it, and its `artifact.json` names that `rendered.designVersion`. Output files use exclusive creation and never overwrite an existing path.
 
 History defaults to lean revisions. `--full` returns complete revisions and `--summary` returns revision metadata and attachment summaries. The two options cannot be combined. `--before-sequence` continues a page. `list` prints artifacts newest first by creation time, then by artifact ID, and `list --cursor` continues the list from the previous `nextCursor`, an opaque string to pass back unchanged.
 
@@ -248,7 +248,7 @@ A slug is unique within the owner's project, matched by the project's stored spe
 
 ## Search pages
 
-`search QUERY` finds owned artifacts whose head revision contains every term of `QUERY`. Markdown and text match by title, description, and content. HTML matches by title, description, and visible text, without tags, attributes, scripts, or styles. A design matches by title and description only. Quote a query that contains spaces.
+`search QUERY` finds owned artifacts whose head revision contains every term of `QUERY`. Markdown and text match by title, description, and content. HTML and pages match by title, description, and visible text, without tags, attributes, scripts, or styles. A design matches by title and description only. Quote a query that contains spaces.
 
 ```sh
 artifacts search envigado
