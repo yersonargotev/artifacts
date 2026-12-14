@@ -54,7 +54,7 @@ try {
   const snapshot = { metadata: { title: 'CLI browser artifact', description: 'Retained through CLI, REST, MCP and panel', custom: { source: 'cli-proof' } }, content: { kind: 'html', text: '<h1>CLI original revision</h1>' }, files: [{ path: 'bytes.bin', mediaType: 'application/octet-stream', encoding: 'base64', data: 'AAEC/w==' }] };
   const file = join(directory, 'snapshot.json');
   await writeFile(file, JSON.stringify(snapshot));
-  const created = await cli(['create', '--snapshot', file, '--request-id', 'browser-cli-create']) as ArtifactRead;
+  const created = await cli(['create', '--snapshot', file, '--request-id', 'browser-cli-create', '--response', 'full']) as ArtifactRead;
   assert.deepEqual(created.revision.snapshot, snapshot);
   const edits = join(directory, 'edits.json');
   await writeFile(edits, JSON.stringify({ edits: [{ old: 'CLI original revision', new: 'CLI second revision' }] }));
