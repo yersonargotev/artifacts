@@ -4,7 +4,8 @@ import { availableParallelism, cpus } from 'node:os';
 import { parseArgs } from 'node:util';
 
 // Seconds each proof took in CI. The shards balance on these weights. Each run warns when a proof's time drifts past the tolerance below; refresh the weights from that log.
-const proofs: { file: string; seconds: number; test?: true }[] = [
+// A proof that also launches Playwright WebKit says so, and CI installs WebKit only on the shards that run one.
+const proofs: { file: string; seconds: number; test?: true; webkit?: true }[] = [
   { file: 'tests/browser.proof.ts', seconds: 6 },
   { file: 'tests/sign-in-code.browser.proof.ts', seconds: 23 },
   { file: 'tests/email-code.browser.proof.ts', seconds: 15 },
@@ -13,7 +14,7 @@ const proofs: { file: string; seconds: number; test?: true }[] = [
   { file: 'tests/publication-network.proof.ts', seconds: 13 },
   { file: 'tests/design-canvas.browser.proof.ts', seconds: 9 },
   { file: 'tests/page.browser.proof.ts', seconds: 10 },
-  { file: 'tests/page-specimen.browser.proof.ts', seconds: 16 },
+  { file: 'tests/page-specimen.browser.proof.ts', seconds: 40, webkit: true },
   { file: 'tests/retained-verification.browser.proof.ts', seconds: 28, test: true },
   { file: 'tests/retained-browser.proof.ts', seconds: 19 },
   { file: 'tests/panel-detail.browser.proof.ts', seconds: 22 },
@@ -29,7 +30,7 @@ const proofs: { file: string; seconds: number; test?: true }[] = [
 // A proof drifts when its measured time differs from its weight by more than 25% and more than 10 s.
 const tolerance = { ratio: 0.25, seconds: 10 };
 
-const { values } = parseArgs({ options: { shard: { type: 'string' } } });
+const { values } = parseArgs({ options: { shard: { type: 'string' }, webkit: { type: 'boolean' } } });
 const [index, count] = (values.shard ?? '1/1').split('/').map(Number);
 assert.ok(Number.isInteger(index) && Number.isInteger(count) && index >= 1 && index <= count, 'Pass --shard as <index>/<count>, for example 2/3');
 
@@ -40,6 +41,11 @@ for (const proof of [...proofs].sort((left, right) => right.seconds - left.secon
   lightest.files.push(proof);
 }
 const shard = loads[index - 1];
+// --webkit prints whether the shard needs WebKit and runs nothing.
+if (values.webkit) {
+  console.log(shard.files.some((proof) => proof.webkit) ? 'true' : 'false');
+  process.exit(0);
+}
 console.log(`Shard ${index}/${count} runs ${shard.files.length} proofs, about ${shard.seconds} s, on ${availableParallelism()} × ${cpus()[0]?.model ?? 'unknown CPU'}`);
 
 for (const proof of proofs.filter((proof) => shard.files.includes(proof))) {

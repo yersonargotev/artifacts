@@ -1,0 +1,42 @@
+name: Prepare WebKit
+description: Install the Playwright WebKit build that the lockfile pins and the packages that `playwright install --with-deps webkit` adds from caches, and fail if any Playwright dependency for WebKit is missing.
+runs:
+  using: composite
+  steps:
+    - id: webkit
+      shell: bash
+      run: |
+        echo "playwright=$(pnpm exec playwright --version | sed 's/^Version //')" >> "$GITHUB_OUTPUT"
+        echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
+    # The Playwright version pins the WebKit revision, so the 100 MB build downloads only when the lockfile moves Playwright.
+    - id: webkit-cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ~/.cache/ms-playwright/webkit-*
+        key: playwright-webkit-${{ steps.webkit.outputs.os }}-${{ runner.arch }}-${{ steps.webkit.outputs.playwright }}
+    - if: steps.webkit-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: pnpm exec playwright install webkit
+    - id: deps-cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ~/.cache/webkit-deps
+        key: webkit-deps-${{ steps.webkit.outputs.os }}-${{ runner.arch }}-${{ steps.webkit.outputs.playwright }}-${{ hashFiles('.github/actions/prepare-webkit/action.yml') }}
+    # A miss downloads the packages that apt would add to this image for Playwright's WebKit list, dependencies included, as prepare-chrome does for its fonts.
+    - if: steps.deps-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        sudo apt-get update
+        packages=$(pnpm exec playwright install-deps --dry-run webkit | sed -n 's/^  //p') || true
+        mkdir -p ~/.cache/webkit-deps
+        cd ~/.cache/webkit-deps
+        if [[ -n "$packages" ]]; then apt-get download $packages; fi
+    - shell: bash
+      run: |
+        shopt -s nullglob
+        debs=(~/.cache/webkit-deps/*.deb)
+        if (( ${#debs[@]} )); then sudo dpkg -i --refuse-downgrade "${debs[@]}"; fi
+    - shell: bash
+      run: pnpm exec playwright install-deps --dry-run webkit
+    - shell: bash
+      run: test -x "$(node -p "require('playwright').webkit.executablePath()")"
