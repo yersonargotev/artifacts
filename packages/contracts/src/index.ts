@@ -5,18 +5,37 @@ import { fileSchema, restoredTextBytes, snapshotFileSchema } from './lean.ts';
 const identifier = z.string().min(1).max(128);
 const requestId = z.string().min(8).max(128);
 export const contentKinds = ['html', 'markdown', 'text', 'design', 'page'] as const;
-/** The kinds whose look comes from the platform. Each takes a direction; html, text and design carry their own look. */
+/** The kinds whose look comes from the platform. Each takes a theme; html, text and design carry their own look. */
 export const directedKinds = ['page', 'markdown'] as const;
 export type DirectedKind = typeof directedKinds[number];
-/** Whether the kind takes a direction. The panel and the publication also use it to frame the rendered view without scripts and with links a reader can follow. */
+/** Whether the kind takes a theme. The panel and the publication also use it to frame the rendered view without scripts and with links a reader can follow. */
 export const isDirectedKind = (kind: string): kind is DirectedKind => (directedKinds as readonly string[]).includes(kind);
 export const grounds = ['white', 'cool', 'warm', 'tinted', 'band'] as const;
 export const accents = ['blue', 'indigo', 'violet', 'magenta', 'copper', 'olive', 'teal', 'cyan', 'ink'] as const;
 export const typePairings = ['grotesque', 'editorial', 'book', 'technical', 'modern', 'literary', 'elegant', 'plain'] as const;
 export const shapes = ['hairline', 'bordered', 'filled', 'soft', 'block'] as const;
 export const directionSchema = z.strictObject({ ground: z.enum(grounds), accent: z.enum(accents), type: z.enum(typePairings), shape: z.enum(shapes) })
-  .meta({ description: 'The look of a page or Markdown: a ground, an accent, a type pairing and a shape. The platform derives the colors, fonts and components from it.' });
+  .meta({ description: 'The legacy look of a page or Markdown: a ground, an accent, a type pairing and a shape. A revision that stored one keeps it; a write cannot set it.' });
 export type Direction = z.infer<typeof directionSchema>;
+export const catppuccinAccents = ['rosewater', 'flamingo', 'pink', 'mauve', 'red', 'maroon', 'peach', 'yellow', 'green', 'teal', 'sky', 'sapphire', 'blue', 'lavender'] as const;
+/** The named themes of a page or Markdown, each with the accents and shapes it takes and the accent and shape it uses when the theme leaves them out. */
+export const pageThemes = [{ name: 'catppuccin', accents: catppuccinAccents, shapes, accent: 'blue', shape: 'bordered' }] as const;
+export const themeNames = pageThemes.map(({ name }) => name);
+const themeAccents = [...new Set(pageThemes.flatMap(({ accents }) => accents))];
+const themeShapes = [...new Set(pageThemes.flatMap(({ shapes }) => shapes))];
+export const themeSchema = z.strictObject({
+  name: z.enum(themeNames, { error: `Use a theme name: ${themeNames.join(', ')}` }),
+  accent: z.enum(themeAccents, { error: `Use an accent: ${themeAccents.join(', ')}` }).optional(),
+  shape: z.enum(themeShapes, { error: `Use a shape: ${themeShapes.join(', ')}` }).optional(),
+}).superRefine((theme, context) => {
+  const { name, accents, shapes } = pageThemes.find((entry) => entry.name === theme.name)!;
+  if (theme.accent !== undefined && !(accents as readonly string[]).includes(theme.accent)) context.addIssue({ code: 'custom', path: ['accent'], message: `The ${name} theme takes accent ${accents.join(', ')}` });
+  if (theme.shape !== undefined && !(shapes as readonly string[]).includes(theme.shape)) context.addIssue({ code: 'custom', path: ['shape'], message: `The ${name} theme takes shape ${shapes.join(', ')}` });
+}).meta({ description: `The look of a page or Markdown: a theme name, and optionally one of its accents and shapes. ${pageThemes.map(({ name, accents, shapes, accent, shape }) => `${name} takes accent ${accents.join('|')} (default ${accent}) and shape ${shapes.join('|')} (default ${shape})`).join('; ')}.` });
+export type Theme = z.infer<typeof themeSchema>;
+// A write rejects direction by name, so the caller learns that theme replaced it. Its type still admits a direction so that a snapshot read back type-checks as a write; the parse refuses it.
+const directionRejected: z.ZodType<Direction> = z.never({ error: 'direction is a legacy read format that a write cannot set; use theme { name, accent?, shape? } instead' });
+const noDirection = directionRejected.optional();
 const canvasId = z.string().regex(/^[A-Za-z0-9_-]{1,40}$/, 'Use 1 to 40 letters, digits, underscores, or hyphens').refine((id) => id !== '__proto__', 'Use an id other than __proto__');
 const boardPath = z.string().regex(/^boards\/[A-Za-z0-9_][A-Za-z0-9_.-]*\.html$/, 'Use a board path such as boards/Home.html');
 const coordinate = z.number().min(-1_000_000).max(1_000_000);
@@ -83,9 +102,10 @@ const customMetadataSchema = z.unknown()
   .pipe(z.json())
   .meta({ description: `Any JSON value, nested at most ${customMetadataMaxDepth} levels of arrays and objects` });
 
+const contentFields = { kind: z.enum(contentKinds), text: z.string().max(1_048_576).refine((text) => text.isWellFormed(), 'Content must contain well-formed Unicode'), theme: themeSchema.optional() };
 const snapshotFields = {
   metadata: z.strictObject({ title: z.string().min(1).max(256), description: z.string().max(8192), custom: customMetadataSchema.optional() }),
-  content: z.strictObject({ kind: z.enum(contentKinds), text: z.string().max(1_048_576).refine((text) => text.isWellFormed(), 'Content must contain well-formed Unicode'), direction: directionSchema.optional() }),
+  content: z.strictObject({ ...contentFields, direction: directionSchema.optional() }),
 };
 const leanSnapshotObject = z.strictObject({ ...snapshotFields, files: z.array(snapshotFileSchema).max(32) });
 export type LeanSnapshot = z.infer<typeof leanSnapshotObject>;
@@ -94,8 +114,10 @@ export type LeanSnapshot = z.infer<typeof leanSnapshotObject>;
 function checkSnapshot(snapshot: LeanSnapshot, context: z.core.$RefinementCtx) {
   const paths = snapshot.files.map((file) => file.path);
   if (paths.some((path, index) => paths.some((other, otherIndex) => index !== otherIndex && (path === other || other.startsWith(`${path}/`))))) context.addIssue({ code: 'custom', path: ['files'], message: 'File paths must be unique and cannot contain another file' });
-  const { kind, direction } = snapshot.content;
+  const { kind, theme, direction } = snapshot.content;
+  if (theme && !isDirectedKind(kind)) context.addIssue({ code: 'custom', path: ['content', 'theme'], message: `A ${kind} carries its own look, so only a page or Markdown takes a theme` });
   if (direction && !isDirectedKind(kind)) context.addIssue({ code: 'custom', path: ['content', 'direction'], message: `A ${kind} carries its own look, so only a page or Markdown takes a direction` });
+  if (theme && direction) context.addIssue({ code: 'custom', path: ['content', 'direction'], message: 'A snapshot takes a theme or a direction, not both' });
   const bytes = snapshotBytes(snapshot);
   if (bytes > 1_048_576) context.addIssue({ code: 'custom', message: 'A revision must fit within 1 MiB of decoded content and metadata' });
   // A request body can reach 8 MiB, so the index of an oversized design is not parsed.
@@ -106,6 +128,9 @@ function checkSnapshot(snapshot: LeanSnapshot, context: z.core.$RefinementCtx) {
 
 export const snapshotSchema = z.strictObject({ ...snapshotFields, files: z.array(fileSchema).max(32) }).superRefine(checkSnapshot);
 export const leanSnapshotSchema = leanSnapshotObject.superRefine(checkSnapshot);
+/** The snapshot a create, update or batch writes: a lean snapshot whose content sets a theme and never a direction. */
+export const writeSnapshotSchema = z.strictObject({ ...snapshotFields, content: z.strictObject({ ...contentFields, direction: noDirection }), files: leanSnapshotObject.shape.files }).superRefine(checkSnapshot);
+export type WriteSnapshot = z.input<typeof writeSnapshotSchema>;
 
 export function snapshotBytes(snapshot: LeanSnapshot): number {
   return utf8Bytes(JSON.stringify(snapshot.metadata)).length + restoredTextBytes(snapshot.content.text) + snapshot.files.reduce((total, file) => total + utf8Bytes(file.path).length + utf8Bytes(file.mediaType).length + (!('data' in file) ? file.size : file.encoding === 'utf8' ? restoredTextBytes(file.data) : base64ByteLength(file.data)), 0);
@@ -154,22 +179,22 @@ const response = z.enum(responseModes).optional();
 export const slugSchema = z.string().min(1).max(160)
   .refine((slug) => !slug.endsWith('.md'), { message: 'Remove the .md suffix: a slug names a page, not a file', abort: true })
   .regex(/^[a-z0-9]+(-[a-z0-9]+)*(\/[a-z0-9]+(-[a-z0-9]+)*)*$/, 'Use lowercase kebab-case segments separated by /, such as concepts/rag');
-export const createSchema = z.strictObject({ requestId, snapshot: leanSnapshotSchema, project: projectNameSchema.optional(), slug: slugSchema.optional(), response });
+export const createSchema = z.strictObject({ requestId, snapshot: writeSnapshotSchema, project: projectNameSchema.optional(), slug: slugSchema.optional(), response });
 export const readByIdSchema = z.strictObject({ artifactId: identifier, revisionId: identifier.optional(), response });
 export const locator = { artifactId: identifier.optional(), project: projectNameSchema.optional(), slug: slugSchema.optional() };
 export const locatorRule = [(input: { artifactId?: string; project?: string; slug?: string }) => (input.artifactId === undefined) !== (input.slug === undefined) && (input.project === undefined || input.slug !== undefined), 'Specify exactly one of artifactId or slug; project applies only with slug'] as const;
 export const readSchema = z.strictObject({ ...locator, revisionId: identifier.optional(), response }).refine(...locatorRule);
-export const updateSchema = z.strictObject({ requestId, artifactId: identifier, expectedRevisionId: identifier, snapshot: leanSnapshotSchema, response });
+export const updateSchema = z.strictObject({ requestId, artifactId: identifier, expectedRevisionId: identifier, snapshot: writeSnapshotSchema, response });
 // Claude Code's Edit tool rejects a replacement that changes nothing, and so does this one.
 export const replacementSchema = z.strictObject({
   old: z.string().min(1, 'old must not be empty').max(1_048_576),
   new: z.string().max(1_048_576),
   all: z.boolean().optional(),
 }).refine((replacement) => replacement.old !== replacement.new, { path: ['new'], message: 'new must differ from old' });
-const editChange = { edits: z.array(replacementSchema).max(100).default([]), metadata: snapshotSchema.shape.metadata.partial().optional(), direction: directionSchema.optional() };
+const editChange = { edits: z.array(replacementSchema).max(100).default([]), metadata: snapshotSchema.shape.metadata.partial().optional(), theme: themeSchema.optional(), direction: noDirection };
 export const editChangeSchema = z.strictObject(editChange);
 export type EditChange = z.infer<typeof editChangeSchema>;
-const editRule = [(input: { edits: unknown[]; metadata?: object; direction?: object }) => input.edits.length > 0 || input.metadata !== undefined || input.direction !== undefined, 'Specify at least one edit, a metadata change or a direction'] as const;
+const editRule = [(input: { edits: unknown[]; metadata?: object; theme?: object }) => input.edits.length > 0 || input.metadata !== undefined || input.theme !== undefined, 'Specify at least one edit, a metadata change or a theme'] as const;
 export const editSchema = z.strictObject({ requestId, ...locator, expectedRevisionId: identifier, ...editChange, response }).refine(...locatorRule).refine(...editRule);
 export type Replacement = z.infer<typeof replacementSchema>;
 export type EditInput = z.input<typeof editSchema>;
@@ -188,8 +213,8 @@ export function applyEdits(text: string, edits: readonly Replacement[]): { ok: t
 }
 
 export const batchOperationSchema = z.discriminatedUnion('op', [
-  z.strictObject({ op: z.literal('create'), snapshot: leanSnapshotSchema, project: createSchema.shape.project, slug: createSchema.shape.slug }),
-  z.strictObject({ op: z.literal('update'), ...locator, expectedRevisionId: identifier.optional(), snapshot: leanSnapshotSchema }).refine(...locatorRule),
+  z.strictObject({ op: z.literal('create'), snapshot: writeSnapshotSchema, project: createSchema.shape.project, slug: createSchema.shape.slug }),
+  z.strictObject({ op: z.literal('update'), ...locator, expectedRevisionId: identifier.optional(), snapshot: writeSnapshotSchema }).refine(...locatorRule),
   z.strictObject({ op: z.literal('edit'), ...locator, expectedRevisionId: identifier.optional(), ...editChange }).refine(...locatorRule).refine(...editRule),
   z.strictObject({ op: z.literal('move'), artifactId: identifier.optional(), from: z.strictObject({ project: projectNameSchema.optional(), slug: slugSchema }).optional(), project: projectNameSchema.nullable().optional(), slug: slugSchema.nullable().optional() })
     .refine((input) => (input.artifactId === undefined) !== (input.from === undefined), 'Specify exactly one of artifactId or from')
@@ -287,7 +312,7 @@ export type UpdateInput = {
   readonly expectedRevisionId: string;
   readonly snapshot: {
     readonly metadata: { readonly title: string; readonly description: string; readonly custom?: ReadonlyJsonValue };
-    readonly content: Readonly<Snapshot['content']>;
+    readonly content: Readonly<WriteSnapshot['content']>;
     readonly files: readonly Readonly<LeanSnapshot['files'][number]>[];
   };
   readonly response?: typeof responseModes[number];

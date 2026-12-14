@@ -1,6 +1,6 @@
 import { Marked, type Tokens } from 'marked';
 import type { Snapshot } from '@yargote/artifacts-contracts';
-import { bandRule, defaultDirection, directionStyle, fontFaceRules, pageDesign } from '../page/design.ts';
+import { contentLook, fontFaceRules, pageDesign } from '../page/design.ts';
 import { brokenLinkLabels, type PageLink } from './model.ts';
 
 const escape = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!);
@@ -19,8 +19,8 @@ const style = [
   'img{max-width:100%;border-radius:var(--radius)}hr{border:0;border-top:var(--rule)}',
 ].join('');
 
-/** `theme` is the panel's theme. Without it the page follows the viewer's system theme. A Markdown revision written before directions existed takes the default direction. */
-export function markdownDocument({ text: markdown, direction = defaultDirection }: Pick<Snapshot['content'], 'text' | 'direction'>, links: readonly PageLink[], theme?: 'dark' | 'light') {
+/** `theme` is the panel's theme. Without it the page follows the viewer's system theme. A Markdown revision takes its look as a page does: a stored direction as before themes, or else its theme or the default theme. */
+export function markdownDocument(content: Pick<Snapshot['content'], 'text' | 'theme' | 'direction'>, links: readonly PageLink[], theme?: 'dark' | 'light') {
   const byHref = new Map(links.map((link) => [link.href, link]));
   const renderer = new Marked({ gfm: true, async: false, renderer: {
     html: ({ text, block }: Tokens.HTML | Tokens.Tag) => block ? `<p>${escape(text.trimEnd())}</p>\n` : escape(text),
@@ -38,9 +38,8 @@ export function markdownDocument({ text: markdown, direction = defaultDirection 
     },
     image: ({ href, title, text }: Tokens.Image) => /^data:image\//i.test(href) ? `<img src="${escape(href)}" alt="${escape(text)}"${titled(title)}>` : escape(text),
   } });
-  const body = renderer.parse(markdown) as string;
-  const look = directionStyle(direction);
+  const body = renderer.parse(content.text) as string;
+  const look = contentLook(content, 'main>h1:first-child');
   const faces = fontFaceRules(pageDesign.faces.filter(({ family }) => look.families.has(family)));
-  const band = direction.ground === 'band' ? bandRule('main>h1:first-child') : '';
-  return `<!doctype html><html lang="es"${theme === undefined ? '' : ` data-theme="${theme}"`}><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><style>\n${faces}\n${look.css}\n${style}${band}\n</style></head><body><main>${body}</main></body></html>`;
+  return `<!doctype html><html lang="es"${theme === undefined ? '' : ` data-theme="${theme}"`}><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><style>\n${faces}\n${look.css}\n${style}${look.rules}\n</style></head><body><main>${body}</main></body></html>`;
 }

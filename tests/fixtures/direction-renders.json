@@ -1,0 +1,120 @@
+{
+  "page": "<header><p>Informe · prueba</p><h1>Direcciones guardadas</h1><p>Una página con una dirección guardada se sirve igual que antes.</p></header>\n<stats><stat value=\"34\">Registros</stat><stat value=\"98,6 %\">Pruebas</stat></stats>\n<section><h2>Estados</h2><p><pill>Borrador</pill> <pill tone=\"accent\">En revisión</pill> <pill tone=\"ok\">Aprobado</pill> <pill tone=\"warn\">Pendiente</pill> <pill tone=\"bad\">Fallido</pill></p>\n<note tone=\"warn\"><p>Cuidado con el parqueadero.</p></note></section>\n<table><caption>Gastos</caption><thead><tr><th scope=\"col\">Día</th><th scope=\"col\">Total</th></tr></thead><tbody><tr><td>Sábado</td><td>120 000 COP</td></tr></tbody></table>\n<rows><details open><summary>Fila</summary><p>Detalle con <code>código</code>.</p></details></rows>\n<grid><panel><chart type=\"bar\" label=\"Gasto\" unit=\"COP\"><data value=\"120000\">Sábado</data><data value=\"-8\">Domingo</data></chart></panel><panel><chart type=\"donut\" label=\"Reparto\"><data value=\"3\">A</data><data value=\"2\">B</data></chart></panel></grid>\n<figure><svg viewBox=\"0 0 100 40\" aria-label=\"Caja\"><rect x=\"2\" y=\"2\" width=\"96\" height=\"36\" fill=\"surface\" stroke=\"accent\"></rect></svg><figcaption>Figura.</figcaption></figure>\n<footer><p>Fuente: prueba.</p></footer>",
+  "markdown": "# Notas\n\nTexto con [enlace](https://example.com) y `código`.\n\n## Tabla\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n> Cita\n",
+  "directions": [
+    {
+      "ground": "cool",
+      "accent": "blue",
+      "type": "grotesque",
+      "shape": "bordered"
+    },
+    {
+      "ground": "warm",
+      "accent": "copper",
+      "type": "literary",
+      "shape": "soft"
+    },
+    {
+      "ground": "white",
+      "accent": "ink",
+      "type": "technical",
+      "shape": "hairline"
+    },
+    {
+      "ground": "tinted",
+      "accent": "teal",
+      "type": "modern",
+      "shape": "filled"
+    },
+    {
+      "ground": "band",
+      "accent": "indigo",
+      "type": "editorial",
+      "shape": "bordered"
+    },
+    {
+      "ground": "white",
+      "accent": "magenta",
+      "type": "elegant",
+      "shape": "block"
+    },
+    {
+      "ground": "warm",
+      "accent": "olive",
+      "type": "book",
+      "shape": "hairline"
+    },
+    {
+      "ground": "tinted",
+      "accent": "violet",
+      "type": "plain",
+      "shape": "soft"
+    }
+  ],
+  "renders": {
+    "page/cool-blue-grotesque-bordered/system": "fd637849812e258b9d80176d9623bd1e1c00f6422d5f0011a49583de4fa0135f",
+    "markdown/cool-blue-grotesque-bordered/system": "cbf4d2743651e93bb1472e16e415201d613819039d4359ef971081686fd50761",
+    "page/cool-blue-grotesque-bordered/light": "1fd50a9f5cfdaab56674995d458d169c7aa95bb23ccbf583e06c15662d0e87c7",
+    "markdown/cool-blue-grotesque-bordered/light": "faece310cf90360562bb518c1bfceaf503afda8a10dc7f356c9b9960b11964e3",
+    "page/cool-blue-grotesque-bordered/dark": "fd9541323bb083076d0058476f2a9a61e8d226f15e0daa98c8ba5b4d762e4e05",
+    "markdown/cool-blue-grotesque-bordered/dark": "1cb6608bb0e0a767484909950675ba6d6dd50b811ebca663846ed3bcb491ece0",
+    "publication/page/cool-blue-grotesque-bordered": "fd637849812e258b9d80176d9623bd1e1c00f6422d5f0011a49583de4fa0135f",
+    "publication/markdown/cool-blue-grotesque-bordered": "cbf4d2743651e93bb1472e16e415201d613819039d4359ef971081686fd50761",
+    "page/warm-copper-literary-soft/system": "8cc4b7a1561ed0d7f5ff5f4b76d743f4bc4c0ec159084887c461f39f80009da4",
+    "markdown/warm-copper-literary-soft/system": "b639f108d937d2a6fe66bb3060e3a8df286e1d4b0eb4814c8fafca7cb60efbba",
+    "page/warm-copper-literary-soft/light": "2e58224164c00fc73ae289a71d867bf432a12cd03106e3c05fe41b8872e4c430",
+    "markdown/warm-copper-literary-soft/light": "3f86e35643b6e8f0bce117eafc09d59bf1846cd6302219a0d0ba9691ec6203a8",
+    "page/warm-copper-literary-soft/dark": "e1aa73e1f2623b3fe015a6d1c466fe945f162a507a1f051a3017720d47ee1842",
+    "markdown/warm-copper-literary-soft/dark": "d6485dd658ee61e56440b420c0e83832b1406f936178227bc5d1711d773ebb93",
+    "publication/page/warm-copper-literary-soft": "8cc4b7a1561ed0d7f5ff5f4b76d743f4bc4c0ec159084887c461f39f80009da4",
+    "publication/markdown/warm-copper-literary-soft": "b639f108d937d2a6fe66bb3060e3a8df286e1d4b0eb4814c8fafca7cb60efbba",
+    "page/white-ink-technical-hairline/system": "9ac552157d578a448c6f9c41cb2a421b978c8b9aaa397ecdd7fdc2bfe9d4ddb6",
+    "markdown/white-ink-technical-hairline/system": "34a5137983525f7af7a7eb6a9ac7f21b7e4a4f7fdbaa2b4d49b0365ac5b9be05",
+    "page/white-ink-technical-hairline/light": "55a4653df970d44d4685d77de72df4f76a88680b53a3f7fddd82838bb6926a15",
+    "markdown/white-ink-technical-hairline/light": "8f81b18f0a3f60b9235d990dca6fe39c88999f2d2c72250c357a17ebb98c379d",
+    "page/white-ink-technical-hairline/dark": "57c3d93643af27dc0f6fd1bc32544cf6288481559517b93551a0669538e117d1",
+    "markdown/white-ink-technical-hairline/dark": "a33c03106bf6882d1861263b7bfd345bf69581ab297bdf07a1ab4ef252595bd6",
+    "publication/page/white-ink-technical-hairline": "9ac552157d578a448c6f9c41cb2a421b978c8b9aaa397ecdd7fdc2bfe9d4ddb6",
+    "publication/markdown/white-ink-technical-hairline": "34a5137983525f7af7a7eb6a9ac7f21b7e4a4f7fdbaa2b4d49b0365ac5b9be05",
+    "page/tinted-teal-modern-filled/system": "ac93e621e9b14b0992ee7b87070489ad6d86386b257b1bc61e5be4b1012dedf6",
+    "markdown/tinted-teal-modern-filled/system": "0f3b9436fa30dcb1f6cea62f0b673ad3bde11eef9bac69c270379280d4487f38",
+    "page/tinted-teal-modern-filled/light": "5b46c2434bb1f1b588f7ae254ef979f5f2381f378c6c6006b023e5273d81a6ee",
+    "markdown/tinted-teal-modern-filled/light": "871b15a48a8d4fe0864fd6aa05459564b10f01657324a43cea5370b3052f38f5",
+    "page/tinted-teal-modern-filled/dark": "043ac24bde18a18ba0885c919c2f9f4b5349775a3bc92bfbfa62fa63cec5e7a1",
+    "markdown/tinted-teal-modern-filled/dark": "2d10fca5d4d14759ae9d8b86ace9fa9d045947ec0eef6efcb460f4fe2a7386c4",
+    "publication/page/tinted-teal-modern-filled": "ac93e621e9b14b0992ee7b87070489ad6d86386b257b1bc61e5be4b1012dedf6",
+    "publication/markdown/tinted-teal-modern-filled": "0f3b9436fa30dcb1f6cea62f0b673ad3bde11eef9bac69c270379280d4487f38",
+    "page/band-indigo-editorial-bordered/system": "38f90fd083a1600957cf8d329ac8ab6e46038c826af7adfcba65bb63ce046545",
+    "markdown/band-indigo-editorial-bordered/system": "f259db7ce22f56134e9935817667ed4755a6e88cc37deafb1d937d536f010fd4",
+    "page/band-indigo-editorial-bordered/light": "2a60b0db3f5ab1b7d19527eab1320dfbef2e6a9178c9801f06ebd1550ee49262",
+    "markdown/band-indigo-editorial-bordered/light": "ad55379e0d49e74607b98567fd89802d852755f015378352cd5325c63731ab72",
+    "page/band-indigo-editorial-bordered/dark": "c0f3ab2bdb3983398107bbdaf3303fa20d0657f0eb68c35b4d2f91d3492c49ac",
+    "markdown/band-indigo-editorial-bordered/dark": "cd0f462842892828e11d8c3e6485cb3c93139e2ba50d651b882f66320d9b87fc",
+    "publication/page/band-indigo-editorial-bordered": "38f90fd083a1600957cf8d329ac8ab6e46038c826af7adfcba65bb63ce046545",
+    "publication/markdown/band-indigo-editorial-bordered": "f259db7ce22f56134e9935817667ed4755a6e88cc37deafb1d937d536f010fd4",
+    "page/white-magenta-elegant-block/system": "7a9a8335875d4ae3e6b10e6fcc2b289f6791aeb329968669b3b89f5300d2b25a",
+    "markdown/white-magenta-elegant-block/system": "f784dcaf8587b305a1e8c0ae3e7b3399f5ac2ecd98398e39df37d407f593eb47",
+    "page/white-magenta-elegant-block/light": "554e8a65cfccce06471dd4bec0e6daca1a3eecb9c1257dd94e12f98bd0d1a7df",
+    "markdown/white-magenta-elegant-block/light": "ea87beebcdf17f15e1bd5e770223e5879ac28c9a841421def836668d07b5d4af",
+    "page/white-magenta-elegant-block/dark": "6befd9342fafd9ef889ad0dbbfdfb8dbc4b65fa71cdf7520ae1d9c2f19264182",
+    "markdown/white-magenta-elegant-block/dark": "a185117e34c09c03480a0b7c92b103184d7feb91f167091f2c204bca9f158177",
+    "publication/page/white-magenta-elegant-block": "7a9a8335875d4ae3e6b10e6fcc2b289f6791aeb329968669b3b89f5300d2b25a",
+    "publication/markdown/white-magenta-elegant-block": "f784dcaf8587b305a1e8c0ae3e7b3399f5ac2ecd98398e39df37d407f593eb47",
+    "page/warm-olive-book-hairline/system": "3bfa6cf5aa4aac600268f8fa184f4a2410fc19759d36e6a62323ea630390b327",
+    "markdown/warm-olive-book-hairline/system": "22d0305a62d1258284b4def10bc45a3874d5bab5ee003a552351080ba2004fef",
+    "page/warm-olive-book-hairline/light": "1ce48a772bb70fa5934da02381ee7a423f7eba60b1b39e520d4fc94c936cc3f8",
+    "markdown/warm-olive-book-hairline/light": "357f8764c47b996780beb4e0be638f50c2b5b6c5fa2bb1062009fe0e8b6095aa",
+    "page/warm-olive-book-hairline/dark": "31a24a1e1d131851abfc5e4b203f012559cba4889d325c09dfa398f69f7be570",
+    "markdown/warm-olive-book-hairline/dark": "b8769f3dd03e6a620156714d9a6018d9c6d2146717fbdc08de00869029dc438c",
+    "publication/page/warm-olive-book-hairline": "3bfa6cf5aa4aac600268f8fa184f4a2410fc19759d36e6a62323ea630390b327",
+    "publication/markdown/warm-olive-book-hairline": "22d0305a62d1258284b4def10bc45a3874d5bab5ee003a552351080ba2004fef",
+    "page/tinted-violet-plain-soft/system": "a6bd9dc8ead30f14486b02d668c3bf4db84331c02650fe1550612315b4524950",
+    "markdown/tinted-violet-plain-soft/system": "7d93ae684c1be3f526d57c01e9153cf49dcbd8e231a13a7b189b03bbb7dfb805",
+    "page/tinted-violet-plain-soft/light": "f9581b7da7c78e49d060a2ea60f8fff6c6c65ed7b1715af7f3717e0cee2e46ab",
+    "markdown/tinted-violet-plain-soft/light": "caa2c69b97d0091a4a6cc7cc9d4d28ba917b8c5a1820856badb8adaeea9d97ed",
+    "page/tinted-violet-plain-soft/dark": "9ee5d6ce4fe4803c7410b82711d1595d7528dc554197b7f7858d478829f85fe9",
+    "markdown/tinted-violet-plain-soft/dark": "f576ba8b364d267ab4ef803ff6a21862663f26f95746068652a3c77150c31023",
+    "publication/page/tinted-violet-plain-soft": "a6bd9dc8ead30f14486b02d668c3bf4db84331c02650fe1550612315b4524950",
+    "publication/markdown/tinted-violet-plain-soft": "7d93ae684c1be3f526d57c01e9153cf49dcbd8e231a13a7b189b03bbb7dfb805"
+  }
+}

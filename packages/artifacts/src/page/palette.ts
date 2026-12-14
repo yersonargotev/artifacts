@@ -1,4 +1,5 @@
-import type { Direction } from '@yargote/artifacts-contracts';
+import type { Direction, Theme } from '@yargote/artifacts-contracts';
+import { themeLooks } from './themes.ts';
 
 export type PageTheme = 'light' | 'dark';
 export type Palette = Readonly<Record<typeof paletteTokens[number], string>>;
@@ -71,12 +72,24 @@ function hex(oklch: Oklch): string {
   }).join('')}`;
 }
 
+const linearChannels = (value: string) => [1, 3, 5].map((start) => {
+  const channel = Number.parseInt(value.slice(start, start + 2), 16) / 255;
+  return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+}) as [number, number, number];
+
 function luminance(value: string): number {
-  const [red, green, blue] = [1, 3, 5].map((start) => {
-    const channel = Number.parseInt(value.slice(start, start + 2), 16) / 255;
-    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!;
+  const [red, green, blue] = linearChannels(value);
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+function oklch(value: string): Oklch {
+  const [red, green, blue] = linearChannels(value);
+  const long = Math.cbrt(0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue);
+  const medium = Math.cbrt(0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue);
+  const short = Math.cbrt(0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue);
+  const a = 1.9779984951 * long - 2.428592205 * medium + 0.4505937099 * short;
+  const b = 0.0259040371 * long + 0.7827717662 * medium - 0.808675766 * short;
+  return { l: 0.2104542553 * long + 0.793617785 * medium - 0.0040720468 * short, c: Math.hypot(a, b), h: ((Math.atan2(b, a) / radians) + 360) % 360 };
 }
 
 /** A translucent #rrggbbaa color laid over an opaque #rrggbb one, as the browser paints it. */
@@ -162,6 +175,59 @@ export function palette({ ground, accent }: Pick<Direction, 'ground' | 'accent'>
     band,
     'on-band': base.band ? fit(color(0.98, 0.01, h), [band], 4.5) : fg,
     'on-band-muted': base.band ? fit(color(0.86, 0.03 * (ink ? 0 : 1), h), [band], 4.5) : fg,
+  };
+  palettes.set(key, result);
+  return result;
+}
+
+// A theme color that already reaches the ratio stays exactly as its theme defines it.
+const fitHex = (value: string, backgrounds: readonly string[], ratio: number) => backgrounds.every((background) => contrast(value, background) >= ratio) ? value : fit(oklch(value), backgrounds, ratio);
+
+/**
+ * The colors of a theme with one of its accents in one appearance, as the same tokens a direction sets and with the same contrast guarantees.
+ * Each token starts from the theme's color and moves away from the backgrounds only as far as its ratio needs. A soft is its color at a low opacity over page.
+ */
+export function themePalette(name: Theme['name'], accent: NonNullable<Theme['accent']>, appearance: PageTheme): Palette {
+  const key = `${name}/${accent}/${appearance}`;
+  const known = palettes.get(key);
+  if (known) return known;
+  const source = themeLooks[name].colors[appearance];
+  const { page, surface, sunken, line } = source;
+  const backgrounds = [page, surface, sunken];
+  const soft = (value: string) => composite(`${value}${appearance === 'light' ? '26' : '33'}`, page);
+  const softs = { accent: soft(source.accents[accent]), ok: soft(source.ok), warn: soft(source.warn), bad: soft(source.bad) };
+  const text = [...backgrounds, ...Object.values(softs)];
+  const fg = fitHex(source.text, text, 4.5);
+  const neutralSoft = `${fg}1a`;
+  const neutral = backgrounds.map((background) => composite(neutralSoft, background));
+  const mark = (value: string) => fitHex(value, backgrounds, 3);
+  const inkOn = (value: string, own: string) => fitHex(value, [...backgrounds, own], 4.5);
+  const accentInk = inkOn(source.accents[accent], softs.accent);
+  const result: Palette = {
+    page,
+    surface,
+    sunken,
+    line,
+    'line-strong': mark(source.lineStrong),
+    fg,
+    muted: fitHex(source.muted, [...text, ...neutral], 4.5),
+    accent: mark(source.accents[accent]),
+    'accent-ink': accentInk,
+    'accent-soft': softs.accent,
+    'on-accent': fitHex(source.onAccent, [accentInk], 4.5),
+    ok: mark(source.ok),
+    'ok-ink': inkOn(source.ok, softs.ok),
+    'ok-soft': softs.ok,
+    warn: mark(source.warn),
+    'warn-ink': inkOn(source.warn, softs.warn),
+    'warn-soft': softs.warn,
+    bad: mark(source.bad),
+    'bad-ink': inkOn(source.bad, softs.bad),
+    'bad-soft': softs.bad,
+    'neutral-soft': neutralSoft,
+    band: page,
+    'on-band': fg,
+    'on-band-muted': fg,
   };
   palettes.set(key, result);
   return result;

@@ -515,6 +515,9 @@ importers:
       '@artifacts/db':
         specifier: workspace:*
         version: link:../db
+      '@artifacts/palette':
+        specifier: workspace:*
+        version: link:../palette
       '@yargote/artifacts-contracts':
         specifier: workspace:*
         version: link:../contracts

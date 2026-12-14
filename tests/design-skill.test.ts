@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { validatePage } from '../packages/artifacts/src/page/index.ts';
 import { vocabulary } from '../packages/artifacts/src/page/vocabulary.ts';
-import { accents, grounds, shapes, snapshotSchema, typePairings } from '../packages/contracts/src/index.ts';
+import { catppuccinAccents, shapes, snapshotSchema, themeNames } from '../packages/contracts/src/index.ts';
 import { pageComponents } from '../packages/contracts/src/page.ts';
 
 const skill = await readFile(new URL('../skills/artifacts-design/SKILL.md', import.meta.url), 'utf8');
@@ -38,10 +38,10 @@ test('the design skill lists every plain HTML element a page takes', () => {
   assert.deepEqual(html.filter((name) => !listed.has(name)), []);
 });
 
-test('the design skill lists exactly the direction axes of the contract', () => {
-  const axes: Record<string, readonly string[]> = { ground: grounds, accent: accents, type: typePairings, shape: shapes };
-  const listed = Object.fromEntries(tableRows(section('Choose the direction')).map(([[axis], values]) => [axis!, [...values!].sort()]));
-  assert.deepEqual(listed, Object.fromEntries(Object.entries(axes).map(([axis, values]) => [axis, [...values].sort()])));
+test('the design skill lists exactly the theme fields of the contract', () => {
+  const fields: Record<string, readonly string[]> = { name: themeNames, accent: catppuccinAccents, shape: shapes };
+  const listed = Object.fromEntries(tableRows(section('Choose the theme')).map(([[field], values]) => [field!, [...values!].sort()]));
+  assert.deepEqual(listed, Object.fromEntries(Object.entries(fields).map(([field, values]) => [field, [...values].sort()])));
 });
 
 test('each validation error the design skill lists is what saving reports', () => {

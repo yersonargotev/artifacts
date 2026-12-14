@@ -1,7 +1,7 @@
 import type { Snapshot } from '@yargote/artifacts-contracts';
-import { specimenDirections } from './design.ts';
+import { defaultTheme, specimenDirections } from './design.ts';
 
-/** A page that uses every component, so a design change can be reviewed in each direction and theme before it reaches every page. */
+/** A page that uses every component, so a design change can be reviewed in each theme and direction, light and dark, before it reaches every page. */
 export const specimen: Pick<Snapshot, 'metadata' | 'content' | 'files'> = {
   metadata: { title: 'Muestrario de componentes', description: 'Cada componente de una página con datos de ejemplo.' },
   content: { kind: 'page', text: `<header><p>Muestrario · diseño de páginas</p><h1>Componentes de una página</h1><p>Cada componente de la plataforma con datos de ejemplo, para revisar un rediseño antes de que llegue a todas las páginas.</p></header>
@@ -49,8 +49,11 @@ open http://127.0.0.1:4321/specimen</code></pre></section>
   files: [],
 };
 
-/** The specimen in each of the specimen directions, named by its axes, such as cool-blue-grotesque-bordered. */
-export const specimens = specimenDirections.map((direction) => ({
-  name: [direction.ground, direction.accent, direction.type, direction.shape].join('-'),
-  snapshot: { ...specimen, content: { ...specimen.content, direction } },
-}));
+/** The specimen in the default theme, named by the theme, and then in each of the legacy specimen directions, named by its axes, such as cool-blue-grotesque-bordered. */
+export const specimens = [
+  { name: defaultTheme.name, snapshot: { ...specimen, content: { ...specimen.content, theme: defaultTheme } } },
+  ...specimenDirections.map((direction) => ({
+    name: [direction.ground, direction.accent, direction.type, direction.shape].join('-'),
+    snapshot: { ...specimen, content: { ...specimen.content, direction } },
+  })),
+];
