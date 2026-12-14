@@ -86,8 +86,8 @@ the unfiled artifacts without --project. Read --slug finds it without its ID.
 Create or move fails with slug_conflict when the project already uses the slug.
 Search finds owned artifacts whose head contains every term of QUERY, ignoring
 letter case and accents. It reads Markdown and text content, the visible text
-of HTML, and the title and description of every kind. Quote a QUERY with
-spaces. Results are ordered by relevance with a **bold** snippet.
+of HTML and pages, and the title and description of every kind. Quote a QUERY
+with spaces. Results are ordered by relevance with a **bold** snippet.
 Batch applies 1 to 25 create, update, edit, and move operations from one command
 file with a requestId and operations. All succeed or none do. A failure names the
 0-based index of its operation. An update or an edit addresses its artifact by

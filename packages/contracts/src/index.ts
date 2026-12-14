@@ -4,7 +4,7 @@ import { fileSchema, restoredTextBytes, snapshotFileSchema } from './lean.ts';
 
 const identifier = z.string().min(1).max(128);
 const requestId = z.string().min(8).max(128);
-export const contentKinds = ['html', 'markdown', 'text', 'design'] as const;
+export const contentKinds = ['html', 'markdown', 'text', 'design', 'page'] as const;
 const canvasId = z.string().regex(/^[A-Za-z0-9_-]{1,40}$/, 'Use 1 to 40 letters, digits, underscores, or hyphens').refine((id) => id !== '__proto__', 'Use an id other than __proto__');
 const boardPath = z.string().regex(/^boards\/[A-Za-z0-9_][A-Za-z0-9_.-]*\.html$/, 'Use a board path such as boards/Home.html');
 const coordinate = z.number().min(-1_000_000).max(1_000_000);

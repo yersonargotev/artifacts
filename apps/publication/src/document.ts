@@ -1,6 +1,7 @@
 import type { ArtifactRead, SharedRead, Snapshot } from '@yargote/artifacts-contracts';
 import { canvasDocument } from './canvas.ts';
 import { markdownDocument } from '@artifacts/artifacts/panel/markdown';
+import { renderPage } from '@artifacts/artifacts/page';
 import { frameThemeListener } from '@artifacts/artifacts/panel/theme';
 import { colors, type Colors, type Theme } from '@artifacts/palette';
 import { escapeHtml, sourceBlock } from './markup.ts';
@@ -40,6 +41,7 @@ const renderers: Record<Snapshot['content']['kind'], (snapshot: RenderedSnapshot
   markdown: ({ content }) => sourceBlock(content.text),
   text: ({ content }) => sourceBlock(content.text),
   design: canvasDocument,
+  page: ({ content }) => sourceBlock(content.text),
 };
 
 /**
@@ -58,12 +60,14 @@ export function previewDocument(artifact: { revision: { snapshot: RenderedSnapsh
 const rendersMarkdown = (snapshot: RenderedSnapshot, view: ContentView) => snapshot.content.kind === 'markdown' && view === 'render';
 
 export const frameSandbox = (snapshot: RenderedSnapshot, interactive: boolean, view: ContentView) =>
-  rendersMarkdown(snapshot, view) ? markdownPreviewSandbox : interactive ? 'allow-scripts' : '';
+  rendersMarkdown(snapshot, view) || snapshot.content.kind === 'page' ? markdownPreviewSandbox : interactive ? 'allow-scripts' : '';
 
 /** The framed content of a publication and the policy that serves it. `navigates` content follows its links, so it must not get an empty connection allowlist. */
-export function publicationContent(snapshot: RenderedSnapshot, interactive: boolean, view: ContentView) {
+export function publicationContent(snapshot: Pick<Snapshot, 'metadata' | 'content' | 'files'>, interactive: boolean, view: ContentView) {
   // A viewer may not be able to open a relative link's target, so the rendered page shows those links as text.
   if (rendersMarkdown(snapshot, view)) return { document: markdownDocument(snapshot.content.text, []), policy: markdownPolicy, navigates: true };
+  // A page renders on the server without scripts, so it reads and follows its links as rendered Markdown does.
+  if (snapshot.content.kind === 'page') return { document: renderPage(snapshot), policy: markdownPolicy, navigates: true };
   return { document: previewDocument({ revision: { snapshot } }, interactive), policy: interactive ? previewPolicy : inertPreviewPolicy, navigates: false };
 }
 

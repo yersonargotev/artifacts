@@ -1,0 +1,146 @@
+import { Parser } from 'htmlparser2';
+import type { Snapshot } from '@yargote/artifacts-contracts';
+import { dataUris } from '@yargote/artifacts-contracts/lean';
+import { pageDesign, type PageDesign } from './design.ts';
+import { escapeText, globalAttributes, tag, vocabulary, type PageContext, type PageElement } from './vocabulary.ts';
+
+export { designVersion, pageDesign, type PageDesign } from './design.ts';
+
+type Attribute = { name: string; value: string; at: number };
+type Node =
+  | { kind: 'element'; name: string; attributes: Attribute[]; children: Node[]; at: number }
+  | { kind: 'text'; text: string; at: number }
+  | { kind: 'declaration'; name: string; at: number };
+type Content = NonNullable<PageElement['children']>;
+export type PageIssue = { line: number; column: number; message: string };
+export type PageTheme = 'light' | 'dark';
+
+function parse(text: string): Node[] {
+  const root: Node[] = [];
+  const open: Extract<Node, { kind: 'element' }>[] = [];
+  let attributes: Attribute[] = [];
+  const siblings = () => open.at(-1)?.children ?? root;
+  const parser: Parser = new Parser({
+    onattribute(name, value) { attributes.push({ name, value, at: parser.startIndex }); },
+    onopentag(name) {
+      const element = { kind: 'element' as const, name, attributes, children: [], at: parser.startIndex };
+      attributes = [];
+      siblings().push(element);
+      open.push(element);
+    },
+    onclosetag() { open.pop(); },
+    ontext(data) {
+      const last = siblings().at(-1);
+      if (last?.kind === 'text') last.text += data;
+      else siblings().push({ kind: 'text', text: data, at: parser.startIndex });
+    },
+    onprocessinginstruction(name) { siblings().push({ kind: 'declaration', name, at: parser.startIndex }); },
+  }, { recognizeSelfClosing: true });
+  parser.end(text);
+  return root;
+}
+
+const entryOf = (name: string): PageElement | undefined => Object.hasOwn(vocabulary, name) ? vocabulary[name] : undefined;
+const named = (names: readonly string[], conjunction: 'and' | 'or') => names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} ${conjunction} ${names.at(-1)}`;
+const elements = (names: readonly string[], conjunction: 'and' | 'or') => named(names.map((name) => `<${name}>`), conjunction);
+const embedded = 'a page embeds no bytes, so attach them as a file and name its path';
+const elementHints: Record<string, string> = {
+  style: 'a page takes its look from the platform',
+  script: 'a page runs no scripts',
+  html: 'a page is body content, without <html>, <head> or <body>',
+  head: 'a page is body content, without <html>, <head> or <body>',
+  body: 'a page is body content, without <html>, <head> or <body>',
+};
+
+/** Returns why the attribute fails, as a message that takes the position, or nothing when the element admits it. */
+function attributeProblem(element: string, entry: PageElement, { name, value }: Attribute, context: PageContext): ((where: string) => string) | undefined {
+  const subject = (where: string) => `Attribute ${name} of <${element}> at ${where}`;
+  if (dataUris(value).length) return (where) => `${subject(where)} holds a data: URI, but ${embedded}`;
+  if (name === 'style') return (where) => `${subject(where)} is not allowed: a page takes its look from the platform`;
+  if (name.startsWith('on')) return (where) => `${subject(where)} is not allowed: a page runs no scripts`;
+  const rules = { ...globalAttributes, ...entry.attributes };
+  if (!Object.hasOwn(rules, name)) return (where) => `${subject(where)} is not allowed; <${element}> takes ${named(Object.keys(rules), 'and')}`;
+  const reason = rules[name]!(value, context);
+  return reason === undefined ? undefined : (where) => `${subject(where)} ${reason}`;
+}
+
+function placement(name: string, entry: PageElement, parent: string, content: Content): string | undefined {
+  if (entry.within && !entry.within.includes(parent)) return `belongs inside ${elements(entry.within, 'or')}`;
+  if (Array.isArray(content) && !content.includes(name)) return `cannot be inside <${parent}>, which holds only ${elements(content, 'and')}`;
+  if (content === 'phrasing' && !entry.phrasing) return `cannot be inside <${parent}>, which holds only text and inline elements`;
+}
+
+const issueLimit = 20;
+
+/** Checks a page's source against the vocabulary. Each issue names the element or attribute and its line and column. */
+export function validatePage(text: string, files: Snapshot['files']): PageIssue[] {
+  const context: PageContext = { files: new Map(files.map((file) => [file.path, file])) };
+  const lineStarts = [0, ...[...text.matchAll(/\n/g)].map(({ index }) => index + 1)];
+  const issues: PageIssue[] = [];
+  const report = (at: number, message: (where: string) => string) => {
+    const line = lineStarts.findLastIndex((start) => start <= at) + 1;
+    const column = at - lineStarts[line - 1]! + 1;
+    issues.push({ line, column, message: message(`${line}:${column}`) });
+  };
+  const visit = (nodes: Node[], parent: string, content: Content) => {
+    for (const node of nodes) {
+      if (node.kind === 'declaration') {
+        report(node.at, (where) => `<${node.name}> at ${where} is not allowed: a page is body content only`);
+      } else if (node.kind === 'text') {
+        const start = node.text.search(/\S/);
+        if (start >= 0 && Array.isArray(content)) report(node.at + start, (where) => `Text at ${where} cannot be inside <${parent}>, which holds only ${elements(content, 'and')}`);
+        let from = 0;
+        for (const uri of dataUris(node.text)) {
+          const index = node.text.indexOf(uri, from);
+          from = index + uri.length;
+          report(node.at + index, (where) => `data: URI at ${where} is not allowed: ${embedded}`);
+        }
+      } else {
+        const entry = entryOf(node.name);
+        if (!entry) {
+          const hint = elementHints[node.name];
+          report(node.at, (where) => `<${node.name}> at ${where} is not allowed${hint ? `: ${hint}` : ' in a page'}`);
+          if (node.name !== 'script' && node.name !== 'style') visit(node.children, node.name, 'flow');
+          continue;
+        }
+        const misplaced = placement(node.name, entry, parent, content);
+        if (misplaced) report(node.at, (where) => `<${node.name}> at ${where} ${misplaced}`);
+        for (const attribute of node.attributes) {
+          const problem = attributeProblem(node.name, entry, attribute, context);
+          if (problem) report(attribute.at, problem);
+        }
+        for (const name of entry.required ?? []) if (!node.attributes.some((attribute) => attribute.name === name)) report(node.at, (where) => `<${node.name}> at ${where} is missing its ${name} attribute`);
+        visit(node.children, node.name, entry.children ?? []);
+      }
+    }
+  };
+  visit(parse(text), 'page', 'flow');
+  if (issues.length <= issueLimit) return issues;
+  const next = issues[issueLimit]!;
+  return [...issues.slice(0, issueLimit), { ...next, message: `${issues.length - issueLimit} more issues from ${next.line}:${next.column}` }];
+}
+
+// A stored page passed validation when it was written, but the vocabulary can change later, so rendering drops whatever the current one does not admit.
+function render(nodes: Node[], context: PageContext): string {
+  return nodes.map((node) => {
+    if (node.kind === 'text') return escapeText(node.text);
+    if (node.kind === 'declaration') return '';
+    const entry = entryOf(node.name);
+    if (!entry) return node.name === 'script' || node.name === 'style' ? '' : render(node.children, context);
+    const attributes = new Map<string, string>();
+    for (const attribute of node.attributes) if (!attributes.has(attribute.name) && !attributeProblem(node.name, entry, attribute, context)) attributes.set(attribute.name, attribute.value);
+    if (entry.required?.some((name) => !attributes.has(name))) return '';
+    const inner = entry.void ? undefined : render(node.children, context);
+    return entry.expand ? entry.expand({ attributes, inner: inner ?? '', context }) : tag(node.name, attributes, inner);
+  }).join('');
+}
+
+/**
+ * The whole document of a page: its source expanded into plain HTML with the design's stylesheet, fonts and the images it names inlined, and no script.
+ * `theme` is the panel's theme and becomes `data-theme` on the root; without it the page follows the viewer's system appearance.
+ */
+export function renderPage(snapshot: Pick<Snapshot, 'metadata' | 'content' | 'files'>, { theme, design = pageDesign }: { theme?: PageTheme; design?: PageDesign } = {}) {
+  const faces = design.faces.map(({ family, style, weight, woff2 }) => `@font-face{font-family:"${family}";font-style:${style};font-weight:${weight};font-display:swap;src:url(data:font/woff2;base64,${woff2}) format("woff2")}`).join('\n');
+  const body = render(parse(snapshot.content.text), { files: new Map(snapshot.files.map((file) => [file.path, file])) });
+  return `<!doctype html><html lang="es"${theme === undefined ? '' : ` data-theme="${theme}"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>${escapeText(snapshot.metadata.title)}</title><style>\n${faces}\n${design.stylesheet}\n</style></head><body><main class="page">${body}</main></body></html>`;
+}

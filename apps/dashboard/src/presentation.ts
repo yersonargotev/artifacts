@@ -36,8 +36,8 @@ export const sortLabels: Readonly<Record<LibrarySort, Readonly<Record<SortDirect
 
 export const clientLabel = (client: ClientRef) => client.name ?? client.clientId;
 export const absoluteTime = (at: Date) => `${at.toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })} UTC`;
-export const previewSandbox = (kind: ContentKind) => kind === 'markdown' ? markdownPreviewSandbox : 'allow-scripts';
-export const contentLabels = { html: 'HTML', markdown: 'Markdown', text: 'Texto', design: 'Diseño' } as const;
+export const previewSandbox = (kind: ContentKind) => kind === 'markdown' || kind === 'page' ? markdownPreviewSandbox : 'allow-scripts';
+export const contentLabels = { html: 'HTML', markdown: 'Markdown', text: 'Texto', design: 'Diseño', page: 'Página' } as const;
 export const publicationStates = {
   unpublished: { label: 'Sin publicar' },
   published: { label: 'Publicado' },

@@ -15,6 +15,7 @@ import { planBatch } from './batch.ts';
 import { isLean, restoreSnapshot } from './restore.ts';
 import { projectKey } from './panel/model.ts';
 import { editSnapshot, revision, revisionMetadata } from './revision.ts';
+import { designVersion, renderPage } from './page/index.ts';
 import { displayName, invitation, type InvitationSender } from './invitation.ts';
 import { createThrottle, requireStorage, storageGuard } from './limits.ts';
 
@@ -40,6 +41,7 @@ const searchBody: Record<Snapshot['content']['kind'], (text: string) => string> 
   text: (text) => text,
   html: htmlText,
   design: () => '',
+  page: htmlText,
 };
 
 const searchRow = (artifactId: string, snapshot: Snapshot) => ({ artifactId, title: snapshot.metadata.title, description: snapshot.metadata.description, body: searchBody[snapshot.content.kind](snapshot.content.text) });
@@ -555,11 +557,14 @@ export function createArtifactStore(db: Database, options: { publishOrigin: stri
       const files = [...selected.snapshot.files].sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0);
       const fileManifest = await Promise.all(files.map(async (file) => ({ path: file.path, mediaType: file.mediaType, encoding: file.encoding, size: decodeFile(file).length, sha256: await sha256(decodeFile(file)) })));
       const { snapshot, ...revisionMetadata } = selected;
-      const extension = { html: 'html', markdown: 'md', text: 'txt', design: 'json' }[snapshot.content.kind];
-      const manifest = { formatVersion: 1, artifactId: document.artifactId, ownerId: document.ownerId, revision: revisionMetadata, metadata: snapshot.metadata, content: { kind: snapshot.content.kind, path: `content.${extension}` }, files: fileManifest };
+      const extension = { html: 'html', markdown: 'md', text: 'txt', design: 'json', page: 'page.html' }[snapshot.content.kind];
+      // A page renders with the current design, so its export carries the page as baked today and names that design.
+      const page = snapshot.content.kind === 'page';
+      const manifest = { formatVersion: 1, artifactId: document.artifactId, ownerId: document.ownerId, revision: revisionMetadata, metadata: snapshot.metadata, content: { kind: snapshot.content.kind, path: `content.${extension}` }, ...(page ? { rendered: { path: 'index.html', designVersion } } : {}), files: fileManifest };
       const archive: Zippable = {
         'artifact.json': new TextEncoder().encode(`${canonicalJson(manifest)}\n`),
         [`content.${extension}`]: new TextEncoder().encode(snapshot.content.text),
+        ...(page ? { 'index.html': new TextEncoder().encode(renderPage(snapshot)) } : {}),
       };
       for (const file of files) archive[`files/${file.path}`] = decodeFile(file);
       const bytes = zipSync(archive, { level: 0, mtime: new Date(1980, 0, 1, 0, 0, 0), os: 0, attrs: 0 });

@@ -1,13 +1,22 @@
+import { z } from 'zod';
 import { ArtifactError, decodeFile, snapshotSchema, type LeanSnapshot, type Snapshot } from '@yargote/artifacts-contracts';
 import { dataUris, hasMarkers, replaceMarkers } from '@yargote/artifacts-contracts/lean';
 import { sha256Hex } from '@yargote/artifacts-contracts/serialization';
+import { validatePage } from './page/index.ts';
 
 type Parent = { id: string; snapshot: Snapshot } | null;
 
 export const isLean = (snapshot: LeanSnapshot) => hasMarkers(snapshot.content.text) || snapshot.files.some((file) => !('data' in file) || (file.encoding === 'utf8' && hasMarkers(file.data)));
 
+/** Every write stores what this returns: the snapshot with the bytes of its markers and elided files restored and, for a page, its markup checked against the page vocabulary. */
 export function restoreSnapshot(snapshot: LeanSnapshot, parent: Parent, details: Record<string, unknown> = {}): Snapshot {
-  if (!isLean(snapshot)) return snapshotSchema.parse(snapshot);
+  const restored = isLean(snapshot) ? restoreElided(snapshot, parent, details) : snapshotSchema.parse(snapshot);
+  const issues = restored.content.kind === 'page' ? validatePage(restored.content.text, restored.files) : [];
+  if (issues.length) throw new z.ZodError(issues.map(({ message }) => ({ code: 'custom', path: [...(typeof details.index === 'number' ? ['operations', details.index] : []), 'content', 'text'], message, input: undefined })));
+  return restored;
+}
+
+function restoreElided(snapshot: LeanSnapshot, parent: Parent, details: Record<string, unknown>): Snapshot {
   const source = parent ? `revision ${parent.id}` : 'a create, which has no previous revision';
   const uris = new Map<string, string>();
   const files = new Map<string, Snapshot['files'][number]>();
