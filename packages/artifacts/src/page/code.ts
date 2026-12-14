@@ -37,7 +37,7 @@ const codeRules = [
   '.code{margin-inline:0;background:var(--sunken);border-radius:min(var(--radius),8px);overflow:hidden}',
   '.code>*+*{margin-top:0}',
   '.code>figcaption{padding:8px 16px;border-bottom:1px solid var(--line);font:500 12px/1.4 var(--f-mono);color:var(--muted);max-width:none}',
-  '.code pre{margin:0;padding:12px 0;border-radius:0;background:none;color:var(--code-text);font-size:13px;line-height:1.6;font-variant-ligatures:none}',
+  '.code pre{margin:0;padding:12px 0;border-radius:0;background:none;color:var(--code-text);font:13px/1.6 var(--f-mono);font-variant-ligatures:none}',
   '.code code{font:inherit;background:none;padding:0;border-radius:0}',
   '.code .th-line{display:inline-block;min-width:100%;padding:0 16px}',
   '.code .th-line::before{display:inline-block;color:var(--code-gutter);text-align:right;user-select:none;-webkit-user-select:none}',
