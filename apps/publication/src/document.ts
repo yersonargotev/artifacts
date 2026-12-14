@@ -1,7 +1,7 @@
 import { isDirectedKind, type ArtifactRead, type SharedRead, type Snapshot } from '@yargote/artifacts-contracts';
 import { canvasDocument } from './canvas.ts';
 import { markdownDocument } from '@artifacts/artifacts/panel/markdown';
-import { renderPage } from '@artifacts/artifacts/page';
+import { enhancementSource, renderPage } from '@artifacts/artifacts/page';
 import { frameThemeListener } from '@artifacts/artifacts/panel/theme';
 import { colors, type Colors, type Theme } from '@artifacts/palette';
 import { escapeHtml, sourceBlock } from './markup.ts';
@@ -17,12 +17,17 @@ export const inertPreviewPolicy = `${framePolicy.replace("script-src 'unsafe-inl
 export const markdownPreviewSandbox = 'allow-top-navigation-by-user-activation allow-popups allow-popups-to-escape-sandbox';
 export const markdownPolicy = `${inertPreviewPolicy} ${markdownPreviewSandbox}`;
 
+// On the Chrome path a page also runs the platform's enhancement script, and everywhere else it is static. The enhanced policy admits that script by hash, so author content, which saving already keeps free of scripts and event handlers, could not run one even if it held one.
+export const enhancedPageSandbox = `allow-scripts ${markdownPreviewSandbox}`;
+export const enhancedPagePolicy = `${framePolicy.replace("script-src 'unsafe-inline'", `script-src ${enhancementSource}`)}; frame-ancestors 'self'; sandbox ${enhancedPageSandbox}`;
+export const pageFrame = (enhanced: boolean) => enhanced ? { sandbox: enhancedPageSandbox, policy: enhancedPagePolicy } : { sandbox: markdownPreviewSandbox, policy: markdownPolicy };
+
 /** A Markdown publication opens rendered; `source` shows the stored text. Other kinds have only `render`. */
 export const contentViews = ['render', 'source'] as const;
 export type ContentView = typeof contentViews[number];
 const viewLabels: Record<ContentView, string> = { render: 'Vista', source: 'Código' };
 
-/** Only desktop and Android Chrome are known to enforce the connection allowlist; an Android WebView (`; wv)`) reports Chrome's version without that proof. */
+/** Only desktop and Android Chrome are known to enforce the connection allowlist; an Android WebView (`; wv)`) reports Chrome's version without that proof. The same test decides where a page gets its enhancement. */
 export function supportsInteractiveHtml(userAgent: string | null) {
   if (!userAgent || /Edg|OPR|SamsungBrowser|CriOS|FxiOS|; wv\)/.test(userAgent)) return false;
   const version = /(?:Headless)?Chrome\/(\d+)\./.exec(userAgent);
@@ -60,14 +65,14 @@ export function previewDocument(artifact: { revision: { snapshot: RenderedSnapsh
 const rendersMarkdown = (snapshot: RenderedSnapshot, view: ContentView) => snapshot.content.kind === 'markdown' && view === 'render';
 
 export const frameSandbox = (snapshot: RenderedSnapshot, interactive: boolean, view: ContentView) =>
-  isDirectedKind(snapshot.content.kind) && view === 'render' ? markdownPreviewSandbox : interactive ? 'allow-scripts' : '';
+  snapshot.content.kind === 'page' ? pageFrame(interactive).sandbox : isDirectedKind(snapshot.content.kind) && view === 'render' ? markdownPreviewSandbox : interactive ? 'allow-scripts' : '';
 
 /** The framed content of a publication and the policy that serves it. `navigates` content follows its links, so it must not get an empty connection allowlist. */
 export function publicationContent(snapshot: Pick<Snapshot, 'metadata' | 'content' | 'files'>, interactive: boolean, view: ContentView) {
   // A viewer may not be able to open a relative link's target, so the rendered page shows those links as text.
   if (rendersMarkdown(snapshot, view)) return { document: markdownDocument(snapshot.content, []), policy: markdownPolicy, navigates: true };
-  // A page renders on the server without scripts, so it reads and follows its links as rendered Markdown does.
-  if (snapshot.content.kind === 'page') return { document: renderPage(snapshot), policy: markdownPolicy, navigates: true };
+  // The server draws a page in full, so it reads and follows its links as rendered Markdown does.
+  if (snapshot.content.kind === 'page') return { document: renderPage(snapshot, { enhanced: interactive }), policy: pageFrame(interactive).policy, navigates: true };
   return { document: previewDocument({ revision: { snapshot } }, interactive), policy: interactive ? previewPolicy : inertPreviewPolicy, navigates: false };
 }
 

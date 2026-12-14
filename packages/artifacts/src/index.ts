@@ -564,7 +564,7 @@ export function createArtifactStore(db: Database, options: { publishOrigin: stri
       const archive: Zippable = {
         'artifact.json': new TextEncoder().encode(`${canonicalJson(manifest)}\n`),
         [`content.${extension}`]: new TextEncoder().encode(snapshot.content.text),
-        ...(page ? { 'index.html': new TextEncoder().encode(renderPage(snapshot)) } : {}),
+        ...(page ? { 'index.html': new TextEncoder().encode(renderPage(snapshot, { enhanced: true })) } : {}),
       };
       for (const file of files) archive[`files/${file.path}`] = decodeFile(file);
       const bytes = zipSync(archive, { level: 0, mtime: new Date(1980, 0, 1, 0, 0, 0), os: 0, attrs: 0 });

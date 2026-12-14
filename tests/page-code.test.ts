@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { strFromU8, unzipSync } from 'fflate';
 import { createArtifactStore } from '../packages/artifacts/src/index.ts';
 import { codeLanguages } from '../packages/artifacts/src/page/code.ts';
-import { expandPage, palette, renderPage, specimenDirections, themePalette, validatePage } from '../packages/artifacts/src/page/index.ts';
+import { enhancementScript, expandPage, palette, renderPage, specimenDirections, themePalette, validatePage } from '../packages/artifacts/src/page/index.ts';
 import { pageThemes, type Actor, type Snapshot } from '../packages/contracts/src/index.ts';
 import { pageCodeLanguages } from '../packages/contracts/src/page.ts';
 import { publicationContent } from '../apps/publication/src/document.ts';
@@ -40,7 +40,7 @@ async function storeFixture() {
   return { ...app, actor, store: createArtifactStore(app.db, { access: app.config.access, publishOrigin: 'https://published.example.test' }) };
 }
 
-test('a TypeScript code block is served highlighted, in light and dark and without a script, in the panel, the publication and the export', async () => {
+test('a TypeScript code block is served highlighted, in light and dark, in the panel, the publication and the export, with no script but the export\'s enhancement', async () => {
   const app = await storeFixture();
   try {
     const created = await app.store.create(app.actor, { requestId: randomUUID(), snapshot: page(typescript) });
@@ -53,7 +53,7 @@ test('a TypeScript code block is served highlighted, in light and dark and witho
     };
     for (const [surface, document] of Object.entries(served)) {
       assert.ok(document.includes(`<figure class="code"><pre class="th-code th-code--ts" data-language="ts"><code><span class="th-line" data-line="1">${highlighted}</span></code></pre></figure>`), `${surface} serves the block highlighted`);
-      assert.equal(/<script/i.test(document), false, `${surface} runs no script`);
+      assert.equal(document.replace(`<script>${enhancementScript}</script>`, '').includes('<script'), false, `${surface} runs no other script`);
       const colors = codeColors(document);
       assert.notEqual(colors.light['syntax-keyword'], colors.dark['syntax-keyword'], `${surface} colors the keyword for light and for dark`);
     }

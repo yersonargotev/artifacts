@@ -54,7 +54,8 @@
     "release:npm:check": "tsx scripts/release-npm.ts check",
     "release:npm:publish": "tsx scripts/release-npm.ts publish",
     "verify:npm": "tsx scripts/verify-npm.ts",
-    "page:fonts": "tsx scripts/page-fonts.ts"
+    "page:fonts": "tsx scripts/page-fonts.ts",
+    "page:enhancement": "tsx scripts/page-enhancement.ts"
   },
   "devDependencies": {
     "@hono/node-server": "2.1.11",

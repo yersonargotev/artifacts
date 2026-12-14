@@ -8,12 +8,13 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { strFromU8, unzipSync } from 'fflate';
 import { createArtifactStore } from '../packages/artifacts/src/index.ts';
-import { defaultTheme, designVersion, pageDesign, renderPage, themePalette, validatePage } from '../packages/artifacts/src/page/index.ts';
+import { defaultTheme, designVersion, enhancementScript, enhancementSource, pageDesign, renderPage, themePalette, validatePage } from '../packages/artifacts/src/page/index.ts';
 import { createArtifactHttpClient } from '../packages/client/src/index.ts';
 import type { Actor, ArtifactRead, Snapshot } from '../packages/contracts/src/index.ts';
-import { markdownPolicy, markdownPreviewSandbox, publicationContent, publicationDocument } from '../apps/publication/src/document.ts';
+import { enhancedPagePolicy, enhancedPageSandbox, markdownPolicy, markdownPreviewSandbox, publicationContent, publicationDocument } from '../apps/publication/src/document.ts';
 import { previewResponse } from '../apps/dashboard/src/preview.ts';
 import { previewSandbox } from '../apps/dashboard/src/presentation.ts';
+import { enhancementModule, pageEnhancement } from '../scripts/page-enhancement.ts';
 import { fontsModule, pageFonts } from '../scripts/page-fonts.ts';
 import { fixture, grant } from './helpers.ts';
 
@@ -155,27 +156,36 @@ test('the export carries the source, the page baked as the publication serves it
     assert.deepEqual([manifest.content, manifest.rendered], [{ kind: 'page', path: 'content.page.html', theme: defaultTheme }, { path: 'index.html', designVersion }]);
     assert.match(designVersion, /^[a-f0-9]{12}$/);
     assert.equal(strFromU8(archive['content.page.html']!), source);
-    assert.equal(strFromU8(archive['index.html']!), publicationContent(created.revision.snapshot, true, 'render').document, 'the offline page is the document the publication frames');
+    assert.equal(strFromU8(archive['index.html']!), publicationContent(created.revision.snapshot, true, 'render').document, 'the offline page is the document the publication frames in Chrome');
+    assert(strFromU8(archive['index.html']!).endsWith(`</main><script>${enhancementScript}</script></body></html>`), 'the offline page carries the enhancement script');
   } finally { await app.close(); }
 });
 
-test('the panel and the publication frame a page inert, with the Markdown policy and sandbox, in either theme', async () => {
-  for (const interactive of [true, false]) {
-    assert.deepEqual(publicationContent(page, interactive, 'render'), { document: renderPage(page), policy: markdownPolicy, navigates: true });
-  }
-  assert.equal(previewSandbox('page'), markdownPreviewSandbox);
+test('the panel and the publication frame a page static with the Markdown policy and sandbox, and add the enhancement only on the Chrome path, in either theme', async () => {
+  const withoutEnhancement = (html: string) => html.replace(`<meta http-equiv="Content-Security-Policy" content="script-src ${enhancementSource}">`, '').replace(`<script>${enhancementScript}</script>`, '');
+  assert.deepEqual(publicationContent(page, false, 'render'), { document: renderPage(page), policy: markdownPolicy, navigates: true });
+  assert.deepEqual(publicationContent(page, true, 'render'), { document: renderPage(page, { enhanced: true }), policy: enhancedPagePolicy, navigates: true });
+  assert.equal(withoutEnhancement(renderPage(page, { enhanced: true })), renderPage(page), 'the enhanced document is the static one plus the script and its pin');
   const read: ArtifactRead = { artifactId: 'page-artifact', ownerId: 'owner', headRevisionId: 'r1', project: null, slug: null, publication: { revisionId: 'r1', version: 1, url: 'https://published.example.test/a/page-artifact' }, revision: { id: 'r1', parentRevisionId: null, sequence: 1, authorUserId: 'owner', authorClientId: 'client', createdAt: new Date(0).toISOString(), sha256: '0'.repeat(64), snapshot: page } };
-  const wrapper = publicationDocument(read, { library: '/', project: () => '/', content: '/content', attachment: () => '/file', view: () => '/' }, true);
-  assert.ok(wrapper.includes(`<iframe title="Contenido del artefacto" sandbox="${markdownPreviewSandbox}"`));
-  assert.equal(wrapper.includes('class="view-switch"'), false);
-  for (const userAgent of ['Mozilla/5.0 (Macintosh) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36', 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1']) {
+  for (const enhanced of [true, false]) {
+    const wrapper = publicationDocument(read, { library: '/', project: () => '/', content: '/content', attachment: () => '/file', view: () => '/' }, enhanced);
+    assert.ok(wrapper.includes(`<iframe title="Contenido del artefacto" sandbox="${enhanced ? enhancedPageSandbox : markdownPreviewSandbox}"`));
+    assert.equal(wrapper.includes('class="view-switch"'), false);
+  }
+  const agents = { 'Mozilla/5.0 (Macintosh) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36': true, 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1': false, 'Mozilla/5.0 (Linux; Android 15; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/154.0.0.0 Mobile Safari/537.36': false };
+  for (const [userAgent, enhanced] of Object.entries(agents)) {
+    assert.equal(previewSandbox('page', userAgent), enhanced ? enhancedPageSandbox : markdownPreviewSandbox);
     for (const theme of ['light', 'dark'] as const) {
       const response = previewResponse({ artifactId: read.artifactId, revision: read.revision, links: null }, userAgent, theme);
-      assert.equal(await response.text(), renderPage(page, { theme }));
-      assert.equal(response.headers.get('content-security-policy'), markdownPolicy);
+      assert.equal(await response.text(), renderPage(page, { theme, enhanced }));
+      assert.equal(response.headers.get('content-security-policy'), enhanced ? enhancedPagePolicy : markdownPolicy);
       assert.equal(response.headers.get('connection-allowlist'), null);
     }
   }
+});
+
+test('the enhancement module is built from its source', async () => {
+  assert.equal(await readFile(enhancementModule, 'utf8'), await pageEnhancement(), 'run pnpm page:enhancement');
 });
 
 type ToolResult = { isError?: boolean; structuredContent: Record<string, any> };
