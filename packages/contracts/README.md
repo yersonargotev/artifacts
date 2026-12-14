@@ -3,7 +3,7 @@
 `@yargote/artifacts-contracts` contains strict domain schemas, types, `ArtifactError`, snapshot serialization, and the pure replacement engine of `artifacts_edit`. It has no database, ZIP, server, or CLI dependency. It hashes with `@noble/hashes` and uses no Node `Buffer` or `crypto.subtle`, so it also runs on React Native's Hermes engine. Node 24 or later is required.
 
 ```sh
-npm install @yargote/artifacts-contracts@0.1.0-beta.12
+npm install @yargote/artifacts-contracts@0.1.0-beta.13
 ```
 
 The root export contains domain schemas and types. `contentKinds` is `html`, `markdown`, `text`, `design`, and `page`. The store validates a page's markup against its vocabulary when it writes one. `directedKinds` is `page` and `markdown`, the kinds that take a `content.direction`. `grounds`, `accents`, `typePairings`, and `shapes` list the values of its four axes, and `directionSchema` is `{ ground, accent, type, shape }` over them; `snapshotSchema` rejects a direction on any other kind at `content.direction`. `snapshotSchema` accepts `metadata.custom` as any JSON value nested at most 64 levels of arrays and objects. It measures the depth without recursion before it validates the value, so a deeper value is invalid input and not a stack overflow. `/workflow` contains revision comparison and the lean and compact projections. `/serialization` contains canonical JSON and SHA-256. `/http` contains HTTP response schemas, identity, canonical resource validation, and route URL helpers.
