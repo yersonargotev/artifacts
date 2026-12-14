@@ -139,6 +139,8 @@ async function measurePhase(phase: 'before' | 'after', root: string, fixtures: F
       if (!message.result || message.result.isError) throw new Error(name + ' failed: ' + JSON.stringify(message.error ?? message.result));
       return { input, result: message.result.content[0]!.text };
     };
+    // The same replacement in reverse on the head the full edit wrote, so it costs as much to write and returns only the summary.
+    const compactEdit = (artifactId: string, edited: Call, item: Fixture) => call('artifacts_edit', { requestId: randomUUID(), artifactId, expectedRevisionId: (JSON.parse(edited.result) as { headRevisionId: string }).headRevisionId, edits: [{ old: item.new, new: item.old }], response: 'compact' });
     const snapshot = (fixture: Fixture, kind: 'html' | 'page', text: string) => ({ metadata: { title: fixture.title, description: '' }, content: { kind, text }, files: [] });
     const results: Phase = {};
     for (const item of fixtures) {
@@ -150,11 +152,13 @@ async function measurePhase(phase: 'before' | 'after', root: string, fixtures: F
         steps['document.update'] = await call('artifacts_update', { requestId: randomUUID(), artifactId: created.artifactId, expectedRevisionId: created.headRevisionId, snapshot: snapshot(item, 'html', item.document.replace(item.old, item.new)) });
       } else {
         steps['document.edit'] = await call('artifacts_edit', { requestId: randomUUID(), artifactId: created.artifactId, expectedRevisionId: created.headRevisionId, edits: [{ old: item.old, new: item.new }] });
+        steps['document.edit.compact'] = await compactEdit(created.artifactId, steps['document.edit'], item);
         const page = await call('artifacts_create', { requestId: randomUUID(), snapshot: snapshot(item, 'page', item.page) });
         const pageCreated = JSON.parse(page.result) as { artifactId: string; headRevisionId: string };
         steps['page.create'] = page;
         steps['page.read'] = await call('artifacts_read', { artifactId: pageCreated.artifactId });
         steps['page.edit'] = await call('artifacts_edit', { requestId: randomUUID(), artifactId: pageCreated.artifactId, expectedRevisionId: pageCreated.headRevisionId, edits: [{ old: item.old, new: item.new }] });
+        steps['page.edit.compact'] = await compactEdit(pageCreated.artifactId, steps['page.edit'], item);
       }
       results[item.name] = steps;
     }
@@ -227,9 +231,9 @@ if (values.phase === 'before' || values.phase === 'after') {
   const total = (step: { input: { tokens?: number; estimatedTokens?: number }; result: { tokens?: number; estimatedTokens?: number } }) => ((step.input.tokens ?? step.input.estimatedTokens ?? 0) + (step.result.tokens ?? step.result.estimatedTokens ?? 0)).toLocaleString('en-US');
   const rows = results.map(({ name, documentBytes, steps }) => {
     const s = (key: string) => steps[key]!;
-    return '| ' + name + ' | ' + Math.round(documentBytes / 1024) + ' KB | ' + amount(s('before.document.read').result) + ' | ' + amount(s('after.document.read').result) + ' | ' + amount(s('after.page.read').result) + ' | ' + total(s('before.document.update')) + ' | ' + total(s('after.document.edit')) + ' | ' + total(s('after.page.edit')) + ' |';
+    return '| ' + name + ' | ' + Math.round(documentBytes / 1024) + ' KB | ' + amount(s('before.document.read').result) + ' | ' + amount(s('after.document.read').result) + ' | ' + amount(s('after.page.read').result) + ' | ' + total(s('before.document.update')) + ' | ' + total(s('after.document.edit')) + ' | ' + total(s('after.document.edit.compact')) + ' | ' + total(s('after.page.edit')) + ' | ' + total(s('after.page.edit.compact')) + ' |';
   });
-  const table = ['Tokens by ' + method + '. Read is the tool result text; an update or edit is its arguments plus its result text.', '', '| Artifact | Document size | Read before (full) | Read after (lean Document) | Read after (Page) | Update before (full snapshot) | Edit after (Document) | Edit after (Page) |', '| --- | --- | --- | --- | --- | --- | --- | --- |', ...rows].join('\n');
+  const table = ['Tokens by ' + method + '. Read is the tool result text; an update or edit is its arguments plus its result text. A compact edit passes response: "compact", so its result is the revision summary.', '', '| Artifact | Document size | Read before (full) | Read after (lean Document) | Read after (Page) | Update before (full snapshot) | Edit after (Document) | Edit after (Document, compact) | Edit after (Page) | Edit after (Page, compact) |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |', ...rows].join('\n');
   await writeFile(join(out, 'results.md'), table + '\n');
   process.stdout.write(table + '\n');
 }
