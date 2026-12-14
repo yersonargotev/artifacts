@@ -47,7 +47,7 @@ export const statusTabs: readonly { value: LibraryStatus; label: string }[] = [
   { value: 'pending', label: 'Pendientes' },
 ];
 
-export const kindLabels: Record<LibraryItem['kind'], string> = { html: 'HTML', markdown: 'Markdown', text: 'Texto', design: 'Diseño' };
+export const kindLabels: Record<LibraryItem['kind'], string> = { html: 'HTML', markdown: 'Markdown', text: 'Texto', design: 'Diseño', page: 'Página' };
 
 const projectKey = (name: string) => name.toLowerCase();
 
