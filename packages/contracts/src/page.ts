@@ -6,7 +6,7 @@ export const pageTones = ['accent', 'ok', 'warn', 'bad'] as const;
 /** The colour tokens of the page's direction that an inline SVG may paint with, besides currentColor and none. */
 export const pagePaints = ['fg', 'muted', 'accent', 'ok', 'warn', 'bad', 'line', 'surface', 'sunken', 'page'] as const;
 export const pageChartTypes = ['bar', 'line', 'donut'] as const;
-/** The languages a code block highlights. Another `lang` shows the code as plain text. */
+/** The languages a code block highlights, each also named in any letter case or by an alias such as typescript, bash, sh or py. Any other `lang` shows the code as plain text. */
 export const pageCodeLanguages = ['apache', 'cmake', 'cpp', 'css', 'diff', 'dockerfile', 'ejs', 'env', 'go', 'html', 'http', 'js', 'json', 'jsx', 'markdown', 'mermaid', 'nginx', 'php', 'plaintext', 'python', 'scheme', 'shell', 'sql', 'svelte', 'toml', 'ts', 'tsrx', 'tsx', 'vue', 'yaml'] as const;
 
 const paint = (part: string): PageComponentAttribute => ({ description: `The colour of the ${part}: ${pagePaints.join(', ')}, currentColor or none.` });
@@ -25,9 +25,9 @@ export const pageComponents = {
   rows: { description: 'A list of expandable rows on one surface. Holds only <details>, each a row whose <summary> is the line that stays visible.', attributes: {} },
   table: { description: 'A data table on its own surface that scrolls sideways when it is wider than the screen. A cell holding only a number, such as 120 000 or 98,6 %, stays on one line with aligned figures.', attributes: {} },
   code: {
-    description: 'Code. Without attributes it is inline code inside text. With any attribute below it is a code block that stands on its own, outside <p> and <pre>: the platform highlights it in the colours of the theme and draws its file name, line numbers and marked lines. Its text is the code, with < written as &lt; and & as &amp;.',
+    description: 'Code. With any attribute below it is a code block when it holds only text and stands among blocks: outside <p> and <pre>, with no text or inline element beside it except another such <code>. The platform highlights a code block in the colours of the theme and draws its file name, line numbers and marked lines. Its text is the code, with < written as &lt; and & as &amp;. Anywhere else it is inline code, which takes only id, title and lang as a language tag such as en.',
     attributes: {
-      lang: { description: `The language to highlight: ${pageCodeLanguages.join(', ')}. Another value shows the code as plain text.` },
+      lang: { description: `The language to highlight: ${pageCodeLanguages.join(', ')}, in any letter case, or an alias such as typescript, javascript, bash, sh, py, yml or md. Any other value shows the code as plain text.` },
       filename: { description: 'A file name shown above the code, such as src/app.ts.' },
       lines: { description: 'Present to number the lines.' },
       highlight: { description: 'The lines to mark, as line numbers or ranges separated by commas, such as 3 or 2,4-6.' },
