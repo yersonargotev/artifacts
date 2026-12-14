@@ -51,7 +51,7 @@ const picker: PickerData = {
   ],
 };
 ---
-<Panel share move title={selected?.card.title} workspace={workspace} location={{ kind: 'read', scope: query.scope }} artifacts={rows.map(({ card, href }) => ({ title: card.title, project: card.project, tone: card.project ? tone(card.project) : undefined, href }))}>
+<Panel share move themePicker title={selected?.card.title} workspace={workspace} location={{ kind: 'read', scope: query.scope }} artifacts={rows.map(({ card, href }) => ({ title: card.title, project: card.project, tone: card.project ? tone(card.project) : undefined, href }))}>
   <Fragment slot="trail"><button type="button" class="top-bar-icon reader-list-toggle" data-list-toggle aria-pressed={listState === 'pinned' ? 'true' : 'false'} aria-controls="reader-list" aria-label={listToggle[listState].label} title={`${listToggle[listState].label} (l)`} aria-keyshortcuts="L"><Icon name="layout-sidebar" size={18} /></button><ProjectPicker data={JSON.stringify(picker)} client:load />{selected ? <ReaderBar part="title" row={selected} list={list} /> : <h1 class="sr-only">Modo lectura</h1>}</Fragment>
   {selected && <ReaderBar slot="walk" part="walk" row={selected} list={list} />}
   {selected && <ReaderBar slot="actions" part="actions" row={selected} list={list} />}

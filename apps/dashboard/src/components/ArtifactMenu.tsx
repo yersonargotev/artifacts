@@ -18,7 +18,7 @@ export default function ArtifactMenu({ label, title, revisionLabel, actions, cla
   // A title trigger is plain text until the menu can open, so a page without JavaScript shows no dead button.
   const interactive = useSyncExternalStore(subscribe, () => true, () => false);
   const action = ({ label, action, shortcut }: MenuAction) => <DropdownMenuItem key={action} data-menu-action={action} aria-keyshortcuts={shortcut.toUpperCase()}>{label}<kbd className="kbd artifact-menu-key" aria-hidden="true">{shortcut}</kbd></DropdownMenuItem>;
-  const link = ({ label, href, moveItems, destructive }: MenuLink) => <DropdownMenuItem key={href} className={destructive ? 'destructive-menu-item' : undefined} render={<a href={href} data-move-trigger={moveItems === undefined ? undefined : ''} data-move-items={moveItems} data-move-return={moveItems === undefined ? undefined : id} />} nativeButton={false}>{label}</DropdownMenuItem>;
+  const link = ({ label, href, name, moveItems, themePicker, destructive }: MenuLink) => <DropdownMenuItem key={href} className={destructive ? 'destructive-menu-item' : undefined} render={<a href={href} aria-label={name} data-move-trigger={moveItems === undefined ? undefined : ''} data-move-items={moveItems} data-move-return={moveItems === undefined ? undefined : id} data-theme-trigger={themePicker ? '' : undefined} data-theme-return={themePicker ? id : undefined} />} nativeButton={false}>{label}</DropdownMenuItem>;
   const item = (entry: MenuEntry) => 'action' in entry ? action(entry) : link(entry);
   const destructive = entries.filter((entry) => 'destructive' in entry && entry.destructive);
   if (trigger === 'title' && !interactive) return <span className={className}><span className="reader-title-text">{title}</span></span>;

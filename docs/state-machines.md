@@ -34,6 +34,8 @@ Invariants:
 | `Live(rₙ)` | `edit` | `expectedRevisionId = rₙ`, every replacement matches once, or at least once with `all` | `Live(rₙ₊₁)` | `index.ts` `edit` |
 | `Live(rₙ)` | `edit` | `expectedRevisionId ≠ rₙ` | unchanged, `conflict` with `currentRevisionId`, before any replacement runs | `index.ts` `commitHead` |
 | `Live(rₙ)` | `edit` | a replacement matches nothing, or several times without `all` | unchanged, `edit_mismatch` with `editIndex`, `reason`, `count` | `revision.ts` `editSnapshot` |
+| `Live(rₙ)` | panel Tema choice: `edit` with only `theme` | `expectedRevisionId = rₙ`, the head the picker showed, and the choice changes its look | `Live(rₙ₊₁)` with the metadata, text and files of `rₙ` | `apps/dashboard/src/theme-picker.ts` `submitTheme` |
+| `Live(rₙ)` | panel Tema choice of the current value | — | unchanged, no write | `theme-picker.ts` `chosenTheme` |
 | `Live(rₙ)` | batch `update` | plan matches head; sequence index, head guard | `Live(rₙ₊₁)` | `batch.ts`, `index.ts` `batch` |
 | `Live(rₙ)` | batch `edit` | as batch `update`, with the replacements applied to the head the plan holds at that point | `Live(rₙ₊₁)`, or the whole batch fails with `edit_mismatch` and `index` | `batch.ts`, `index.ts` `batch` |
 | `Live` | `delete` | expected head and publication version match | `Deleted` (cascade: revisions, publication, shares, grants, search) | `index.ts` `delete` |
