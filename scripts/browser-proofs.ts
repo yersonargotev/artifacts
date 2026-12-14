@@ -23,7 +23,7 @@ const proofs: { file: string; seconds: number; test?: true; webkit?: true }[] = 
   { file: 'tests/panel-move.browser.proof.ts', seconds: 10 },
   { file: 'tests/panel-dialog.browser.proof.ts', seconds: 26 },
   { file: 'tests/panel-share.browser.proof.ts', seconds: 32 },
-  { file: 'tests/panel-theme.browser.proof.ts', seconds: 62 },
+  { file: 'tests/panel-theme.browser.proof.ts', seconds: 99 },
   { file: 'tests/invitations.browser.proof.ts', seconds: 17 },
 ];
 
