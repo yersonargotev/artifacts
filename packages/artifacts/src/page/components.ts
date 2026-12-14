@@ -11,9 +11,11 @@ export const toneStyle = [
   '.bad{--tone:var(--bad);--tone-ink:var(--bad-ink);--tone-soft:var(--bad-soft)}',
 ].join('\n');
 
+// A pill on a subtle surface would share or darken that surface's tint, so it takes the page color, on which its text reaches 4.5:1, and a ring in its text color, which reaches 3:1 against every subtle surface.
 // A solid surface is the tone's ink, which reaches 4.5:1 against the page color, so its text takes the page color. A box inside it keeps its own surface, so it takes back the colors from outside.
 export const variantStyle = [
   ':is(.panel,.card,.callout).subtle{background:var(--tone-soft);border:1px solid transparent;box-shadow:none}',
+  ':is(.panel,.card,.callout).subtle .pill{background:var(--page);box-shadow:inset 0 0 0 1px currentColor}',
   ':is(.panel,.card,.callout).outline{background:transparent;border:1px solid var(--tone);box-shadow:none}',
   ':is(.panel,.card,.callout).solid{background:var(--tone-ink);border:1px solid transparent;box-shadow:none;color:var(--page);--outer-fg:var(--fg);--outer-muted:var(--muted);--outer-line:var(--line)}',
   ':is(.panel,.card,.callout).solid>*{--fg:var(--page);--muted:var(--page);--line:var(--page)}',
@@ -87,6 +89,7 @@ export const calloutStyle = [
   '.callout-icon{flex:none;width:20px;height:20px;margin-top:1px;color:var(--tone-ink)}',
   '.callout-title{font-weight:600;color:var(--tone-ink)}',
   '.callout-title+*{margin-top:4px}',
+  '.callout:not(.outline,.solid) .pill{background:var(--page);box-shadow:inset 0 0 0 1px currentColor}',
 ].join('\n');
 
 export const tabsStyle = [
@@ -108,8 +111,11 @@ export const meterStyle = [
   '.meter-fill{fill:var(--tone)}',
 ].join('\n');
 
+// The covers, in the box's opaque color, scroll with the content and the shadows stay at the edges, so a shadow shows only on a side where content is hidden.
+export const scrollCue = (cover: string, ground: string) => `linear-gradient(to right,${cover} 30%,transparent) left/40px 100% no-repeat local,linear-gradient(to left,${cover} 30%,transparent) right/40px 100% no-repeat local,radial-gradient(farthest-side at 0 50%,color-mix(in srgb,var(--fg) 32%,transparent),transparent) left/14px 100% no-repeat scroll,radial-gradient(farthest-side at 100% 50%,color-mix(in srgb,var(--fg) 32%,transparent),transparent) right/14px 100% no-repeat scroll,${ground}`;
+
 export const treeStyle = [
-  '.tree{font:13px/1.65 var(--f-mono);background:var(--sunken);border-radius:min(var(--radius),8px);padding:12px 16px;overflow-x:auto}',
+  `.tree{font:13px/1.65 var(--f-mono);background:${scrollCue('var(--sunken)', 'var(--sunken)')};border-radius:min(var(--radius),8px);padding:12px 16px;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}`,
   '.tree ul{list-style:none;margin:0;padding:0;max-width:none}',
   '.tree ul ul{margin-left:.5ch;padding-left:2ch;border-left:1px solid var(--line)}',
   '.tree li,.tree li>*{margin-top:0;white-space:nowrap}',

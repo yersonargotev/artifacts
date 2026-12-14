@@ -68,6 +68,9 @@ test('every Catppuccin accent keeps text at 4.5:1 and interface marks at 3:1, in
           for (const text of ['fg', 'muted', `${tone}-ink`] as const) check(colors[text], colors[`${tone}-soft`], 4.5, `${text} on ${tone}-soft`);
         }
         check(colors['on-accent'], colors['accent-ink'], 4.5, 'on-accent on accent-ink');
+        const subtle = [...(['page', 'surface', 'sunken'] as const).map((background) => [`neutral-soft over ${background}`, composite(colors['neutral-soft'], colors[background])] as const), ...(['accent', 'ok', 'warn', 'bad'] as const).map((tone) => [`${tone}-soft`, colors[`${tone}-soft`]] as const)];
+        for (const [name, surface] of subtle) {
+          for (const ring of ['muted', 'accent-ink', 'ok-ink', 'warn-ink', 'bad-ink'] as const) check(colors[ring], surface, 3, `the ${ring} ring of a pill on its page fill against a subtle ${name} surface`);        }
       }
     }
   }

@@ -28,7 +28,7 @@ const charts = [...specimen.content.text.matchAll(/<chart [^>]*label="([^"]+)"/g
 const themes = ['light', 'dark'] as const;
 const widths = [375, 1280] as const;
 
-/** Runs in the page: what a reader sees, and the lowest contrast of each kind of visible text against the surface under it. */
+/** Runs in the page: what a reader sees, the lowest contrast of each kind of visible text against the surface under it, and the contrast of the ring of each pill on a subtle surface against that surface. */
 function inspect() {
   const canvas = new OffscreenCanvas(1, 1);
   const context = canvas.getContext('2d', { willReadFrequently: true })!;
@@ -52,11 +52,17 @@ function inspect() {
     const key = `${element.tagName.toLowerCase()}${element.className ? `.${String(element.className).replace(/ /g, '.')}` : ''}`;
     contrast[key] = Math.min(contrast[key] ?? Infinity, Math.round(((a! + 0.05) / (b! + 0.05)) * 100) / 100);
   }
+  const rings = [...document.querySelectorAll('main :is(.subtle,.callout:not(.outline,.solid)) .pill')].map((pill) => {
+    const ring = getComputedStyle(pill).boxShadow.match(/^rgba?\([^)]*\)/)?.[0];
+    if (!ring) return 1;
+    const [a, b] = [luminance(rgba(ring)), luminance(surface(pill.parentElement))].sort((x, y) => y - x);
+    return Math.round(((a! + 0.05) / (b! + 0.05)) * 100) / 100;
+  });
   const style = (selector: string) => getComputedStyle(document.querySelector(selector)!);
   const look = [style('body').backgroundColor, style('h1').fontFamily, style('.panel').borderRadius, style('.panel').borderTopWidth, style('a').color].join(' | ');
-  return { scripts: document.scripts.length, overflow: document.documentElement.scrollWidth - innerWidth, contrast, look };
+  return { scripts: document.scripts.length, overflow: document.documentElement.scrollWidth - innerWidth, contrast, rings, look };
 }
-/** Runs in the page: the figure cells a reader cannot see whole, or must scroll to in a table that shows no cue that it scrolls, and how far each legend swatch sits from the middle of its label's capitals. */
+/** Runs in the page: the figure cells a reader cannot see whole, or must scroll to in a table that shows no cue that it scrolls, the trees wider than their box that show no such cue, and how far each legend swatch sits from the middle of its label's capitals. */
 function readable() {
   const hidden: string[] = [];
   const figures = [...document.querySelectorAll<HTMLElement>('main td.num')];
@@ -70,6 +76,8 @@ function readable() {
     if (cell.scrollWidth > cell.clientWidth || box.left < view.left - 0.5 || box.right > view.right + 0.5 || box.right > innerWidth) hidden.push(cell.textContent!);
     frame.scrollLeft = 0;
   }
+  const trees = [...document.querySelectorAll<HTMLElement>('main .tree')].filter((tree) => tree.scrollWidth > tree.clientWidth);
+  for (const tree of trees) if (!getComputedStyle(tree).backgroundAttachment.split(', ').includes('local')) hidden.push(`a tree ${tree.scrollWidth - tree.clientWidth}px wider than its box has no scroll cue`);
   scrollTo(0, 0);
   const context = new OffscreenCanvas(1, 1).getContext('2d')!;
   const swatches = [...document.querySelectorAll('.chart-legend li')].map((row) => {
@@ -83,7 +91,7 @@ function readable() {
     context.font = getComputedStyle(label).font;
     return Math.abs((swatch.top + swatch.bottom) / 2 - (baseline - context.measureText('H').actualBoundingBoxAscent / 2));
   });
-  return { figures: figures.length, hidden, swatchOffset: Math.max(...swatches) };
+  return { figures: figures.length, wideTrees: trees.length, hidden, swatchOffset: Math.max(...swatches) };
 }
 /** Runs in the page: the font family of the theme's monospace face as the browser computes it. */
 function monoFamily() {
@@ -167,9 +175,11 @@ try {
         if (width === 1280) looks.set(`${name} ${theme}`, seen.look);
         assert(seen.overflow <= 0, `${label} has no horizontal overflow (${seen.overflow}px)`);
         for (const [kind, ratio] of Object.entries(seen.contrast)) assert(ratio >= 4.5, `${label} ${kind} contrast ${ratio} is below 4.5`);
+        assert(seen.rings.length > 0 && seen.rings.every((ratio) => ratio >= 3), `${label} rings each pill on a subtle surface at 3:1 or more (${seen.rings.join(', ')})`);
         const read = await page.evaluate(readable);
         assert.equal(read.figures, 3, `${label} has the three totals of the table`);
-        assert.deepEqual(read.hidden, [], `${label} shows every figure of the table whole, scrolling the table if needed`);
+        assert.deepEqual(read.hidden, [], `${label} shows every figure of the table whole, scrolling the table if needed, and cues every tree that scrolls`);
+        if (name === specimens[0]!.name && width === 375) assert(read.wideTrees > 0, `${label} has a tree wider than the screen, so the scroll cue is checked`);
         assert(read.swatchOffset <= 1, `${label} centers each legend swatch on its label (${read.swatchOffset}px off)`);
         for (const chart of charts) {
           assert.equal(await page.getByRole('img', { name: chart, exact: true }).count(), 1, `${label} names the chart ${chart}`);
@@ -203,7 +213,7 @@ try {
     }
   }
   assert.equal(new Set(looks.values()).size, looks.size, `the theme and each direction have their own page color, heading font, box shape and link color: ${JSON.stringify(Object.fromEntries(looks), null, 2)}`);
-  checks.push(`the specimen renders every component in the default theme and ${specimens.length - 1} legacy directions, light and dark, at 375 and 1280 px, with no horizontal overflow, no script, text contrast of at least 4.5, every table figure whole or reachable by scrolling its table, legend swatches centered on their labels, a page color, heading font, box shape and link color of its own for each theme and direction, ${charts.length} charts named for screen readers with their values as tables, an expandable row that opens without a script, and code blocks highlighted in their language in the theme's monospace face, with their file name, line numbers, marked lines and diff markers, an unknown language as plain text`);
+  checks.push(`the specimen renders every component in the default theme and ${specimens.length - 1} legacy directions, light and dark, at 375 and 1280 px, with no horizontal overflow, no script, text contrast of at least 4.5, a ring of at least 3:1 around each pill on a subtle surface, every table figure whole or reachable by scrolling its table, a scroll cue on every tree wider than its box, legend swatches centered on their labels, a page color, heading font, box shape and link color of its own for each theme and direction, ${charts.length} charts named for screen readers with their values as tables, an expandable row that opens without a script, and code blocks highlighted in their language in the theme's monospace face, with their file name, line numbers, marked lines and diff markers, an unknown language as plain text`);
 
   for (const theme of themes) {
     context = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: theme });
@@ -234,6 +244,7 @@ try {
         assert.equal(seen.scripts, 0, `${label} runs no script`);
         assert(seen.overflow <= 0, `${label} has no horizontal overflow (${seen.overflow}px)`);
         for (const [kind, ratio] of Object.entries(seen.contrast)) assert(ratio >= 4.5, `${label} ${kind} contrast ${ratio} is below 4.5`);
+        assert(seen.rings.length > 0 && seen.rings.every((ratio) => ratio >= 3), `${label} rings each pill on a subtle surface at 3:1 or more (${seen.rings.join(', ')})`);
         await checkComponents(page, label);
         await page.screenshot({ path: join(evidence, `webkit-${specimens[0]!.name}-${theme}-${width}.png`), fullPage: true });
         await reader.close();

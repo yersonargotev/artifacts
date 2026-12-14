@@ -173,8 +173,7 @@ const stylesheet = [
   '.note.ok{border-color:var(--ok)}',
   '.note.warn{border-color:var(--warn)}',
   '.note.bad{border-color:var(--bad)}',
-  // The covers scroll with the table and the shadows stay at the edges, so a shadow shows only on a side where columns are hidden.
-  '.table{background:linear-gradient(to right,var(--box-solid) 30%,transparent) left/40px 100% no-repeat local,linear-gradient(to left,var(--box-solid) 30%,transparent) right/40px 100% no-repeat local,radial-gradient(farthest-side at 0 50%,color-mix(in srgb,var(--fg) 32%,transparent),transparent) left/14px 100% no-repeat scroll,radial-gradient(farthest-side at 100% 50%,color-mix(in srgb,var(--fg) 32%,transparent),transparent) right/14px 100% no-repeat scroll,var(--box-bg);border:var(--box-border);border-radius:var(--radius);box-shadow:var(--box-shadow);overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}',
+  `.table{background:${components.scrollCue('var(--box-solid)', 'var(--box-bg)')};border:var(--box-border);border-radius:var(--radius);box-shadow:var(--box-shadow);overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}`,
   'table{width:100%;border-collapse:collapse;font-size:14px;overflow-wrap:normal}',
   'caption{caption-side:top;padding:12px 14px;text-align:left;font:min(600,var(--display-weight)) 14px/1.35 var(--f-display);border-bottom:1px solid var(--line)}',
   'th{font:600 12px/1.35 var(--f-body);color:var(--muted);text-align:left;padding:10px 14px;background:var(--neutral-soft);border-bottom:1px solid var(--line);white-space:nowrap}',
