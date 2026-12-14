@@ -214,9 +214,6 @@ const stylesheet = [
 
 export const pageDesign: PageDesign = { stylesheet, faces: fontFaces };
 
-/** The directions a page can take. The specimen page renders every component in each of them. */
-export const directions: readonly { readonly name: string; readonly design: PageDesign }[] = [{ name: 'provisional', design: pageDesign }];
-
 const everyDirectionStyle = grounds.flatMap((ground) => accents.map((accent) => directionStyle({ ground, accent, type: 'grotesque', shape: 'bordered' }).css));
 
 /** Names the stylesheet, the palettes, type pairings, shapes and font faces every page renders with, so an export records which design baked it. */

@@ -1,13 +1,13 @@
 import type { APIRoute } from 'astro';
-import { directions, renderPage } from '@artifacts/artifacts/page';
-import { specimen } from '@artifacts/artifacts/page/specimen';
+import { renderPage } from '@artifacts/artifacts/page';
+import { specimens } from '@artifacts/artifacts/page/specimen';
 import { markdownPolicy, markdownPreviewSandbox } from '../../publication/src/document.ts';
 
 const themes = ['light', 'dark'] as const;
 const html = (body: string, headers: Record<string, string> = {}) => new Response(body, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...headers } });
 
 function index() {
-  const frames = directions.map(({ name }) => `<section><h2>${name}</h2><div class="themes">${themes.map((theme) => {
+  const frames = specimens.map(({ name }) => `<section><h2>${name}</h2><div class="themes">${themes.map((theme) => {
     const path = `/specimen/${encodeURIComponent(name)}/${theme}`;
     return `<figure><figcaption><a href="${path}">${theme}</a></figcaption><iframe title="${name} ${theme}" sandbox="${markdownPreviewSandbox}" src="${path}"></iframe></figure>`;
   }).join('')}</div></section>`).join('');
@@ -18,9 +18,9 @@ function index() {
 export function specimenResponse(path: string) {
   if (!path) return index();
   const [name, theme, ...rest] = path.split('/');
-  const direction = directions.find((candidate) => candidate.name === decodeURIComponent(name ?? ''));
-  if (!direction || rest.length || !themes.includes(theme as typeof themes[number])) return new Response('No existe esa muestra.', { status: 404 });
-  return html(renderPage(specimen, { theme: theme as typeof themes[number], design: direction.design }), { 'content-security-policy': markdownPolicy });
+  const found = specimens.find((candidate) => candidate.name === decodeURIComponent(name ?? ''));
+  if (!found || rest.length || !themes.includes(theme as typeof themes[number])) return new Response('No existe esa muestra.', { status: 404 });
+  return html(renderPage(found.snapshot, { theme: theme as typeof themes[number] }), { 'content-security-policy': markdownPolicy });
 }
 
 export const GET: APIRoute = ({ params }) => specimenResponse(params.path ?? '');

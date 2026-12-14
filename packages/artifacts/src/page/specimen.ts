@@ -1,4 +1,5 @@
 import type { Snapshot } from '@yargote/artifacts-contracts';
+import { specimenDirections } from './design.ts';
 
 /** A page that uses every component, so a design change can be reviewed in each direction and theme before it reaches every page. */
 export const specimen: Pick<Snapshot, 'metadata' | 'content' | 'files'> = {
@@ -47,3 +48,9 @@ open http://127.0.0.1:4321/specimen</code></pre></section>
 <footer><p>Fuente: datos de ejemplo del muestrario. Diciembre de 2026.</p></footer>` },
   files: [],
 };
+
+/** The specimen in each of the specimen directions, named by its axes, such as cool-blue-grotesque-bordered. */
+export const specimens = specimenDirections.map((direction) => ({
+  name: [direction.ground, direction.accent, direction.type, direction.shape].join('-'),
+  snapshot: { ...specimen, content: { ...specimen.content, direction } },
+}));

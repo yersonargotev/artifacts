@@ -6,7 +6,7 @@ import { escapeText, tag } from './html.ts';
 import type { PageTheme } from './palette.ts';
 import { globalAttributes, vocabulary, type Child, type PageContext, type PageElement } from './vocabulary.ts';
 
-export { dealDirection, defaultDirection, designVersion, directions, directionStyle, pageDesign, specimenDirections, type PageDesign } from './design.ts';
+export { dealDirection, defaultDirection, designVersion, directionStyle, pageDesign, specimenDirections, type PageDesign } from './design.ts';
 export { contrast, palette, paletteTokens, type Palette, type PageTheme } from './palette.ts';
 
 type Attribute = { name: string; value: string; at: number };

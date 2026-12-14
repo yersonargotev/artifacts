@@ -5,8 +5,7 @@ import { join, resolve } from 'node:path';
 import { chromium, type BrowserContext } from 'playwright';
 import { specimenResponse } from '../apps/dashboard/src/specimen.ts';
 import { markdownPolicy } from '../apps/publication/src/document.ts';
-import { directions } from '../packages/artifacts/src/page/index.ts';
-import { specimen } from '../packages/artifacts/src/page/specimen.ts';
+import { specimen, specimens } from '../packages/artifacts/src/page/specimen.ts';
 import { restCliFixture } from './rest-cli-fixture.ts';
 
 const evidence = resolve(process.env.PAGE_SPECIMEN_EVIDENCE ?? '.test-artifacts/page-specimen');
@@ -52,14 +51,17 @@ function inspect() {
     const key = `${element.tagName.toLowerCase()}${element.className ? `.${String(element.className).replace(/ /g, '.')}` : ''}`;
     contrast[key] = Math.min(contrast[key] ?? Infinity, Math.round(((a! + 0.05) / (b! + 0.05)) * 100) / 100);
   }
-  return { scripts: document.scripts.length, overflow: document.documentElement.scrollWidth - innerWidth, contrast };
+  const style = (selector: string) => getComputedStyle(document.querySelector(selector)!);
+  const look = [style('body').backgroundColor, style('h1').fontFamily, style('.panel').borderRadius, style('.panel').borderTopWidth, style('a').color].join(' | ');
+  return { scripts: document.scripts.length, overflow: document.documentElement.scrollWidth - innerWidth, contrast, look };
 }
 // tsx keeps function names with a __name helper that evaluate does not carry into the page.
 const keepNames = 'globalThis.__name = (target) => target';
 
+const looks = new Map<string, string>();
 let context: BrowserContext | undefined;
 try {
-  for (const { name } of directions) {
+  for (const { name } of specimens) {
     for (const theme of themes) {
       for (const width of widths) {
         const label = `${name} ${theme} ${width}`;
@@ -74,6 +76,7 @@ try {
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
         const seen = await page.evaluate(inspect);
         assert.equal(seen.scripts, 0, `${label} runs no script`);
+        if (width === 1280) looks.set(`${name} ${theme}`, seen.look);
         assert(seen.overflow <= 0, `${label} has no horizontal overflow (${seen.overflow}px)`);
         for (const [kind, ratio] of Object.entries(seen.contrast)) assert(ratio >= 4.5, `${label} ${kind} contrast ${ratio} is below 4.5`);
         for (const chart of charts) {
@@ -87,6 +90,7 @@ try {
         await page.getByText('Paralelizar la búsqueda y el listado').click();
         assert.equal(await detail.isVisible(), true, `${label} opens a row without a script`);
         await page.getByText('Paralelizar la búsqueda y el listado').click();
+        await page.mouse.move(0, 0);
         await page.screenshot({ path: join(evidence, `${name}-${theme}-${width}.png`), fullPage: true });
         assert.deepEqual(errors, [], `${label} logs no error`);
         await context.close();
@@ -94,19 +98,20 @@ try {
       }
     }
   }
-  checks.push(`the specimen renders every component in ${directions.length} direction(s), light and dark, at 375 and 1280 px, with no horizontal overflow, no script, text contrast of at least 4.5, ${charts.length} charts named for screen readers with their values as tables, and an expandable row that opens without a script`);
+  assert.equal(new Set(looks.values()).size, looks.size, `each direction has its own page color, heading font, box shape and link color: ${JSON.stringify(Object.fromEntries(looks), null, 2)}`);
+  checks.push(`the specimen renders every component in ${specimens.length} directions, light and dark, at 375 and 1280 px, with no horizontal overflow, no script, text contrast of at least 4.5, ${charts.length} charts named for screen readers with their values as tables, and an expandable row that opens without a script`);
 
   context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const index = await context.newPage();
   await index.goto(`${origin}/specimen`);
-  assert.equal(await index.locator('iframe').count(), directions.length * themes.length, 'the index frames each direction in light and dark');
+  assert.equal(await index.locator('iframe').count(), specimens.length * themes.length, 'the index frames each direction in light and dark');
   await index.screenshot({ path: join(evidence, 'index-1280.png') });
   await context.close();
   context = undefined;
 
   const app = await restCliFixture({ directory: join(evidence, 'panel') });
   try {
-    for (const path of ['/specimen', `/specimen/${directions[0]!.name}/light`]) assert.equal((await fetch(`${app.dashboard}${path}`)).status, 404, `a built panel does not serve ${path}`);
+    for (const path of ['/specimen', `/specimen/${specimens[0]!.name}/light`]) assert.equal((await fetch(`${app.dashboard}${path}`)).status, 404, `a built panel does not serve ${path}`);
   } finally { await app.close(); }
   checks.push('a built panel answers 404 at /specimen');
 
