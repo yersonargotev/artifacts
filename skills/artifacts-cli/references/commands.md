@@ -48,8 +48,8 @@ Save this JSON as `snapshot.json`, replacing its content with the requested arti
     "custom": { "source": "requested content" }
   },
   "content": {
-    "kind": "html",
-    "text": "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Project note</title><main><h1>Project note</h1><p>Retained content.</p></main></html>"
+    "kind": "page",
+    "text": "<header><h1>Project note</h1><p>What changed this week.</p></header><note tone=\"ok\"><p>The migration finished without errors.</p></note><p>Retained content.</p>"
   },
   "files": [
     {

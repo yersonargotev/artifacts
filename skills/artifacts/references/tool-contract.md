@@ -10,11 +10,11 @@ Create and update save a complete snapshot. Edit changes part of the head on the
 {
   "metadata": {
     "title": "Example artifact",
-    "description": "A retained document"
+    "description": "A retained page"
   },
   "content": {
-    "kind": "html",
-    "text": "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Example artifact</title><h1>Hello</h1></html>"
+    "kind": "page",
+    "text": "<header><h1>Example artifact</h1><p>A retained page.</p></header><stats><stat value=\"3\">Open items</stat></stats><p>The attached notes hold the raw counts.</p>"
   },
   "files": [
     {
