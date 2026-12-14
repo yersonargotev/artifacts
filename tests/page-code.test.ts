@@ -9,7 +9,7 @@ import { pageThemes, type Actor, type Snapshot } from '../packages/contracts/src
 import { pageCodeLanguages } from '../packages/contracts/src/page.ts';
 import { publicationContent } from '../apps/publication/src/document.ts';
 import { previewResponse } from '../apps/dashboard/src/preview.ts';
-import { fixture } from './helpers.ts';
+import { fixture, storeHead } from './helpers.ts';
 
 const page = (text: string, content: Partial<Snapshot['content']> = {}): Snapshot => ({ metadata: { title: 'Código', description: '' }, content: { kind: 'page', text, ...content }, files: [] });
 const body = (text: string) => expandPage(page(text));
@@ -96,15 +96,56 @@ test('the code block highlights every language the contract lists, named by its 
   for (const [alias, lang] of [['TS', 'ts'], ['typescript', 'ts'], ['bash', 'shell'], ['py', 'python'], ['yml', 'yaml']]) assert.ok(body(`<code lang="${alias}">x</code>`).includes(`data-language="${lang}"`), alias);
 });
 
-test('code without attributes stays inline, and a code block stands outside text', () => {
+test('code without attributes stays inline, and a code with them is a block only where it holds only text and stands among blocks', () => {
   assert.equal(body('<p>Corre <code id="cmd">pnpm test</code>.</p>'), '<p>Corre <code id="cmd">pnpm test</code>.</p>');
-  assert.deepEqual(messages('<p>Corre <code lang="shell">pnpm test</code>.</p>\n<pre><code lang="ts">let a</code></pre>'), [
-    '<code> at 1:10 cannot be inside <p>, which holds only text and inline elements; a <code> with lang, filename, lines, highlight or diff is a block',
-    '<code> at 2:6 cannot be inside <pre>, which holds only text and inline elements; a <code> with lang, filename, lines, highlight or diff is a block',
+  const block = (code: string) => body(`<code lang="ts">${code}</code>`);
+  for (const [text, expected] of [
+    ['<ul><li><code lang="ts">let a</code></li></ul>', `<ul><li>${block('let a')}</li></ul>`],
+    ['<table><tr><td><code lang="ts">let a</code></td></tr></table>', `<div class="table"><table><tr><td>${block('let a')}</td></tr></table></div>`],
+    ['<div>\n<p>Corre:</p>\n<code lang="ts">let a</code>\n<code lang="ts">let b</code>\n</div>', `<div>\n<p>Corre:</p>\n${block('let a')}\n${block('let b')}\n</div>`],
+  ]) {
+    assert.deepEqual(messages(text), [], text);
+    assert.equal(body(text), expected, `${text} draws a block`);
+  }
+  for (const text of [
+    '<div>Run <code lang="ts">y</code> text after</div>',
+    '<ul><li>Di <code lang="en">hello</code></li></ul>',
+    '<table><tr><td><em>Di</em> <code lang="en">hello</code></td></tr></table>',
+    '<ul><li><code lang="en"><b>hello</b></code></li></ul>',
+    '<p>Di <code lang="en">hello</code> ahora.</p>',
+    '<pre><code lang="ts">let a</code></pre>',
+  ]) {
+    assert.deepEqual(messages(text), [], text);
+    assert.doesNotMatch(body(text), /<figure/, `${text} keeps the code inline`);
+    assert.match(body(text), /<code lang="(en|ts)">/, `${text} keeps lang on the inline code`);
+  }
+  assert.equal(body('<code lang="ts" id="ej" title="Ejemplo">let a</code>'), block('let a').replace('<figure class="code">', '<figure class="code" id="ej" title="Ejemplo">'), 'a code block keeps its id and title');
+  const inline = 'is inline: a <code> is a block only when it holds only text and stands among blocks, outside <p> and <pre> and with no text or inline element beside it';
+  assert.deepEqual(messages('<p>Corre <code lang="shell">pnpm test</code>.</p>\n<pre><code lang="ts" lines>let a</code></pre>\n<div>Corre <code filename="a.ts">a</code></div>\n<code lang="ts" diff><b>x</b></code>'), [
+    `Attribute lang of <code> at 1:16 must be a language tag such as es or en-US, because this <code> ${inline}`,
+    `Attribute lines of <code> at 2:22 is not allowed, because this <code> ${inline}`,
+    `Attribute filename of <code> at 3:18 is not allowed, because this <code> ${inline}`,
+    `Attribute diff of <code> at 4:17 is not allowed, because this <code> ${inline}`,
   ]);
-  for (const stored of ['<pre><code lang="ts">let a</code></pre>', '<p>Di <code lang="en">hello</code> ahora.</p>']) assert.equal(body(stored), stored, 'a code with lang that a page saved inside text before code blocks existed renders inline as it did');
-  assert.equal(body('<code lang="ts" id="ej" title="Ejemplo">let a</code>'), body('<code lang="ts">let a</code>').replace('<figure class="code">', '<figure class="code" id="ej" title="Ejemplo">'), 'a code block keeps its id and title');
-  assert.deepEqual(messages('<code lang="html"><b>x</b></code>'), ['<b> at 1:19 cannot be inside <code>, which holds only text']);
+});
+
+test('a page that validated before code blocks existed still validates when a write revalidates it', async () => {
+  const app = await storeFixture();
+  try {
+    const stored = [
+      '<p>Di <code lang="en">hello</code> ahora.</p>',
+      '<pre><code lang="ts">let a</code></pre>',
+      '<div>Run <code lang="ts">y</code> text after</div>',
+      '<ul><li><code lang="en"><b>hello</b></code></li></ul>',
+    ].join('\n');
+    const created = await app.store.create(app.actor, { requestId: randomUUID(), snapshot: page('<h1>Antes</h1>') });
+    const headId = await storeHead(app, created.artifactId, created.revision, page(`<h1>Antes</h1>\n${stored}`, { theme: { name: 'catppuccin' } }));
+    const edited = await app.store.edit(app.actor, { artifactId: created.artifactId, requestId: randomUUID(), expectedRevisionId: headId, edits: [{ old: '<h1>Antes</h1>', new: '<h1>Después</h1>' }] });
+    assert.equal(edited.revision.snapshot.content.text, `<h1>Después</h1>\n${stored}`, 'an edit of a stored page keeps its inline code');
+    const updated = await app.store.update(app.actor, { artifactId: created.artifactId, requestId: randomUUID(), expectedRevisionId: edited.headRevisionId, snapshot: page(`<h1>Otra vez</h1>\n${stored}`) });
+    assert.equal(updated.revision.sequence, 4, 'an update of the same text is accepted');
+    assert.doesNotMatch(expandPage(updated.revision.snapshot), /<figure/, 'the stored inline code still renders inline');
+  } finally { await app.close(); }
 });
 
 test('a document carries the code stylesheet only when it holds a code block, reading only colors it sets', () => {

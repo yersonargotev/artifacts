@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict';
-import { randomBytes, createHash } from 'node:crypto';
+import { randomBytes, randomUUID, createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { serve } from '@hono/node-server';
+import { eq } from 'drizzle-orm';
 import { openDatabase } from '../packages/db/src/index.ts';
 import { migrateDatabase } from '../packages/db/src/migrate.ts';
 import { createAuth } from '../apps/auth/src/auth.ts';
 import { createAuthApp } from '../apps/auth/src/http.ts';
 import { createArtifactStore } from '../packages/artifacts/src/index.ts';
-import type { Snapshot } from '../packages/contracts/src/index.ts';
+import type { Actor, Snapshot } from '../packages/contracts/src/index.ts';
+import { canonicalJson, sha256 } from '../packages/contracts/src/serialization.ts';
+import { revisionMetadata } from '../packages/artifacts/src/revision.ts';
 import { storageQuotaBytes } from '../packages/artifacts/src/limits.ts';
 import { artifact, artifactRevision } from '../packages/db/src/schema.ts';
 import { createMcpApp } from '../apps/mcp/src/http.ts';
@@ -136,3 +139,10 @@ export function designSnapshot(boardCount = 3): Snapshot {
   };
 }
 
+/** Stores a revision as is and makes it the head, bypassing the write path, as a page or look written before a vocabulary or contract change was stored. */
+export async function storeHead(app: { db: Awaited<ReturnType<typeof fixture>>['db']; actor: Actor }, artifactId: string, parent: { id: string; sequence: number }, snapshot: Snapshot) {
+  const id = randomUUID();
+  await app.db.insert(artifactRevision).values({ id, artifactId, parentRevisionId: parent.id, sequence: parent.sequence + 1, authorUserId: app.actor.userId, authorClientId: app.actor.clientId, createdAt: new Date(), sha256: await sha256(canonicalJson(snapshot)), ...revisionMetadata(snapshot), snapshot: canonicalJson(snapshot) });
+  await app.db.update(artifact).set({ headRevisionId: id }).where(eq(artifact.id, artifactId));
+  return id;
+}

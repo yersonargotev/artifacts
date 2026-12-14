@@ -44,14 +44,19 @@ function parse(text: string): Node[] {
 
 type Element = Extract<Node, { kind: 'element' }>;
 
-type Entry = PageElement & { readonly when?: readonly string[] };
+const lookup = (name: string) => Object.hasOwn(vocabulary, name) ? vocabulary[name] : undefined;
+const carriesBlock = (node: Node) => node.kind === 'element' && node.attributes.some(({ name }) => lookup(node.name)?.block?.when.includes(name));
+const inlineContent = (node: Node) => node.kind === 'text' ? /\S/.test(node.text) : node.kind === 'element' && !carriesBlock(node) && lookup(node.name)?.phrasing === true;
 
-/** `inline` renders an element in its inline form where only text and inline elements may stand, as a page saved before a block form existed may hold it. */
-function entryOf({ name, attributes }: Element, inline = false): Entry | undefined {
-  const entry = Object.hasOwn(vocabulary, name) ? vocabulary[name] : undefined;
-  return !inline && entry?.block && attributes.some((attribute) => entry.block!.when.includes(attribute.name)) ? entry.block : entry;
+/**
+ * An element with a block form takes it when it carries one of that form's attributes, holds only text, and stands among blocks: its parent holds blocks, and no text or inline element stands beside it except another element that carries such an attribute.
+ * Anywhere else it keeps its inline form, so it never breaks a sentence, and a page saved before the block form existed validates and renders as it did.
+ */
+function entryOf(node: Element, siblings: readonly Node[], content: Content): PageElement | undefined {
+  const entry = lookup(node.name);
+  const block = content === 'flow' && carriesBlock(node) && node.children.every((child) => child.kind === 'text') && !siblings.some(inlineContent);
+  return block ? entry?.block : entry;
 }
-const holdsInline = (entry: PageElement) => entry.children === 'phrasing' || entry.children === 'text';
 const contextOf = (files: Snapshot['files']): PageContext => ({ files: new Map(files.map((file) => [file.path, file])) });
 const named = (names: readonly string[], conjunction: 'and' | 'or') => names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} ${conjunction} ${names.at(-1)}`;
 const elements = (names: readonly string[], conjunction: 'and' | 'or') => named(names.map((name) => `<${name}>`), conjunction);
@@ -71,15 +76,19 @@ function attributeProblem(element: string, entry: PageElement, { name, value }: 
   if (name === 'style') return (where) => `${subject(where)} is not allowed: a page takes its look from the platform`;
   if (name.startsWith('on')) return (where) => `${subject(where)} is not allowed: a page runs no scripts`;
   const rules = { ...globalAttributes, ...entry.attributes };
-  if (!Object.hasOwn(rules, name)) return (where) => `${subject(where)} is not allowed; <${element}> takes ${named(Object.keys(rules), 'and')}`;
-  const reason = rules[name]!(value, context, text);
-  return reason === undefined ? undefined : (where) => `${subject(where)} ${reason}`;
+  const known = Object.hasOwn(rules, name);
+  const reason = known ? rules[name]!(value, context, text) : 'is not allowed';
+  if (reason === undefined) return undefined;
+  const why = entry.block?.when.includes(name)
+    ? `, because this <${element}> is inline: a <${element}> is a block only when it holds only text and stands among blocks, outside <p> and <pre> and with no text or inline element beside it`
+    : known ? '' : `; <${element}> takes ${named(Object.keys(rules), 'and')}`;
+  return (where) => `${subject(where)} ${reason}${why}`;
 }
 
-function placement(name: string, entry: Entry, parent: string, content: Content): string | undefined {
+function placement(name: string, entry: PageElement, parent: string, content: Content): string | undefined {
   if (entry.within && !entry.within.includes(parent)) return `belongs inside ${elements(entry.within, 'or')}`;
   if (Array.isArray(content) && !content.includes(name)) return `cannot be inside <${parent}>, which holds only ${elements(content, 'and')}`;
-  if (content === 'phrasing' && !entry.phrasing) return `cannot be inside <${parent}>, which holds only text and inline elements${entry.when ? `; a <${name}> with ${named(entry.when, 'or')} is a block` : ''}`;
+  if (content === 'phrasing' && !entry.phrasing) return `cannot be inside <${parent}>, which holds only text and inline elements`;
   if (content === 'text') return `cannot be inside <${parent}>, which holds only text`;
 }
 
@@ -109,7 +118,7 @@ export function validatePage(text: string, files: Snapshot['files']): PageIssue[
           report(node.at + index, (where) => `data: URI at ${where} is not allowed: ${embedded}`);
         }
       } else {
-        const entry = entryOf(node);
+        const entry = entryOf(node, nodes, content);
         if (!entry) {
           const hint = elementHints[node.name];
           report(node.at, (where) => `<${node.name}> at ${where} is not allowed${hint ? `: ${hint}` : ' in a page'}`);
@@ -142,33 +151,33 @@ function admitted(node: Element, entry: PageElement, context: PageContext): Map<
   return entry.required?.some((name) => !attributes.has(name)) ? undefined : attributes;
 }
 
-function childrenOf(node: Element, context: PageContext, inline: boolean): Child[] {
+function childrenOf(node: Element, context: PageContext, content: Content): Child[] {
   return node.children.flatMap((child) => {
     if (child.kind !== 'element') return [];
-    const entry = entryOf(child, inline);
+    const entry = entryOf(child, node.children, content);
     const attributes = entry && admitted(child, entry, context);
     return attributes ? [{ name: child.name, attributes, text: textOf(child.children) }] : [];
   });
 }
 
-function render(nodes: Node[], context: PageContext, inline = false): string {
+function render(nodes: Node[], context: PageContext, content: Content = 'flow'): string {
   return nodes.map((node) => {
     if (node.kind === 'text') return escapeText(node.text);
     if (node.kind === 'declaration') return '';
-    const entry = entryOf(node, inline);
-    if (!entry) return node.name === 'script' || node.name === 'style' ? '' : render(node.children, context, inline);
+    const entry = entryOf(node, nodes, content);
+    if (!entry) return node.name === 'script' || node.name === 'style' ? '' : render(node.children, context, content);
     const attributes = admitted(node, entry, context);
     if (!attributes) return '';
-    const inner = entry.void ? undefined : render(node.children, context, holdsInline(entry));
+    const inner = entry.void ? undefined : render(node.children, context, entry.children ?? []);
     if (!entry.expand) return tag(node.name, attributes, inner);
-    return entry.expand({ attributes, inner: inner ?? '', text: textOf(node.children), children: childrenOf(node, context, holdsInline(entry)), context });
+    return entry.expand({ attributes, inner: inner ?? '', text: textOf(node.children), children: childrenOf(node, context, entry.children ?? []), context });
   }).join('');
 }
 
-const holdsCodeBlock = (nodes: Node[], inline = false): boolean => nodes.some((node) => {
+const holdsCodeBlock = (nodes: Node[], content: Content = 'flow'): boolean => nodes.some((node) => {
   if (node.kind !== 'element') return false;
-  const entry = entryOf(node, inline);
-  return entry === vocabulary.code!.block || holdsCodeBlock(node.children, entry ? holdsInline(entry) : inline);
+  const entry = entryOf(node, nodes, content);
+  return entry === vocabulary.code!.block || holdsCodeBlock(node.children, entry ? entry.children ?? [] : content);
 });
 
 /** A page's body expanded into plain HTML, without the design's stylesheet or fonts. */

@@ -27,7 +27,7 @@ export type PageElement = {
   readonly attributes?: Readonly<Record<string, Rule>>;
   readonly required?: readonly string[];
   readonly expand?: (element: Expansion) => string;
-  /** The element's form when it carries any attribute `when` names, such as a code block for a <code> with lang. */
+  /** The element's block form, such as a code block for a <code> with lang, which alone takes the attributes `when` names. Where it applies is decided in `./index.ts`. */
   readonly block?: PageElement & { readonly when: readonly string[] };
 };
 
@@ -234,7 +234,7 @@ function fromContract(name: PageComponentName): PageElement {
   const attributes = Object.fromEntries(Object.entries(spec.attributes).map(([attribute, { values }]) => [attribute, values ? oneOf(...values) : rules?.[attribute] ?? any]));
   const required = Object.entries(spec.attributes).filter(([, attribute]) => attribute.required).map(([attribute]) => attribute);
   const admits = { attributes, ...(required.length ? { required } : {}) };
-  return { ...entry, ...admits, ...(block ? { block: { ...block, ...admits, when: Object.keys(spec.attributes) } } : {}) };
+  return block ? { ...entry, block: { ...block, ...admits, when: Object.keys(spec.attributes) } } : { ...entry, ...admits };
 }
 
 export const vocabulary: Readonly<Record<string, PageElement>> = {
