@@ -113,11 +113,12 @@ assert.deepEqual(applyEdits('draft', [{ old: 'draft', new: 'final' }]), { ok: tr
 assert.equal(canonicalResource('https://example.test/mcp'), 'https://example.test/mcp');
 `);
   await run(process.execPath, ['consumer.mjs'], consumer.directory, consumer.env);
-  await writeFile(join(consumer.directory, 'consumer.ts'), `import { createArtifactHttpClient, type ArtifactRead } from '@yargote/artifacts-client';
+  await writeFile(join(consumer.directory, 'consumer.ts'), `import { createArtifactHttpClient, type ArtifactRead, type LeanArtifactRead } from '@yargote/artifacts-client';
 import { createSchema } from '@yargote/artifacts-contracts';
 const client = createArtifactHttpClient({resource: 'https://example.test/mcp', accessToken: 'unused'});
-const read: ArtifactRead = await client.read({artifactId: 'example'});
-console.log(read.revision.snapshot.content.text, createSchema);
+const lean: LeanArtifactRead = await client.read({artifactId: 'example'});
+const full: ArtifactRead = await client.read({artifactId: 'example', response: 'full'});
+console.log(lean.revision.snapshot.content.text, full.revision.snapshot.files.map((file) => file.data), createSchema);
 `);
   await run(process.execPath, [join(root, 'node_modules/typescript/bin/tsc'), '--noEmit', '--strict', '--skipLibCheck', '--module', 'NodeNext', '--moduleResolution', 'NodeNext', '--target', 'ES2024', 'consumer.ts'], consumer.directory, consumer.env);
   if (values.keep) evidence.directory = temporary;
