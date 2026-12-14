@@ -8,6 +8,7 @@ runs:
       run: |
         echo "playwright=$(pnpm exec playwright --version | sed 's/^Version //')" >> "$GITHUB_OUTPUT"
         echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
+        echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
     # The Playwright version pins the WebKit revision, so the 100 MB build downloads only when the lockfile moves Playwright.
     - id: webkit-cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -21,8 +22,8 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: ~/.cache/webkit-deps
-        key: webkit-deps-${{ steps.webkit.outputs.os }}-${{ runner.arch }}-${{ steps.webkit.outputs.playwright }}-${{ hashFiles('.github/actions/prepare-webkit/action.yml') }}
-    # A miss downloads the packages that apt would add to this image for Playwright's WebKit list, dependencies included, as prepare-chrome does for its fonts.
+        key: webkit-deps-${{ steps.webkit.outputs.os }}-${{ steps.webkit.outputs.image }}-${{ runner.arch }}-${{ steps.webkit.outputs.playwright }}-${{ hashFiles('.github/actions/prepare-webkit/action.yml') }}
+    # A miss downloads the packages that apt would add or upgrade on this image for Playwright's WebKit list, dependencies included. The key names the image version, so the cached set always matches what the image has installed.
     - if: steps.deps-cache.outputs.cache-hit != 'true'
       shell: bash
       run: |
@@ -31,11 +32,12 @@ runs:
         mkdir -p ~/.cache/webkit-deps
         cd ~/.cache/webkit-deps
         if [[ -n "$packages" ]]; then apt-get download $packages; fi
+    # apt, not dpkg -i, orders the set: an upgrade such as icu-devtools Breaks the older libicu-dev the image has, so it must unpack together with the libicu-dev upgrade. Local .deb files need no package lists.
     - shell: bash
       run: |
         shopt -s nullglob
         debs=(~/.cache/webkit-deps/*.deb)
-        if (( ${#debs[@]} )); then sudo dpkg -i --refuse-downgrade "${debs[@]}"; fi
+        if (( ${#debs[@]} )); then sudo apt-get install -y --no-install-recommends "${debs[@]}"; fi
     - shell: bash
       run: pnpm exec playwright install-deps --dry-run webkit
     - shell: bash
