@@ -19,7 +19,7 @@ Artifacts gain a new content kind, `page`, and **page** becomes the default for 
 - **Server-side edit.** `artifacts_edit`, also accepted inside `artifacts_batch`, takes `expectedRevisionId` and exact-match replacements `{ old, new, all? }` with the semantics of Claude Code's Edit tool: each `old` must match once unless `all` is set, and one failed replacement writes nothing. It applies to every content kind and replaces the CLI's client-side edit.
 - **Quality.** The platform owns the visual checks for pages: a development-only specimen page renders every component in several directions, in light and dark, and the browser proofs screenshot it. Authors of pages no longer run `verify-local`. Documents keep the current checks.
 
-The program ships in this order, each part working end to end: lean reads, server-side edit, the `page` kind with its renderer and components, directions with the font catalog, and the skills. The mobile app is not changed; it shows pages through the publication.
+The program ships in this order, each part working end to end: lean reads, server-side edit, the `page` kind with its renderer and components, directions with the font catalog, and the skills. The mobile app only gains the label for the new kind and shows pages through the publication.
 
 ## Considered options
 
