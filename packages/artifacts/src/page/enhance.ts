@@ -156,11 +156,17 @@ function enhanceChart(chart: HTMLElement) {
   const total = values.reduce((sum, value) => sum + value, 0);
   const kind = chart.classList.contains('bar') ? 'bar' : chart.classList.contains('donut') ? 'donut' : 'line';
   const describe = (row: string[]) => row[0] + ': ' + row.slice(1).join(' · ');
+  // The tooltip centers over its point but stays inside the chart, so a point near an edge never widens the page.
   const show = (index: number, x: number, y: number) => {
     tip.textContent = describe(rows[index]!);
-    tip.style.left = x + 'px';
-    tip.style.top = y + 'px';
     tip.hidden = false;
+    const half = tip.offsetWidth / 2;
+    tip.style.left = Math.max(half, Math.min(x, chart.clientWidth - half)) + 'px';
+    tip.style.top = y + 'px';
+  };
+  const showPoint = (index: number) => {
+    const point = points[index]!;
+    show(index, point.offsetLeft + point.offsetWidth / 2, point.offsetTop + point.offsetHeight / 2);
   };
 
   // A bar chart stacks its rows from the top, a donut runs clockwise from twelve o'clock, and any other chart spreads its points over equal columns.
@@ -216,7 +222,7 @@ function enhanceChart(chart: HTMLElement) {
     point.setAttribute('aria-label', describe(row));
     point.addEventListener('focus', () => {
       for (const other of points) other.tabIndex = other === point ? 0 : -1;
-      show(index, point.offsetLeft + point.offsetWidth / 2, point.offsetTop + point.offsetHeight / 2);
+      showPoint(index);
     });
     point.addEventListener('blur', () => { tip.hidden = true; });
     point.addEventListener('keydown', (event) => {
@@ -230,7 +236,7 @@ function enhanceChart(chart: HTMLElement) {
   });
   layer.append(...points);
   chart.append(layer);
-  // A point sits on its mark before it is focused, so focus scrolls the page to the mark.
+  // A point sits on its mark before it is focused, so focus scrolls the page to the mark. After a resize the focused point's tooltip follows it, and a hover tooltip waits for the next pointer move.
   const place = () => {
     const frame = chart.getBoundingClientRect();
     const box = marks.getBoundingClientRect();
@@ -238,6 +244,9 @@ function enhanceChart(chart: HTMLElement) {
       const { x, y, width, height } = pointBox(index, box);
       Object.assign(point.style, { left: box.left - frame.left + x + 'px', top: box.top - frame.top + y + 'px', width: width + 'px', height: height + 'px' });
     });
+    const focused = points.indexOf(document.activeElement as HTMLSpanElement);
+    if (focused === -1) tip.hidden = true;
+    else showPoint(focused);
   };
   place();
   const resized = new ResizeObserver(place);

@@ -4,8 +4,11 @@ const folded = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').to
 type Mark = '.' | ',';
 const other = (mark: Mark): Mark => (mark === '.' ? ',' : '.');
 
-/** A cell that is one figure and nothing else: a sign, a currency symbol or code before or after it, digits grouped by dots, commas or spaces, and at most one unit word such as %, kg or COP. */
-const amount = /^([-−+]?)\s*(?:[A-Z]{0,3}\p{Sc}|[A-Z]{3}(?=\s))?\s*([-−+]?)\s*(\d+(?:[.,]\d+|\s\d{3}(?!\d))*)\s*[\p{L}\p{Sc}%‰°²³/.]*$/u;
+/** A cell that is one figure and nothing else: a sign, a currency symbol or ISO 4217 code before or after it, digits grouped by dots, commas or spaces, and at most one unit word such as %, kg or COP. */
+const amount = /^([-−+]?)\s*(?:[A-Z]{0,3}\p{Sc}|([A-Z]{3})(?=\s))?\s*([-−+]?)\s*(\d+(?:[.,]\d+|\s\d{3}(?!\d))*)\s*[\p{L}\p{Sc}%‰°²³/.]*$/u;
+
+/** The ISO 4217 codes the engine knows, or the common ones where it cannot list them, so a label such as API 2 is no amount. */
+const currencies = new Set(typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('currency') : ['ARS', 'BRL', 'CAD', 'CHF', 'CLP', 'CNY', 'COP', 'EUR', 'GBP', 'JPY', 'MXN', 'PEN', 'USD', 'UYU']);
 
 /** The decimal mark a figure's own digits prove, if any: both marks, a repeated mark, or a lone mark that cannot group thousands because fewer or more than three digits follow it, or the digits before it are 0 or more than three. */
 function provenMark(digits: string): Mark | undefined {
@@ -41,14 +44,14 @@ function languageMark(lang: string | undefined): Mark | undefined {
  * A column has one decimal mark: the one its cells prove, as in 0,750 or 2.5, else the page language's. Without either, or when its cells prove different marks, each cell reads by its own proof, and a lone mark before exactly three digits groups them, as in 120.000.
  */
 export function figures(cells: readonly string[], lang?: string): number[] {
-  const found = cells.map((cell) => amount.exec(cell.trim()));
-  const digits = found.map((match) => match?.[3]!.replace(/\s/g, ''));
+  const found = cells.map((cell) => amount.exec(cell.trim())).map((match) => (match?.[2] && !currencies.has(match[2]) ? null : match));
+  const digits = found.map((match) => match?.[4]!.replace(/\s/g, ''));
   const proven = [...new Set(digits.map((figure) => (figure === undefined ? undefined : provenMark(figure))).filter((mark) => mark !== undefined))];
   const column = proven.length > 1 ? undefined : proven[0] ?? languageMark(lang);
   return found.map((match, index) => {
     if (!match) return Number.NaN;
     const figure = digits[index]!;
-    const sign = /[-−]/.test(match[1]! + match[2]!) ? -1 : 1;
+    const sign = /[-−]/.test(match[1]! + match[3]!) ? -1 : 1;
     return sign * valueOf(figure, column ?? provenMark(figure) ?? (figure.includes('.') ? ',' : '.'));
   });
 }

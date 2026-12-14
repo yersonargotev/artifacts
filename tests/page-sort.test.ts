@@ -37,6 +37,9 @@ test('a column decides its decimal mark from all its cells, then from the page l
 test('a label that holds a number is text, in natural order', () => {
   assert.deepEqual(sorted(['Fase 2', 'Sprint 10', 'Alfa 1', 'Fase 11', 'Sprint 9', 'Beta 3']), ['Alfa 1', 'Beta 3', 'Fase 2', 'Fase 11', 'Sprint 9', 'Sprint 10']);
   assert.ok(figures(['Fase 2', 'Q1 2024', '2 de 5']).every(Number.isNaN), 'a number inside words is no figure');
+  assert.deepEqual(sorted(['API 2', 'CLI 10', 'SDK 1']), ['API 2', 'CLI 10', 'SDK 1'], 'three capitals that name no ISO 4217 currency are a word, not a currency code');
+  assert.ok(figures(['API 2', 'CLI 10', 'SDK 1']).every(Number.isNaN), 'so their cells are no figures');
+  assert.deepEqual(figures(['USD 1.200', 'EUR 7,25', 'COP 980']), [1200, 7.25, 980], 'while a real currency code still reads as one');
 });
 
 test('a mixed or unknown column sorts as text with its numbers read as numbers, and blank cells stay last', () => {

@@ -238,6 +238,15 @@ function pointsOnMarks() {
   }).flat().every((distance) => distance < 1);
 }
 
+/** Runs in the frame: whether the focused point's tooltip still sits over it, inside the frame, and nothing overflows the frame sideways. */
+function tipOnFocus() {
+  const point = document.activeElement!.getBoundingClientRect();
+  const tip = document.querySelector('.chart-tip:not([hidden])')?.getBoundingClientRect();
+  const middle = point.left + point.width / 2;
+  const width = document.documentElement.clientWidth;
+  return tip !== undefined && tip.left >= 0 && tip.right <= width && tip.left <= middle && middle <= tip.right && tip.bottom <= point.top + point.height / 2 && document.documentElement.scrollWidth <= width;
+}
+
 /** Runs in the frame: whether the focused point, its 4 px focus ring and the tooltip it shows lie fully inside the view. */
 function focusInView() {
   const ring = document.activeElement!.getBoundingClientRect();
@@ -464,11 +473,17 @@ try {
   const returned = await scrolled();
   await view.keyboard.press('ArrowLeft');
   assert(await frame.evaluate(focusInView) && await scrolled() === returned, 'moving back from the returned point keeps the page still');
+  await frame.getByRole('group', { name: 'Línea' }).getByRole('img').last().focus();
+  assert(await frame.evaluate(tipOnFocus), 'the last point of the line chart shows its tooltip over it at 1280 px');
+  await view.setViewportSize({ width: 375, height: 800 });
+  await frame.waitForFunction(pointsOnMarks, undefined, { timeout: 5000 });
+  assert(await frame.evaluate(tipOnFocus), 'when the frame narrows to 375 px, the focused point keeps its tooltip over it, inside the frame and without a horizontal scroll');
   await view.setViewportSize({ width: 900, height: 800 });
   await frame.waitForFunction(pointsOnMarks, undefined, { timeout: 5000 });
+  assert(await frame.evaluate(tipOnFocus), 'and when it widens again');
   await view.setViewportSize({ width: 1280, height: 800 });
   await frame.waitForFunction(pointsOnMarks, undefined, { timeout: 5000 });
-  checks.push('Tab reaches each bar, line and donut chart once with the point, its focus ring and its tooltip fully in view, arrow keys move between its points without scrolling the page, also after Shift+Tab returns to a chart, each point is named by its label and value, focus shows the same tooltip as hovering, and the points stay on their bars and line vertices from load and after the frame resizes');
+  checks.push('Tab reaches each bar, line and donut chart once with the point, its focus ring and its tooltip fully in view, arrow keys move between its points without scrolling the page, also after Shift+Tab returns to a chart, each point is named by its label and value, focus shows the same tooltip as hovering, and the points stay on their bars and line vertices from load and after the frame resizes, with the tooltip of a focused point following it inside the frame');
 
   const toc = frame.getByRole('navigation', { name: 'Contenido' });
   await frame.evaluate(() => (document.activeElement as HTMLElement).blur());
