@@ -1,21 +1,56 @@
 const collator = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 const folded = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 
+type Mark = '.' | ',';
+const other = (mark: Mark): Mark => (mark === '.' ? ',' : '.');
+
+/** A cell that is one figure and nothing else: a sign, a currency symbol or code before or after it, digits grouped by dots, commas or spaces, and at most one unit word such as %, kg or COP. */
+const amount = /^([-−+]?)\s*(?:[A-Z]{0,3}\p{Sc}|[A-Z]{3}(?=\s))?\s*([-−+]?)\s*(\d+(?:[.,]\d+|\s\d{3}(?!\d))*)\s*[\p{L}\p{Sc}%‰°²³/.]*$/u;
+
+/** The decimal mark a figure's own digits prove, if any: both marks, a repeated mark, or a lone mark that cannot group thousands because fewer or more than three digits follow it, or the digits before it are 0 or more than three. */
+function provenMark(digits: string): Mark | undefined {
+  const marks = digits.replace(/\d/g, '');
+  if (!marks) return undefined;
+  const last = marks.at(-1) as Mark;
+  if (marks.includes('.') && marks.includes(',')) return last;
+  if (marks.length > 1) return other(last);
+  const at = digits.indexOf(last);
+  return digits.length - at - 1 !== 3 || at > 3 || digits.startsWith('0' + last) ? last : undefined;
+}
+
+function valueOf(digits: string, decimal: Mark): number {
+  const at = digits.indexOf(decimal);
+  const [whole, fraction] = at === -1 ? [digits, ''] : [digits.slice(0, at), digits.slice(at + 1)];
+  const groups = whole.split(other(decimal));
+  if (/\D/.test(fraction) || (groups.length > 1 && (groups[0]!.length > 3 || groups.slice(1).some((group) => group.length !== 3)))) return Number.NaN;
+  return Number(groups.join('') + '.' + fraction);
+}
+
+function languageMark(lang: string | undefined): Mark | undefined {
+  if (!lang) return undefined;
+  try {
+    const mark = new Intl.NumberFormat(lang).formatToParts(0.5).find((part) => part.type === 'decimal')?.value;
+    return mark === '.' || mark === ',' ? mark : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
- * The first figure in a cell, in Spanish (1.234,5) or English (1,234.5) notation. A lone mark before exactly three digits groups them, as in 120.000, and a space groups only three digits.
- * A run that is not a figure, such as the version 1.2.10, reads as no number.
+ * The value of each cell that is a figure, and NaN for any other cell.
+ * A column has one decimal mark: the one its cells prove, as in 0,750 or 2.5, else the page language's. Without either, or when its cells prove different marks, each cell reads by its own proof, and a lone mark before exactly three digits groups them, as in 120.000.
  */
-export function figure(text: string): number {
-  const match = /[-−]?\d+(?:[.,]\d+|\s\d{3}(?!\d))*/.exec(text.replace(/([-−])\s*\p{Sc}\s*/u, '$1'));
-  if (!match) return Number.NaN;
-  const token = match[0].replace(/\s/g, '').replace('−', '-');
-  const marks = new Set(token.match(/[.,]/g));
-  const last = token.search(/[.,]\d*$/);
-  const single = token.indexOf(token[last]!) === last;
-  const decimal = last !== -1 && (marks.size === 2 || (single && token.length - last - 1 !== 3)) ? last : -1;
-  const groups = (decimal === -1 ? token : token.slice(0, decimal)).split(/[.,]/);
-  if (groups.slice(1).some((group) => group.length !== 3)) return Number.NaN;
-  return Number(groups.join('') + (decimal === -1 ? '' : '.' + token.slice(decimal + 1)));
+export function figures(cells: readonly string[], lang?: string): number[] {
+  const found = cells.map((cell) => amount.exec(cell.trim()));
+  const digits = found.map((match) => match?.[3]!.replace(/\s/g, ''));
+  const proven = [...new Set(digits.map((figure) => (figure === undefined ? undefined : provenMark(figure))).filter((mark) => mark !== undefined))];
+  const column = proven.length > 1 ? undefined : proven[0] ?? languageMark(lang);
+  return found.map((match, index) => {
+    if (!match) return Number.NaN;
+    const figure = digits[index]!;
+    const sign = /[-−]/.test(match[1]! + match[2]!) ? -1 : 1;
+    return sign * valueOf(figure, column ?? provenMark(figure) ?? (figure.includes('.') ? ',' : '.'));
+  });
 }
 
 const monthNames = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre', 'january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
@@ -48,16 +83,16 @@ export function dateOf(text: string): number {
   return Number.NaN;
 }
 
-const blank = (cell: string) => !/[\p{L}\p{N}]/u.test(cell);
+/** Cell text that stands for a missing value. */
+const placeholders = new Set(['n/a', 'n/d', 's/d', 'na', 'nd', 'sd', 'sin datos', 'sin dato', 'no aplica', 'no disponible']);
+const blank = (cell: string) => !/[\p{L}\p{N}]/u.test(cell) || placeholders.has(folded(cell).replace(/\./g, ''));
 
 /**
  * The order of a column's rows, from the type that every one of its filled cells has: dates sort by time, figures by value, and anything else as text with its numbers read as numbers.
- * Cells with no letter or digit, such as a dash, stay last either way, and equal cells keep their order.
+ * Blank cells, with no letter or digit such as a dash or holding a placeholder such as N/D, stay last either way, and equal cells keep their order.
  */
-export function sortOrder(cells: readonly string[], direction: 1 | -1): number[] {
-  const filled = cells.filter((cell) => !blank(cell));
-  const read = [dateOf, figure].find((parse) => filled.length && filled.every((cell) => Number.isFinite(parse(cell))));
-  const keys = read ? cells.map(read) : [];
-  const compare = read ? (a: number, b: number) => keys[a]! - keys[b]! : (a: number, b: number) => collator.compare(cells[a]!, cells[b]!);
+export function sortOrder(cells: readonly string[], direction: 1 | -1, lang?: string): number[] {
+  const keys = [cells.map(dateOf), figures(cells, lang)].find((values) => cells.some((cell) => !blank(cell)) && cells.every((cell, index) => blank(cell) || Number.isFinite(values[index])));
+  const compare = keys ? (a: number, b: number) => keys[a]! - keys[b]! : (a: number, b: number) => collator.compare(cells[a]!, cells[b]!);
   return cells.map((_, index) => index).sort((a, b) => Number(blank(cells[a]!)) - Number(blank(cells[b]!)) || direction * compare(a, b));
 }

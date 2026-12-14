@@ -1,6 +1,6 @@
 // The platform's enhancement of a page, built into ./enhancement.ts by pnpm page:enhancement. It runs only on the Chrome path, after the server drew the page in full, and it only adds behavior to that markup: a page without it reads the same.
 
-import { figure, sortOrder } from './sort.ts';
+import { figures, sortOrder } from './sort.ts';
 
 const css = [
   '.table-filter{display:block;width:min(100%,320px);box-sizing:border-box;margin-bottom:8px;padding:8px 12px;font:14px/1.4 var(--f-body);color:var(--fg);background:var(--page);border:1px solid var(--line-strong);border-radius:min(var(--radius),8px)}',
@@ -19,7 +19,7 @@ const css = [
   '@media (hover:hover) and (pointer:fine){.code:not(:hover,:focus-within) .code-copy{opacity:0}}',
   '.chart-tip{position:absolute;z-index:1;pointer-events:none;transform:translate(-50%,calc(-100% - 12px));padding:6px 8px;font:500 12px/1.35 var(--f-body);white-space:nowrap;color:var(--page);background:var(--fg);border-radius:min(var(--radius),6px)}',
   '.chart-points{position:absolute;inset:0;pointer-events:none}',
-  '.chart-point{position:absolute;border-radius:50%}',
+  '.chart-points>.chart-point{position:absolute;margin:0;border-radius:50%}',
   '.chart.bar .chart-point{border-radius:min(var(--radius),4px)}',
   '.chart-point:focus-visible{outline:2px solid var(--accent);outline-offset:2px}',
   '.tabs[data-enhanced]>.tab{border-top:0}',
@@ -83,7 +83,7 @@ function enhanceTable(table: HTMLTableElement) {
       for (const other of headers) other.removeAttribute('aria-sort');
       header.setAttribute('aria-sort', direction);
       const cells = rows.map((row) => row.cells[header.cellIndex]!.textContent!.trim());
-      body.append(...sortOrder(cells, direction === 'ascending' ? 1 : -1).map((index) => rows[index]!));
+      body.append(...sortOrder(cells, direction === 'ascending' ? 1 : -1, document.documentElement.lang).map((index) => rows[index]!));
       announce('Ordenada por ' + button.textContent!.trim() + ', ' + (direction === 'ascending' ? 'ascendente' : 'descendente'));
     });
   }
@@ -152,7 +152,7 @@ function enhanceChart(chart: HTMLElement) {
   tip.setAttribute('aria-hidden', 'true');
   tip.hidden = true;
   chart.append(tip);
-  const values = rows.map((row) => Math.max(0, figure(row[1] ?? '') || 0));
+  const values = figures(rows.map((row) => row[1] ?? ''), document.documentElement.lang).map((value) => Math.max(0, value || 0));
   const total = values.reduce((sum, value) => sum + value, 0);
   const kind = chart.classList.contains('bar') ? 'bar' : chart.classList.contains('donut') ? 'donut' : 'line';
   const describe = (row: string[]) => row[0] + ': ' + row.slice(1).join(' · ');
@@ -216,12 +216,7 @@ function enhanceChart(chart: HTMLElement) {
     point.setAttribute('aria-label', describe(row));
     point.addEventListener('focus', () => {
       for (const other of points) other.tabIndex = other === point ? 0 : -1;
-      const frame = chart.getBoundingClientRect();
-      const box = marks.getBoundingClientRect();
-      const { x, y, width, height } = pointBox(index, box);
-      const [left, top] = [box.left - frame.left + x, box.top - frame.top + y];
-      Object.assign(point.style, { left: left + 'px', top: top + 'px', width: width + 'px', height: height + 'px' });
-      show(index, left + width / 2, top + height / 2);
+      show(index, point.offsetLeft + point.offsetWidth / 2, point.offsetTop + point.offsetHeight / 2);
     });
     point.addEventListener('blur', () => { tip.hidden = true; });
     point.addEventListener('keydown', (event) => {
@@ -235,6 +230,19 @@ function enhanceChart(chart: HTMLElement) {
   });
   layer.append(...points);
   chart.append(layer);
+  // A point sits on its mark before it is focused, so focus scrolls the page to the mark.
+  const place = () => {
+    const frame = chart.getBoundingClientRect();
+    const box = marks.getBoundingClientRect();
+    points.forEach((point, index) => {
+      const { x, y, width, height } = pointBox(index, box);
+      Object.assign(point.style, { left: box.left - frame.left + x + 'px', top: box.top - frame.top + y + 'px', width: width + 'px', height: height + 'px' });
+    });
+  };
+  place();
+  const resized = new ResizeObserver(place);
+  resized.observe(chart);
+  resized.observe(marks);
 }
 
 function enhanceTabs(tabs: HTMLElement) {
