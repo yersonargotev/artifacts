@@ -45,12 +45,12 @@ function parse(text: string): Node[] {
 type Element = Extract<Node, { kind: 'element' }>;
 
 const lookup = (name: string) => Object.hasOwn(vocabulary, name) ? vocabulary[name] : undefined;
-const carriesBlock = (node: Node) => node.kind === 'element' && node.attributes.some(({ name }) => lookup(node.name)?.block?.when.includes(name));
+const carriesBlock = (node: Node) => node.kind === 'element' && node.attributes.some(({ name, value }) => lookup(node.name)?.block?.when(name, value));
 const inlineContent = (node: Node) => node.kind === 'text' ? /\S/.test(node.text) : node.kind === 'element' && !carriesBlock(node) && lookup(node.name)?.phrasing === true;
 
 /**
- * An element with a block form takes it when it carries one of that form's attributes, holds only text, and stands among blocks: its parent holds blocks, and no text or inline element stands beside it except another element that carries such an attribute.
- * Anywhere else it keeps its inline form, so it never breaks a sentence, and a page saved before the block form existed validates and renders as it did.
+ * An element with a block form takes it when it carries an attribute that asks for that form, holds only text, and stands among blocks: its parent holds blocks, and no text or inline element stands beside it except another element that carries such an attribute.
+ * Anywhere else it keeps its inline form, so it never breaks a sentence. A page saved before the block form existed still validates and renders as it did, except a <code> among blocks whose lang names a code language, such as ts or sh, which draws a code block.
  */
 function entryOf(node: Element, siblings: readonly Node[], content: Content): PageElement | undefined {
   const entry = lookup(node.name);
@@ -79,7 +79,7 @@ function attributeProblem(element: string, entry: PageElement, { name, value }: 
   const known = Object.hasOwn(rules, name);
   const reason = known ? rules[name]!(value, context, text) : 'is not allowed';
   if (reason === undefined) return undefined;
-  const why = entry.block?.when.includes(name)
+  const why = Object.hasOwn(entry.block?.attributes ?? {}, name)
     ? `, because this <${element}> is inline: a <${element}> is a block only when it holds only text and stands among blocks, outside <p> and <pre> and with no text or inline element beside it`
     : known ? '' : `; <${element}> takes ${named(Object.keys(rules), 'and')}`;
   return (where) => `${subject(where)} ${reason}${why}`;

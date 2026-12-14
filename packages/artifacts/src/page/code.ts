@@ -8,6 +8,10 @@ import type { SyntaxColors } from './themes.ts';
 
 export const codeLanguages = [apache, cmake, cpp, css, diff, dockerfile, ejs, env, go, html, http, js, json, jsx, markdown, mermaid, nginx, php, plaintext, python, scheme, shell, sql, svelte, toml, ts, tsrx, tsx, vue, yaml];
 const highlighter = createHighlighter({ languages: codeLanguages });
+const languageNames = new Set(codeLanguages.flatMap(({ name, aliases = [] }) => [name, ...aliases].map((alias) => alias.toLowerCase())));
+
+/** Whether the highlighter knows a lang by its name or an alias, in any letter case. */
+export const isCodeLanguage = (lang: string) => languageNames.has(lang.trim().toLowerCase());
 
 type Role = keyof SyntaxColors;
 const roles = themeTokenClasses.filter((role): role is Role => role !== 'token');

@@ -129,6 +129,23 @@ test('code without attributes stays inline, and a code with them is a block only
   ]);
 });
 
+test('a lang that is a human language tag keeps a code inline, and a lang that names a code language or no language makes a block', () => {
+  for (const lang of ['en', 'es', 'pt-BR']) {
+    for (const [text, expected] of [
+      [`<ul><li><code lang="${lang}">hola</code></li></ul>`, `<ul><li><code lang="${lang}">hola</code></li></ul>`],
+      [`<table><tr><td><code lang="${lang}">EUR</code></td></tr></table>`, `<div class="table"><table><tr><td><code lang="${lang}">EUR</code></td></tr></table></div>`],
+      [`<note><code lang="${lang}">hola</code></note>`, `<div class="note" role="note"><code lang="${lang}">hola</code></div>`],
+      [`<code lang="${lang}" id="saludo">hola</code>`, `<code lang="${lang}" id="saludo">hola</code>`],
+    ]) {
+      assert.deepEqual(messages(text), [], text);
+      assert.equal(body(text), expected, `${text} stays inline`);
+    }
+  }
+  for (const lang of ['cobol', 'fortran']) assert.ok(body(`<code lang="${lang}">MOVE A TO B</code>`).startsWith('<figure class="code"><pre class="th-code th-code--plaintext" data-language="plaintext">'), lang);
+  assert.ok(body('<code lang="ts">const total: number = 1;</code>').includes(`<pre class="th-code th-code--ts" data-language="ts"><code><span class="th-line" data-line="1">${highlighted}</span>`));
+  assert.ok(body('<code lang="en" filename="saludo.txt">hola</code>').startsWith('<figure class="code"><figcaption>saludo.txt</figcaption>'), 'filename makes a block whatever lang says');
+});
+
 test('a page that validated before code blocks existed still validates when a write revalidates it', async () => {
   const app = await storeFixture();
   try {

@@ -1,7 +1,7 @@
 import type { Snapshot } from '@yargote/artifacts-contracts';
 import { pageComponents, pagePaints, type PageChartType, type PageComponent, type PageComponentName } from '@yargote/artifacts-contracts/page';
 import { renderChart } from './chart.ts';
-import { codeSource, lineRanges, renderCode } from './code.ts';
+import { codeSource, isCodeLanguage, lineRanges, renderCode } from './code.ts';
 import { escapeText, tag } from './html.ts';
 
 export type PageContext = { readonly files: ReadonlyMap<string, Snapshot['files'][number]> };
@@ -27,8 +27,8 @@ export type PageElement = {
   readonly attributes?: Readonly<Record<string, Rule>>;
   readonly required?: readonly string[];
   readonly expand?: (element: Expansion) => string;
-  /** The element's block form, such as a code block for a <code> with lang, which alone takes the attributes `when` names. Where it applies is decided in `./index.ts`. */
-  readonly block?: PageElement & { readonly when: readonly string[] };
+  /** The element's block form, such as a code block, which alone takes its own attributes. `when` tells whether an attribute asks for it; where it applies is decided in `./index.ts`. */
+  readonly block?: PageElement & { readonly when: (name: string, value: string) => boolean };
 };
 
 const any: Rule = () => undefined;
@@ -48,10 +48,12 @@ const numbers = matches(new RegExp(`^\\s*${decimal}([\\s,]+${decimal})*\\s*$`), 
 const paints: readonly string[] = pagePaints;
 const paint: Rule = (value) => paints.includes(value) || value === 'none' || value.toLowerCase() === 'currentcolor' ? undefined : `must be ${pagePaints.join(', ')}, currentColor or none`;
 
+const languageTag = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$/;
+
 export const globalAttributes: Readonly<Record<string, Rule>> = {
   id: (value) => /^[A-Za-z][\w-]{0,63}$/.test(value) ? undefined : 'must start with a letter and hold at most 64 letters, digits, hyphens and underscores',
   title: any,
-  lang: (value) => /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$/.test(value) ? undefined : 'must be a language tag such as es or en-US',
+  lang: (value) => languageTag.test(value) ? undefined : 'must be a language tag such as es or en-US',
 };
 const globalsOf = (attributes: ReadonlyMap<string, string>) => [...attributes].filter(([name]) => Object.hasOwn(globalAttributes, name));
 const classed = (name: string, className: string, attributes: ReadonlyMap<string, string>, inner: string) => tag(name, [['class', className], ...globalsOf(attributes)], inner);
@@ -167,8 +169,8 @@ const lineRangeRule: Rule = (value, _context, text) => {
 type ComponentEntry<Name extends PageComponentName> = Omit<PageElement, 'attributes' | 'required' | 'block'> & {
   /** Rules for the attributes whose contract lists no fixed values. */
   readonly rules?: { readonly [Attribute in keyof (typeof pageComponents)[Name]['attributes']]?: Rule };
-  /** The form the element takes when it carries any of its own attributes. */
-  readonly block?: Omit<PageElement, 'attributes' | 'required' | 'block'>;
+  /** The form the element takes when it carries an attribute `when` accepts. */
+  readonly block?: Omit<PageElement, 'attributes' | 'required' | 'block'> & { readonly when: (name: string, value: string) => boolean };
 };
 
 const components: { readonly [Name in PageComponentName]: ComponentEntry<Name> } = {
@@ -191,6 +193,8 @@ const components: { readonly [Name in PageComponentName]: ComponentEntry<Name> }
     rules: { highlight: lineRangeRule },
     block: {
       children: 'text',
+      // lang is also the language tag of the text, so a human language such as en or pt-BR keeps a stored <code> inline.
+      when: (name, value) => name === 'lang' ? isCodeLanguage(value) || !languageTag.test(value) : Object.hasOwn(pageComponents.code.attributes, name),
       expand: ({ attributes, text }) => renderCode(
         { code: text, lang: attributes.get('lang'), filename: attributes.get('filename'), lines: attributes.has('lines'), highlight: attributes.get('highlight'), diff: attributes.has('diff') },
         globalsOf(attributes).filter(([name]) => name !== 'lang'),
@@ -234,7 +238,7 @@ function fromContract(name: PageComponentName): PageElement {
   const attributes = Object.fromEntries(Object.entries(spec.attributes).map(([attribute, { values }]) => [attribute, values ? oneOf(...values) : rules?.[attribute] ?? any]));
   const required = Object.entries(spec.attributes).filter(([, attribute]) => attribute.required).map(([attribute]) => attribute);
   const admits = { attributes, ...(required.length ? { required } : {}) };
-  return block ? { ...entry, block: { ...block, ...admits, when: Object.keys(spec.attributes) } } : { ...entry, ...admits };
+  return block ? { ...entry, block: { ...block, ...admits } } : { ...entry, ...admits };
 }
 
 export const vocabulary: Readonly<Record<string, PageElement>> = {
