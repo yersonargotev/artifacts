@@ -4,7 +4,7 @@ The publication home icon uses the paths from [Tabler Icons `home.svg`](https://
 
 ## Page fonts
 
-Pages and rendered Markdown embed Latin subsets of Bricolage Grotesque, Public Sans, JetBrains Mono, Newsreader, Inter, Space Grotesk, Fraunces, Instrument Serif, Literata, Geist, and Geist Mono. Each is licensed under the SIL Open Font License, Version 1.1. The copyright lines and the license text are in [skills/artifacts-design/fonts/OFL.txt](../../skills/artifacts-design/fonts/OFL.txt), and the sources in [skills/artifacts-design/THIRD-PARTY-NOTICES.md](../../skills/artifacts-design/THIRD-PARTY-NOTICES.md).
+Pages and rendered Markdown embed Latin subsets of Bricolage Grotesque, Public Sans, JetBrains Mono, Newsreader, Inter, Space Grotesk, Fraunces, Instrument Serif, Literata, Geist, and Geist Mono. Each is licensed under the SIL Open Font License, Version 1.1. The copyright lines and the license text are in [packages/artifacts/fonts/OFL.txt](../../packages/artifacts/fonts/OFL.txt), and the sources in [packages/artifacts/THIRD-PARTY-NOTICES.md](../../packages/artifacts/THIRD-PARTY-NOTICES.md).
 
 ## Tabler Icons
 

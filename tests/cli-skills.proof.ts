@@ -95,6 +95,8 @@ require('node:module').syncBuiltinESMExports();
   const archive = await inspectTarball(resolve(packageOutput, packed.tarball));
   const sourceFiles = await files(source);
   const designFiles = await files(designSource);
+  const embedded = [...(await readFile(join(designSource, 'scripts/embed-fonts.mjs'), 'utf8')).matchAll(/file: '([\w-]+\.woff2)'/g)].map(([, name]) => `fonts/${name}`);
+  assert.deepEqual(designFiles.filter((path) => path.endsWith('.woff2')).sort(), embedded.sort(), 'The design skill bundles only the fonts its embedding script embeds');
   assert.deepEqual(archive.files.filter((item) => item.path.startsWith('skills/')).map((item) => item.path).sort(), [...sourceFiles.map((path) => `skills/artifacts-cli/${path}`), ...designFiles.map((path) => `skills/artifacts-design/${path}`)].sort());
   for (const [name, directoryPath, paths] of [['artifacts-cli', source, sourceFiles], ['artifacts-design', designSource, designFiles]] as const) {
     for (const path of paths) {
