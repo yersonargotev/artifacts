@@ -73,10 +73,11 @@ Library consumers install `@yargote/artifacts-client@0.1.0-beta.12` and, when ne
 ## Install the Artifacts skill
 
 The canonical skill is [skills/artifacts](skills/artifacts/SKILL.md). It includes
-the MCP contract and Codex connection metadata. HTML design lives in
+the MCP contract and Codex connection metadata. Design lives in
 [skills/artifacts-design](skills/artifacts-design/SKILL.md), which both the MCP
-and CLI skills load. It bundles OFL fonts and a script that embeds them, because
-the artifact sandbox accepts only `data:` fonts. Update these files with the
+and CLI skills load. It teaches pages, the default kind, with their components
+and directions. For HTML Documents it bundles OFL fonts and a script that embeds
+them, because the artifact sandbox accepts only `data:` fonts. Update these files with the
 service contract. The skills under `.agents/skills` support
 development of this repository.
 

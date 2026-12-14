@@ -1,6 +1,6 @@
-# Interface checks for HTML artifacts
+# Interface checks for HTML Documents
 
-Use these checks for visual authoring and review. Apply only the checks relevant to the artifact. Keep the requested content and behavior central.
+Use these checks for visual authoring and review of a Document. Apply only the checks relevant to the artifact. Keep the requested content and behavior central.
 
 ## Accessible, resilient interfaces
 

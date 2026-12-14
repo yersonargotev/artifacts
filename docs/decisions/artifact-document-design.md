@@ -27,3 +27,5 @@ The bundled fonts are unchanged. An author can also use a system stack or embed 
 ## Superseded for pages
 
 On 2026-12-13 [Pages](pages.md) moved the look of new artifacts to the platform. This decision still governs Documents (`html` and `design`), which carry their own look.
+
+On 2026-12-14 ([#323](https://github.com/yersonargotev/artifacts/issues/323)) `scripts/deal-directions.mjs` was removed with the move to pages, whose directions the server deals. A Document now takes its direction from the axes in [the Document guide](../../skills/artifacts-design/references/documents.md) at the index of its title's letter count. The title is a pseudo-random source that needs no script, so unrelated Documents still land on different directions.

@@ -1,112 +1,204 @@
 ---
 name: artifacts-design
-description: Design HTML documents and multi-board design canvases of a retained Artifact with a visual direction chosen for each artifact, embedded fonts, light and dark themes, and rendered checks. Use before writing or restyling HTML or design boards for the artifacts or artifacts-cli skills.
+description: Design a retained Artifact's look and composition. Pages are composed from platform components under a direction; HTML documents, interactive tools and design canvases carry their own look. Use before writing or restyling a page, HTML or design boards for the artifacts or artifacts-cli skills.
 ---
 
-# Design HTML artifacts
+# Design artifacts
 
-The calling skill owns the snapshot, size limit, and save workflow. This skill owns how the document looks and behaves. Follow the user's visual direction first. When revising content only, keep an existing artifact's established style. Give artifacts that the user treats as one set the same direction. In every other case, including a redesign, choose a direction for this artifact.
+The calling skill owns the snapshot, the size limit, and the save. This skill owns the composition and the look. Follow the user's visual direction first. When revising content only, keep the artifact's kind and its look.
 
-The document renders in a sandbox that blocks every network request. Fonts, images, and icons load only as `data:` URIs. External stylesheets, Google Fonts links, and CDN scripts silently fail. Inline all CSS and JavaScript.
+## Choose the kind
 
-For multiple boards, read [canvas authoring](references/canvas.md) before writing the index or HTML. It defines the board files, pages, geometry, shared font budget, and complete snapshot workflow.
+Write a **page** (`content.kind: "page"`) unless the work needs something only a Document gives. A page is an HTML body fragment composed from the components below. The platform renders it with its own CSS, fonts, light and dark themes, and guaranteed contrast, so you write no CSS, embed no fonts, check no colors, and run no local browser check. A later platform redesign reaches every page.
 
-## Choose the composition
+Write a **Document** only for one of these:
 
-Before writing HTML, identify the reader's task, the facts and assets available, and what the reader should understand or do first. Use supplied facts. Label illustrative inputs and assumptions, and leave unavailable evidence absent.
+- An interactive tool that needs scripts, such as a calculator, a simulator, a live filter, or a game. A page runs no scripts.
+- A look or layout the user asks for that components and a direction cannot give, including the Artifacts house look or Catppuccin by name.
+- Several boards in one design canvas: `design`.
+- A revision of an existing `html` or `design` Document. Convert it to a page only when the user asks.
 
-Choose the element that carries the answer: a comparison, a diagram, a sequence, a chart, or a result beside its inputs. Give it the most space and put its supporting text nearby. If the same composition would fit an unrelated topic unchanged, use the subject's actual relationships or quantities to make the structure more specific. A report can be dense, an explanation can use large scenes, and a calculator can fit on one screen. Do not impose a hero, a section count, or a word budget.
+For a Document, read [Documents](references/documents.md) and follow it instead of the rest of this file.
 
-## Choose a visual direction
+Write Markdown when the user asks for Markdown or the content syncs with Git. It takes a direction but no components.
 
-Decide the look before writing CSS. Deal two directions:
+## Compose the page
 
-```sh
-node <skill-directory>/scripts/deal-directions.mjs
-```
+Before writing, identify the reader's task, the facts and assets available, and what the reader should understand or do first. Use supplied facts. Label illustrative inputs and assumptions, and leave unavailable evidence absent. Open in a complete state with the user's real data, never a shell or placeholder text.
 
-For the CLI, `<skill-directory>` is the output of `artifacts skills path artifacts-design`. Each direction names a ground, an accent, a type pairing, and a shape. Choose the direction that fits the subject and the reader better. Run the script once for each artifact. Do not run it again to get a deal you prefer.
-
-Keep all four parts of the chosen direction and set the exact values yourself: the token colors for both themes, the type scale, the spacing, and the density. Change one part only when it contradicts the subject or a rule in this skill, for example an accent that collides with a status color the page uses. The layout is not dealt. It follows the composition.
-
-Without Node, read the `axes` lists in the script. Count the letters in the artifact title, and take from each list the entry at that count modulo the list length.
-
-State the direction in one sentence to the user when you deliver the artifact.
-
-## Keep the role tokens
-
-[The starter](templates/starter.html) shows the token roles, the light and dark theme blocks, and how each shared component uses the roles: contextual text and labels, lede, summary strip, pills, expandable rows, panel, note, table, filter bar, and footer. Keep the role names. Set your own values for color, font, radius, and width. Copy only the components the page uses, and restyle them to the direction. Add components the starter lacks.
-
-The starter's values are the Artifacts house look. Ship them unchanged only when the user asks for the house look or for Catppuccin.
-
-The purpose of the artifact sets the composition, whatever the direction:
+Choose the element that carries the answer, give it the most space, and put its supporting text beside it. If the same composition would fit an unrelated topic unchanged, use the subject's actual relationships or quantities to make the structure more specific.
 
 | Purpose | Composition |
 | --- | --- |
-| Report or guide | A conclusion first, a reading column near 68 characters, and evidence beside the claim it supports. |
-| Inventory, ledger, or status | A summary, a filter bar with a live count, then one expandable row per record. The row summary shows the identifier, title, and state. The row detail holds everything else. With the starter's `.rows`, set `--cols` to match the summary cells. Rows stack to one column below 720 px. |
-| Compare options | Aligned criteria in a table, consistent scales, and the tradeoff stated in words. |
-| Explore data | A dominant chart or table sized to carry the page, with filters beside it. |
-| Calculate or simulate | Labeled inputs beside the result they change, with units and a realistic starting example. |
-| Explain a concept | A sequence of large diagrams with short captions; read [visual explanations](references/visual-explanations.md). |
+| Report or guide | A `<header>`, the conclusion first in `<stats>` or a `<note>`, then one `<section>` with an `<h2>` per topic. Put evidence beside its claim with `<sidebar>` or `<columns>`. |
+| Inventory, ledger, or status | `<stats>` with the counts, then `<rows>` with one `<details>` per record. The `<summary>` holds the identifier, the title, and a `<pill>` for the state; the rest of the record goes below it. |
+| Compare options | A `<table>` with one row per option and aligned criteria, and the tradeoff stated in words. |
+| Explore data | A `<chart>` sized to carry the page, or a `<grid>` of `<panel>` cards with one chart each, and the figures in a `<table>`. |
+| Explain a concept | A sequence of `<figure>` elements with an `<svg>` diagram or an attached image and a short `<figcaption>`; read [visual explanations](references/visual-explanations.md). |
 
-Open in a complete state with the user's real data. Never ship an empty shell or placeholder text.
+Give the page a specific `metadata.title` of two to four words, or the name the user already uses. Write labels from the reader's side, in the user's language. State units next to numbers. Put the source and date of the data in a closing `<footer>`.
 
-## Typography
+## Write the page
 
-The dealt direction assigns `--f-display` and `--f-body`. Set `--f-mono` to JetBrains Mono or a system monospace stack. When the user names a face, it comes from one of three sources:
+`content.text` is only what goes inside `<body>`. Every element also takes `id`, `title`, and `lang`; no element takes `class` or `style`. Besides the components, a page takes this HTML:
 
-- **Bundled faces.** Bricolage Grotesque is a display grotesque. Public Sans is a neutral sans. Newsreader is a reading serif with italics. JetBrains Mono is a monospace. The embedding script handles these.
-- **System stacks.** They cost no bytes and render differently on each platform, so end each stack with a generic family. Examples: `Charter,"Iowan Old Style",Georgia,serif`, `"Avenir Next","Segoe UI",system-ui,sans-serif`, `ui-rounded,"SF Pro Rounded",system-ui,sans-serif`, and `Rockwell,"Roboto Slab",Georgia,serif`.
-- **Another face.** Embed its `woff2` yourself in a `@font-face` rule with a `data:` URI. Use a face only when its license allows embedding, and subset it to the characters the page needs. An unembedded face silently falls back.
+- Text: `h1`, `h2`, `h3`, `h4`, `h5`, `h6`, `p`, `ul`, `ol`, `li`, `dl`, `dt`, `dd`, `blockquote`, `pre`, `hr`, `br`.
+- Structure: `section`, `article`, `header`, `aside`, `div`, `figure`, `figcaption`, `summary`, and the table parts `caption`, `thead`, `tbody`, `tfoot`, `tr`, `th` (`scope`, `colspan`, `rowspan`), and `td` (`colspan`, `rowspan`).
+- Inline: `a` (`href` to an `http`, `https` or `mailto` URL, or a `#fragment`), `strong`, `em`, `b`, `i`, `u`, `s`, `mark`, `small`, `code`, `kbd`, `abbr`, `cite`, `q`, `del`, `ins`, `sub`, `sup`, `span`, and `time` (`datetime`).
+- `img` with `src` and `alt`, and optional `width` and `height` in whole pixels. `src` is the path of an image attachment in the snapshot's `files`.
 
-Use at most three families. Set the scale for the direction and the reading density. Keep body text at 15 px or more with a line height near 1.5, and labels at 12 px or more. Keep `text-wrap: balance` on headings and `font-variant-numeric: tabular-nums` wherever digits align.
+Open the page with a `<header>`: an optional first `<p>` for source or scope sits above the `<h1>` as an eyebrow, and a `<p>` after the `<h1>` is the lede.
 
-After the HTML file is complete, embed the bundled fonts it names:
-
-```sh
-node <skill-directory>/scripts/embed-fonts.mjs page.html
+```html
+<header><p>Weekly report · Operations</p><h1>Warehouse inventory</h1><p>Stock is on track except for two suppliers.</p></header>
 ```
 
-For the CLI, `<skill-directory>` is the output of `artifacts skills path artifacts-design`. The script rewrites the file in place and is safe to rerun after edits. It selects bundled families from CSS `font-family` and `font` declarations in style elements and inline styles, including referenced custom properties. Comments, content text, and JavaScript strings do not select fonts. It adds italic faces for CSS `font-style: italic`, italic `font` shorthand, or real `<em>`, `<i>`, and `<cite>` elements. It leaves your own `@font-face` rules in place. It refuses to write a page above 1 MiB. Three bundled families add about 135 KB. Newsreader adds about 80 to 165 KB. Without Node, keep the fallback stacks and report that the fonts were not embedded.
+### Components
 
-## Color
+Each example below is a complete, valid page. `pageComponents` in `@yargote/artifacts-contracts/page` lists the same components with their attributes.
 
-Build a palette for the direction on the starter's role tokens. [Catppuccin roles](references/catppuccin.md) describes each role and shows the house palette as a worked example.
+`<stats>` holds only `<stat>` figures, which wrap on narrow screens. `value` is the figure as the reader sees it; the text is its label.
 
-- Follow the reader's theme. The panel sets `data-theme` on the root to its own theme, and elsewhere the system theme applies, so keep the starter's two dark blocks: the `prefers-color-scheme` block that skips `[data-theme="light"]` and the `[data-theme="dark"]` block. Define each color once as a token on bare `:root` and redefine only the tokens in both dark blocks. Never write a literal color in a component rule.
-- When the direction or the user calls for a single theme, set its values on bare `:root`, set the matching `color-scheme`, and drop the media blocks.
-- Compute the contrast of every pair you ship, in each theme. `--fg`, `--muted`, and each `*-ink` token reach 4.5:1 on `--page`, `--surface`, and their own `*-soft` background. `--control` reaches 3:1. Fix a failing token before saving.
-- Keep `body` on `var(--page)`. Use `--surface` for the objects you set apart, and `--sunken` for table headers and hover.
-- Use one accent hue for links, focus, the selected state, and one primary action. Status colors carry meaning only. Keep ok, warn, and bad distinguishable from the accent and from each other.
-- Show state with a soft background and ink text, or with a mark beside a label. Do not fill badges with saturated color. Map every state to neutral, accent, ok, warn, or bad. Do not add a hue for an extra state; distinguish it with its label.
-
-## Layout
-
-Choose the skeleton that fits the content: one reading column, a sidebar with an index, a full-width table or chart, a grid of scenes, or a single screen with no scroll. The starter's centered `.wrap` column is one option.
-
-- Keep side gutters of `max(16px, env(safe-area-inset-*))`. Space siblings with grid or flex `gap`.
-- Use borders and fills by role. Running text and headings sit on the page. Set apart only the objects that need it.
-- Use an eyebrow only for source or scope information the heading does not already give. A label names a field, and numbering appears only for real sequences.
-- Encode attention in form. A row that needs action gets a mark or a muted closed state, not only a different word.
-- Put wide code and diagrams in their own `overflow-x: auto` container. Use a `<table>` only for short records that stay readable when scrolled; use expandable rows for records with long text. The page itself never scrolls sideways at 375 px.
-- Draw diagrams in inline SVG with token colors and labels inside the view box. For icons, use inline Tabler outline SVGs with `currentColor`.
-- Respect `prefers-reduced-motion`. Use motion only to explain a change of state.
-
-## Copy
-
-Give the `<title>` a specific name of two to four words, or the name the user already uses for the document. Write labels from the reader's side, in the user's language. State units next to numbers. Put the source and date of the data in the footer.
-
-## Check the rendered page
-
-Run the local helper after embedding fonts and before saving:
-
-```sh
-node <skill-directory>/scripts/verify-local.mjs page.html --evidence ./page-evidence
+```html
+<stats><stat value="34">Records</stat><stat value="4">Need attention</stat><stat value="98.6 %">Tests passing</stat></stats>
 ```
 
-For the CLI, resolve `<skill-directory>` with `artifacts skills path artifacts-design`. Read [local checks](references/local-checks.md) for existing runtime requirements, optional declarative control expectations, browser selection, and report fields. The helper never installs a dependency, changes the HTML, saves, publishes, or requires service credentials. Its report proves **renderizado local** and leaves visual review required. It does not verify the retained revision or authenticated publication.
+`<pill>` is a short inline status label, in text, a table cell, or a row summary. `tone` is `neutral` (the default), `accent`, `ok`, `warn`, or `bad`. Map every state to one of them and tell the rest apart by label.
 
-Run the [interface checks](references/interface-checks.md) before saving. They distinguish required checks from visual judgment. Render the finished page at 375 px and 1280 px in both light and dark when browser tools are available. Fix observed failures and repeat the affected checks. Report checks you could not run.
+```html
+<p>Release <pill tone="ok">Approved</pill> <pill tone="warn">Pending</pill> <pill>Draft</pill></p>
+```
+
+`<note>` sets apart one consequential statement with a colored rule. `tone` is `accent` (the default), `ok`, `warn`, or `bad`. Keep ordinary paragraphs out of it.
+
+```html
+<note tone="warn"><p><strong>Blocked.</strong> The budget still needs approval.</p></note>
+```
+
+`<panel>` is a raised surface that groups related content, such as one card of a `<grid>`.
+
+```html
+<panel><h3>Owner</h3><p>Platform team</p></panel>
+```
+
+`<details>` expands without scripts: its first child is the `<summary>` that stays visible. Alone it is a card; `open` starts it expanded.
+
+```html
+<details><summary>How the total is computed</summary><p>The sum of every paid line, before taxes.</p></details>
+```
+
+`<rows>` holds only `<details>`, one expandable row per record on one surface.
+
+```html
+<rows>
+<details><summary><b>#2088</b> Parallel search <pill tone="ok">Build passing</pill></summary><dl><dt>Next step</dt><dd>Team review.</dd></dl></details>
+<details><summary><b>#2086</b> Workspace setup <pill>Closed</pill></summary><p>Closed without merging.</p></details>
+</rows>
+```
+
+`<table>` sits on its own surface and scrolls sideways when wider than the screen. A cell that holds only a figure stays on one line with aligned digits.
+
+```html
+<table><caption>Trip expenses</caption><thead><tr><th scope="col">Day</th><th scope="col">Item</th><th scope="col">Total</th></tr></thead><tbody><tr><td>Saturday</td><td>Transport</td><td>120 000 COP</td></tr><tr><td>Sunday</td><td>Boat</td><td>85 000 COP</td></tr></tbody></table>
+```
+
+`<footer>` closes the page or a section with sources, dates, and credits in small muted text.
+
+```html
+<footer><p>Source: warehouse system export, 13 December 2026.</p></footer>
+```
+
+`<columns>` sets each child side by side in equal columns. Two or three children read best.
+
+```html
+<columns><div><h3>Before</h3><p>Manual counts every Friday.</p></div><div><h3>After</h3><p>Scanner counts at every delivery.</p></div></columns>
+```
+
+`<sidebar>` sets main content beside a narrower `<aside>` child, at the end, or at the start when the aside comes first.
+
+```html
+<sidebar><div><h2>Findings</h2><p>Two suppliers deliver late every week.</p></div><aside><panel><dl><dt>Updated</dt><dd><time datetime="2026-12-13">13 December 2026</time></dd></dl></panel></aside></sidebar>
+```
+
+`<grid>` places its children as cells, as many per row as fit at 240 px or more.
+
+```html
+<grid><panel><h3>North</h3><p>12 open orders</p></panel><panel><h3>South</h3><p>7 open orders</p></panel><panel><h3>West</h3><p>3 open orders</p></panel></grid>
+```
+
+The layouts stack into one column on narrow screens.
+
+`<chart>` is drawn by the platform as SVG in the direction's colors, with every value as text for screen readers. It holds only `<data>`. `type` is `bar` (one horizontal bar per value), `line` (the values joined in order), or `donut` (each value as a share of the total). `label` names the chart and `unit` follows each value. A `<data>` element's text is its label and its `value` is a plain number with a dot for decimals and no grouping: `120000`, `-3`, `98.6`.
+
+```html
+<chart type="bar" label="Spend per day" unit="COP"><data value="120000">Saturday</data><data value="85000">Sunday</data><data value="42000">Monday</data></chart>
+```
+
+```html
+<chart type="line" label="Visits per month"><data value="1200">Jan</data><data value="1350">Feb</data><data value="1620">Mar</data><data value="1900">Apr</data></chart>
+```
+
+```html
+<chart type="donut" label="Budget split" unit="%"><data value="55">Transport</data><data value="30">Food</data><data value="15">Lodging</data></chart>
+```
+
+`<svg>` draws a diagram that follows the direction and the theme. It needs `viewBox` and `aria-label`, and takes `width` and `height` for its widest size. Inside, use `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `text`, `title`, and `desc`. `fill` and `stroke` take only a color token (`fg`, `muted`, `accent`, `ok`, `warn`, `bad`, `line`, `surface`, `sunken`, `page`), `currentColor`, or `none`. Keep labels inside the view box.
+
+```html
+<figure><svg viewBox="0 0 320 80" width="320" height="80" aria-label="Source goes to validation, then to render">
+<g stroke="line" fill="surface"><rect x="2" y="20" width="90" height="40" rx="8"></rect><rect x="228" y="20" width="90" height="40" rx="8"></rect></g>
+<line x1="96" y1="40" x2="224" y2="40" stroke="accent" stroke-width="2"></line>
+<g fill="fg" font-size="14" text-anchor="middle"><text x="47" y="45">Source</text><text x="273" y="45">Render</text></g>
+</svg><figcaption>Saving validates the source; the server renders it.</figcaption></figure>
+```
+
+An image is an attachment named by its path:
+
+```html
+<figure><img src="photo.jpg" alt="The loading dock at 7 a.m." width="1200" height="800"><figcaption>The dock before the first delivery.</figcaption></figure>
+```
+
+## Choose the direction
+
+A page's look is its direction, `content.direction` with four axes:
+
+| Axis | Values |
+| --- | --- |
+| `ground` | `white` page with surfaces set apart by rules; `cool` gray page; `warm` paper page; `tinted` with the accent at low chroma; `band` neutral page under a full-width band in a deep shade of the accent behind the opening header. |
+| `accent` | `blue`, `indigo`, `violet`, `magenta`, `copper`, `olive`, `teal`, `cyan`, or `ink`, which has no hue and makes the strongest text color the accent. |
+| `type` | `grotesque` Bricolage Grotesque headings on Public Sans; `editorial` Newsreader headings on Public Sans; `book` Newsreader throughout at a larger size; `technical` Geist Mono headings on Geist; `modern` Space Grotesk on Inter; `literary` Fraunces on Literata; `elegant` Instrument Serif on Inter; `plain` heavy Public Sans throughout. |
+| `shape` | `hairline` square corners and hairline rules without fills; `bordered` small radius and bordered surfaces; `filled` medium radius and filled surfaces without borders; `soft` large radius, soft shadows, and generous padding; `block` square corners and 2 px rules in the text color. |
+
+Omit the direction on create, and the server deals one with every axis drawn uniformly. That keeps artifacts varied, so it is the default. The create result shows the dealt direction at `revision.snapshot.content.direction`; state it to the user in one sentence when you deliver.
+
+Set the direction yourself when the user describes a look, when the page belongs to a set (copy the direction of the set's other pages), or when the dealt one contradicts the subject, such as `band` with `magenta` for an incident postmortem. To change it later, send only `direction` in an edit; the text stays.
+
+## Fix a rejected page
+
+Saving validates the page and changes nothing when it fails. The error is `invalid_input` at `content.text` and lists up to 20 issues, each with its line and column. Fix every listed issue and save again with a new `requestId`.
+
+| You wrote | Saving says | Fix |
+| --- | --- | --- |
+| `<style>h1{color:red}</style>` | `a page takes its look from the platform` | Delete it. Choose a direction for the look. |
+| `<p style="color:red">Late</p>` | `a page takes its look from the platform` | Delete the attribute. Use a `<pill>` or `<note>` tone for state. |
+| `<div class="card"><p>Owner</p></div>` | `Attribute class of <div>` | Use the component the class imitated, such as `<panel>`. |
+| `<script>start()</script>` | `a page runs no scripts` | Delete it, and event attributes such as `onclick`. Interaction needs a Document. |
+| `<!doctype html><html><body><h1>Report</h1></body></html>` | `is not allowed: a page is body content` | Send only what goes inside `<body>`. The title goes in `metadata.title`. |
+| `<img src="data:image/png;base64,iVBORw0KGgo=" alt="Map">` | `a page embeds no bytes` | Attach the image as a file and set `src` to its path. |
+| `<img src="map.png" alt="Map">` | `which is not an attached file` | Add `map.png` to `files` with an `image/*` media type, or fix the path. |
+| `<stat value="3">Open</stat>` | `belongs inside <stats>` | Wrap it, as `<data>` goes in `<chart>` and `<li>` in a list. |
+| `<stats>Total: <stat value="3">Open</stat></stats>` | `cannot be inside <stats>, which holds only <stat>` | Move text and other elements out of `<stats>`, `<rows>`, `<chart>`, lists, and tables. |
+| `<p>See <panel>this</panel></p>` | `which holds only text and inline elements` | Close the paragraph before a block. |
+| `<chart type="bar" label="Spend"><data value="98,6">Total</data></chart>` | `must be a plain number` | Write `98.6` or `120000`, with no grouping. `120.000` is read as 120. |
+| `<chart type="pie" label="Spend"><data value="1">All</data></chart>` | `must be bar, line or donut` | Use `donut` for shares. |
+| `<chart type="bar"><data value="1">All</data></chart>` | `is missing its label attribute` | Name what the chart shows in `label`. |
+| `<svg viewBox="0 0 10 10" aria-label="Dot"><circle r="4" fill="#e11d48"></circle></svg>` | `must be fg, muted, accent` | Paint with a color token, `currentColor`, or `none`. |
+| `<p><pill tone="success">Done</pill></p>` | `must be neutral, accent, ok, warn or bad` | Map the state to one of the tones. |
+| `<nav><a href="#a">Summary</a></nav>` | `is not allowed in a page` | Use the allowed HTML above. `<main>`, `<nav>`, forms, `<iframe>` and `<canvas>` are not in it. |
+| `<a href="report.html">Report</a>` | `must be an http, https or mailto URL, or a #fragment` | Link an absolute URL or an `id` in the page. |
+
+## Check the saved page
+
+A successful save proves the page is valid. When browser tools are available and the page carries a chart, a diagram, or a dense layout, open the saved revision in the panel at 375 px and 1280 px in light and dark, and fix what reads badly. The platform owns contrast, fonts, and component styles, so there are no local checks to run.
 
 The license notices for bundled fonts and adapted guidance are in [third-party notices](THIRD-PARTY-NOTICES.md).
