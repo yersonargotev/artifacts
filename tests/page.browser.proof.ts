@@ -6,7 +6,8 @@ import { pathToFileURL } from 'node:url';
 import { strFromU8, unzipSync } from 'fflate';
 import { chromium, type BrowserContext, type Frame, type Page } from 'playwright';
 import { markdownPolicy, markdownPreviewSandbox, supportsInteractiveHtml } from '../apps/publication/src/document.ts';
-import type { Snapshot } from '../packages/contracts/src/index.ts';
+import { defaultDirection, palette } from '../packages/artifacts/src/page/index.ts';
+import type { Direction, Snapshot } from '../packages/contracts/src/index.ts';
 import { grant } from './helpers.ts';
 import { restCliFixture } from './rest-cli-fixture.ts';
 
@@ -36,14 +37,15 @@ const page: Snapshot = {
 <ul><li>Llevar efectivo.</li><li>Subir temprano a la piedra.</li></ul>
 <details><summary>Ver el itinerario</summary><ol><li>Salida a las seis.</li><li>Regreso a las ocho.</li></ol></details>
 <p>Más en <a href="https://example.com/guatape">la guía</a> y en <a href="#gastos">los gastos</a>.</p>
-<footer><p>Fuente: recibos del viaje.</p></footer>` },
+<footer><p>Fuente: recibos del viaje.</p></footer>`, direction: defaultDirection },
   files: [{ path: 'images/chart.svg', mediaType: 'image/svg+xml', encoding: 'utf8', data: chart }],
 };
 
 const agents = { chrome: undefined, inert: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15' } as const;
 const themes = ['light', 'dark'] as const;
 const widths = [375, 1280] as const;
-const backgrounds = { light: 'rgb(239, 241, 245)', dark: 'rgb(24, 24, 37)' };
+const rgb = (hex: string) => `rgb(${[1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16)).join(', ')})`;
+const backgrounds = { light: rgb(palette(defaultDirection, 'light').page), dark: rgb(palette(defaultDirection, 'dark').page) };
 
 /** Runs in the page frame: what a reader sees, and the lowest contrast of each kind of text against the surface it sits on. */
 function inspect() {
@@ -211,6 +213,57 @@ try {
     context = undefined;
   }
   checks.push(`the exported ZIP's index.html equals the publication's document byte for byte, opens offline from file:// with no request, and renders readable in light and dark (designVersion ${manifest.rendered.designVersion})`);
+
+  const contrasting: Direction = { ground: 'band', accent: 'magenta', type: 'literary', shape: 'soft' };
+  const other: { artifactId: string; headRevisionId: string } = await mcp('artifacts_create', { requestId: randomUUID(), snapshot: { ...page, content: { ...page.content, direction: contrasting } }, project: 'Viajes' });
+  await mcp('artifacts_publish', { requestId: randomUUID(), artifactId: other.artifactId, revisionId: other.headRevisionId, expectedPublicationVersion: 0 });
+  const otherUrl: string = (await mcp('artifacts_read', { artifactId: other.artifactId, response: 'compact' })).publication.url;
+  const differences: Record<string, number> = {};
+  for (const theme of themes) {
+    for (const width of widths) {
+      context = await browser.newContext({ storageState: state, viewport: { width, height: 900 }, colorScheme: theme });
+      const view = await context.newPage();
+      const shots: Buffer[] = [];
+      const looks = [];
+      for (const [label, url] of [['default', publicationUrl], ['contrasting', otherUrl]] as const) {
+        await view.goto(url);
+        const frame = await framed(view, 'main > iframe');
+        const seen = await frame.evaluate(inspect);
+        for (const [selector, ratio] of Object.entries(seen.contrast)) assert(ratio >= 4.5, `${label} ${theme} ${width} ${selector} contrast ${ratio} is below 4.5`);
+        assert.deepEqual(seen.fonts.filter((face) => face.endsWith(' error')), [], `${label} loads every face it embeds`);
+        assert(seen.overflow <= 0, `${label} ${theme} ${width} has no horizontal overflow`);
+        looks.push({ ...seen, ...await frame.evaluate(() => ({ box: getComputedStyle(document.querySelector('details')!).borderRadius, link: getComputedStyle(document.querySelector('a')!).color, header: getComputedStyle(document.querySelector('header')!).backgroundColor })) });
+        const shot = await (await view.locator('main > iframe').elementHandle())!.screenshot({ path: join(evidence, `direction-${label}-${theme}-${width}.png`) });
+        shots.push(shot);
+      }
+      const [first, second] = looks;
+      assert.equal(first!.background, backgrounds[theme]);
+      assert.equal(second!.background, rgb(palette(contrasting, theme).page));
+      for (const key of ['heading', 'box', 'link', 'header'] as const) assert.notEqual(first![key], second![key], `${theme} ${width}: the two directions differ in ${key}`);
+      assert.match(second!.heading, /^"?Fraunces"?/);
+      assert(second!.fonts.includes('Fraunces normal loaded') && second!.fonts.includes('Literata normal loaded') && !second!.fonts.some((face) => face.startsWith('Bricolage')), 'the contrasting page embeds only its own faces');
+      await view.goto('about:blank');
+      differences[`${theme} ${width}`] = await view.evaluate(async (sources) => {
+        const pixels = await Promise.all(sources.map(async (source) => {
+          const image = new Image();
+          image.src = source;
+          await image.decode();
+          const canvas = new OffscreenCanvas(image.width, image.height);
+          const context2d = canvas.getContext('2d')!;
+          context2d.drawImage(image, 0, 0);
+          return context2d.getImageData(0, 0, image.width, image.height).data;
+        }));
+        const [left, right] = pixels as [Uint8ClampedArray, Uint8ClampedArray];
+        let changed = 0;
+        for (let index = 0; index < left.length; index += 4) if (Math.abs(left[index]! - right[index]!) + Math.abs(left[index + 1]! - right[index + 1]!) + Math.abs(left[index + 2]! - right[index + 2]!) > 30) changed++;
+        return Math.round((changed / (left.length / 4)) * 1000) / 1000;
+      }, shots.map((shot) => `data:image/png;base64,${shot.toString('base64')}`));
+      assert(differences[`${theme} ${width}`]! > 0.1, `${theme} ${width}: the two directions differ in ${differences[`${theme} ${width}`]} of the pixels`);
+      await context.close();
+      context = undefined;
+    }
+  }
+  checks.push(`two pages with the default and a contrasting direction differ in heading face, box shape, link color and header band, keep text contrast of at least 4.5, and differ in this share of pixels: ${JSON.stringify(differences)}`);
 
   await writeFile(join(evidence, 'observations.json'), JSON.stringify(observations, null, 2));
   await writeFile(join(evidence, 'checks.json'), JSON.stringify(checks, null, 2));

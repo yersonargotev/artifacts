@@ -500,16 +500,20 @@ test('CLI batch edits apply on the server at their point in the batch, fail by i
     const result = success(await cli(['retry', 'cli-batch-edit'], environment)) as { results: { index: number; artifactId: string; revisionId: string }[] };
     assert.deepEqual(result.results.map(({ index, artifactId }) => [index, artifactId]).slice(1, 3), [[1, log.artifactId], [2, index.artifactId]]);
     assert.equal(result.results[3]!.artifactId, result.results[0]!.artifactId, 'an edit addresses a page created earlier in the batch');
+    const logDirection = (await client.read({ artifactId: log.artifactId, revisionId: log.headRevisionId })).revision.snapshot.content.direction;
+    assert.ok(logDirection, 'a create deals a direction to Markdown');
     const loggedHead = await client.read({ artifactId: log.artifactId, response: 'full' });
-    assert.deepEqual([loggedHead.revision.parentRevisionId, loggedHead.revision.snapshot], [log.headRevisionId, { ...snapshot, content: { kind: 'markdown', text: '- ingest 1\n- ingest 2' } }]);
+    assert.deepEqual([loggedHead.revision.parentRevisionId, loggedHead.revision.snapshot], [log.headRevisionId, { ...snapshot, content: { kind: 'markdown', text: '- ingest 1\n- ingest 2', direction: logDirection } }]);
     const indexHead = await client.read({ artifactId: index.artifactId, response: 'full' });
     assert.deepEqual([indexHead.revision.parentRevisionId, indexHead.revision.snapshot], [index.headRevisionId, { ...snapshot, metadata: { ...snapshot.metadata, title: 'Índice con rag' } }]);
-    assert.deepEqual((await client.read({ project: 'Wiki', slug: 'concepts/rag' })).revision.snapshot, { ...page('RAG'), content: { kind: 'markdown', text: 'Retrieval' } });
+    const rag = (await client.read({ project: 'Wiki', slug: 'concepts/rag' })).revision.snapshot;
+    assert.ok(rag.content.direction);
+    assert.deepEqual(rag, { ...page('RAG'), content: { kind: 'markdown', text: 'Retrieval', direction: rag.content.direction } });
 
     const chained = success(await run({ requestId: 'cli-batch-edit-chained', operations: [{ op: 'update', project: 'Wiki', slug: 'log', expectedRevisionId: loggedHead.headRevisionId, snapshot: page('First') }, { op: 'edit', project: 'Wiki', slug: 'log', edits: [{ old: 'First', new: 'Second' }] }] })) as { results: { revisionId: string }[] };
     const chainedHead = await client.read({ artifactId: log.artifactId });
     assert.equal(chainedHead.headRevisionId, chained.results[1]!.revisionId);
-    assert.deepEqual(chainedHead.revision.snapshot, { metadata: { title: 'First', description: '' }, content: { kind: 'markdown', text: 'Second' }, files: [] });
+    assert.deepEqual(chainedHead.revision.snapshot, { metadata: { title: 'First', description: '' }, content: { kind: 'markdown', text: 'Second', direction: logDirection }, files: [] });
 
     const before = (await client.list({ project: 'Wiki' })).items;
     const mismatch = failure(await run({ requestId: 'cli-batch-edit-mismatch', operations: [{ op: 'create', project: 'Wiki', slug: 'concepts/never', snapshot: page('Never') }, { op: 'edit', project: 'Wiki', slug: 'log', expectedRevisionId: chainedHead.headRevisionId, edits: [{ old: 'Second', new: 'Third' }, { old: 'missing', new: 'x' }] }] }), 'edit_mismatch');

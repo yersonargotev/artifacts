@@ -1,11 +1,13 @@
 import { Parser } from 'htmlparser2';
 import type { Snapshot } from '@yargote/artifacts-contracts';
 import { dataUris } from '@yargote/artifacts-contracts/lean';
-import { pageDesign, type PageDesign } from './design.ts';
+import { bandRule, defaultDirection, directionStyle, fontFaceRules, pageDesign, type PageDesign } from './design.ts';
 import { escapeText, tag } from './html.ts';
+import type { PageTheme } from './palette.ts';
 import { globalAttributes, vocabulary, type Child, type PageContext, type PageElement } from './vocabulary.ts';
 
-export { designVersion, directions, pageDesign, type PageDesign } from './design.ts';
+export { dealDirection, defaultDirection, designVersion, directions, directionStyle, pageDesign, specimenDirections, type PageDesign } from './design.ts';
+export { contrast, palette, paletteTokens, type Palette, type PageTheme } from './palette.ts';
 
 type Attribute = { name: string; value: string; at: number };
 type Node =
@@ -14,7 +16,6 @@ type Node =
   | { kind: 'declaration'; name: string; at: number };
 type Content = NonNullable<PageElement['children']>;
 export type PageIssue = { line: number; column: number; message: string };
-export type PageTheme = 'light' | 'dark';
 
 function parse(text: string): Node[] {
   const root: Node[] = [];
@@ -157,11 +158,15 @@ function render(nodes: Node[], context: PageContext): string {
 }
 
 /**
- * The whole document of a page: its source expanded into plain HTML with the design's stylesheet, fonts and the images it names inlined, and no script.
+ * The whole document of a page: its source expanded into plain HTML with the design's stylesheet, its direction's colors and fonts, and the images it names inlined, and no script.
+ * A page written before directions existed takes the default direction.
  * `theme` is the panel's theme and becomes `data-theme` on the root; without it the page follows the viewer's system appearance.
  */
 export function renderPage(snapshot: Pick<Snapshot, 'metadata' | 'content' | 'files'>, { theme, design = pageDesign }: { theme?: PageTheme; design?: PageDesign } = {}) {
-  const faces = design.faces.map(({ family, style, weight, woff2 }) => `@font-face{font-family:"${family}";font-style:${style};font-weight:${weight};font-display:swap;src:url(data:font/woff2;base64,${woff2}) format("woff2")}`).join('\n');
+  const direction = snapshot.content.direction ?? defaultDirection;
+  const look = directionStyle(direction);
+  const faces = fontFaceRules(design.faces.filter(({ family }) => look.families.has(family)));
+  const band = direction.ground === 'band' ? `\n${bandRule('.page>header:first-child')}` : '';
   const body = render(parse(snapshot.content.text), { files: new Map(snapshot.files.map((file) => [file.path, file])) });
-  return `<!doctype html><html lang="es"${theme === undefined ? '' : ` data-theme="${theme}"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>${escapeText(snapshot.metadata.title)}</title><style>\n${faces}\n${design.stylesheet}\n</style></head><body><main class="page">${body}</main></body></html>`;
+  return `<!doctype html><html lang="es"${theme === undefined ? '' : ` data-theme="${theme}"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>${escapeText(snapshot.metadata.title)}</title><style>\n${faces}\n${look.css}\n${design.stylesheet}${band}\n</style></head><body><main class="page">${body}</main></body></html>`;
 }

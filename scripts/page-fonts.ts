@@ -7,6 +7,18 @@ const faces = [
   { family: 'Public Sans', style: 'normal', weight: '400 700', file: 'public-sans.woff2' },
   { family: 'Public Sans', style: 'italic', weight: '400 700', file: 'public-sans-italic.woff2' },
   { family: 'JetBrains Mono', style: 'normal', weight: '400 700', file: 'jetbrains-mono.woff2' },
+  { family: 'Newsreader', style: 'normal', weight: '400 700', file: 'newsreader.woff2' },
+  { family: 'Newsreader', style: 'italic', weight: '400 700', file: 'newsreader-italic.woff2' },
+  { family: 'Inter', style: 'normal', weight: '400 700', file: 'inter.woff2' },
+  { family: 'Inter', style: 'italic', weight: '400 700', file: 'inter-italic.woff2' },
+  { family: 'Space Grotesk', style: 'normal', weight: '400 700', file: 'space-grotesk.woff2' },
+  { family: 'Fraunces', style: 'normal', weight: '400 700', file: 'fraunces.woff2' },
+  { family: 'Instrument Serif', style: 'normal', weight: '400', file: 'instrument-serif.woff2' },
+  { family: 'Literata', style: 'normal', weight: '400 700', file: 'literata.woff2' },
+  { family: 'Literata', style: 'italic', weight: '400 700', file: 'literata-italic.woff2' },
+  { family: 'Geist', style: 'normal', weight: '400 700', file: 'geist.woff2' },
+  { family: 'Geist', style: 'italic', weight: '400 700', file: 'geist-italic.woff2' },
+  { family: 'Geist Mono', style: 'normal', weight: '400 700', file: 'geist-mono.woff2' },
 ];
 const root = new URL('../', import.meta.url);
 export const fontsModule = new URL('packages/artifacts/src/page/fonts.ts', root);

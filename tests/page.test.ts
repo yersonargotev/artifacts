@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { strFromU8, unzipSync } from 'fflate';
 import { createArtifactStore } from '../packages/artifacts/src/index.ts';
-import { designVersion, pageDesign, renderPage, validatePage } from '../packages/artifacts/src/page/index.ts';
+import { defaultDirection, designVersion, pageDesign, palette, renderPage, validatePage } from '../packages/artifacts/src/page/index.ts';
 import { createArtifactHttpClient } from '../packages/client/src/index.ts';
 import type { Actor, ArtifactRead, Snapshot } from '../packages/contracts/src/index.ts';
 import { markdownPolicy, markdownPreviewSandbox, publicationContent, publicationDocument } from '../apps/publication/src/document.ts';
@@ -83,9 +83,10 @@ test('the renderer expands each component and inlines the stylesheet, fonts and 
   assert.match(body, /<a href="https:\/\/example\.com\/guatape" target="_blank" rel="noopener noreferrer">la guía<\/a> y <a href="#gastos">los gastos<\/a>/, 'a web link opens a new tab and a fragment stays in the page');
   assert.ok(body.includes(`<img src="data:image/svg+xml;base64,${Buffer.from(chart).toString('base64')}" alt="Gastos por día">`), 'an image names its attachment and renders it inline');
   assert.equal(html.includes('<script'), false);
-  for (const face of pageDesign.faces) assert.ok(html.includes(`font-family:"${face.family}";font-style:${face.style};font-weight:${face.weight};font-display:swap;src:url(data:font/woff2;base64,${face.woff2})`), `${face.family} ${face.style} is embedded`);
+  const used = new Set(['Bricolage Grotesque', 'Public Sans', 'JetBrains Mono']);
+  for (const face of pageDesign.faces) assert.equal(html.includes(`font-family:"${face.family}";font-style:${face.style};font-weight:${face.weight};font-display:swap;src:url(data:font/woff2;base64,${face.woff2})`), used.has(face.family), `${face.family} ${face.style} is embedded only when the default direction uses it`);
   assert.match(html, /^<!doctype html><html lang="es"><head>/, 'without a theme the page follows the system appearance');
-  assert.match(html, /@media\(prefers-color-scheme:dark\)\{:root:not\(\[data-theme=light\]\)\{--page:#181825/);
+  assert.ok(html.includes(`@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--page:${palette(defaultDirection, 'dark').page};`), 'the dark palette applies under the system appearance');
   assert.match(renderPage(page, { theme: 'dark' }), /^<!doctype html><html lang="es" data-theme="dark">/);
   assert.match(renderPage({ ...page, content: { kind: 'page', text: '<p>a &amp; b &lt;c&gt; «d»</p>' } }), /<main class="page"><p>a &amp; b &lt;c&gt; «d»<\/p><\/main>/, 'text is escaped once');
 });
@@ -104,12 +105,14 @@ test('a CSS change in the renderer changes how an existing page looks without cr
   try {
     const created = await app.store.create(app.actor, { requestId: randomUUID(), snapshot: page });
     const stored = (await app.store.read(app.actor, { artifactId: created.artifactId })).revision.snapshot;
-    assert.deepEqual(stored, page, 'the revision holds the source and its attachments, nothing the renderer adds');
-    const redesign = { ...pageDesign, stylesheet: pageDesign.stylesheet.replace('--accent:#1e66f5', '--accent:#d20f39') };
+    const { direction, ...content } = stored.content;
+    assert.deepEqual({ ...stored, content }, page, 'the revision holds the source, its attachments and its direction, nothing the renderer adds');
+    assert.ok(direction);
+    const redesign = { ...pageDesign, stylesheet: pageDesign.stylesheet.replace('--width:1120px', '--width:960px') };
     const before = renderPage(stored);
     const after = renderPage(stored, { design: redesign });
     assert.notEqual(after, before);
-    assert.equal(after.replace('--accent:#d20f39', '--accent:#1e66f5'), before, 'only the design changed in the rendered page');
+    assert.equal(after.replace('--width:960px', '--width:1120px'), before, 'only the design changed in the rendered page');
     assert.deepEqual((await app.store.history(app.actor, { artifactId: created.artifactId })).items.map(({ id }) => id), [created.headRevisionId]);
   } finally { await app.close(); }
 });
@@ -147,10 +150,10 @@ test('the export carries the source, the page baked as the publication serves it
     const archive = unzipSync(Buffer.from((await app.store.export(app.actor, { artifactId: created.artifactId, revisionId: created.headRevisionId })).base64, 'base64'));
     assert.deepEqual(Object.keys(archive), ['artifact.json', 'content.page.html', 'index.html', 'files/images/chart.svg', 'files/images/dot.png', 'files/notes.txt']);
     const manifest = JSON.parse(strFromU8(archive['artifact.json']!));
-    assert.deepEqual([manifest.content, manifest.rendered], [{ kind: 'page', path: 'content.page.html' }, { path: 'index.html', designVersion }]);
+    assert.deepEqual([manifest.content, manifest.rendered], [{ kind: 'page', path: 'content.page.html', direction: created.revision.snapshot.content.direction }, { path: 'index.html', designVersion }]);
     assert.match(designVersion, /^[a-f0-9]{12}$/);
     assert.equal(strFromU8(archive['content.page.html']!), source);
-    assert.equal(strFromU8(archive['index.html']!), publicationContent(page, true, 'render').document, 'the offline page is the document the publication frames');
+    assert.equal(strFromU8(archive['index.html']!), publicationContent(created.revision.snapshot, true, 'render').document, 'the offline page is the document the publication frames');
   } finally { await app.close(); }
 });
 

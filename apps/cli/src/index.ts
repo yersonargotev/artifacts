@@ -65,7 +65,8 @@ Mutation command files contain the complete create, update, edit, publish, or
 batch JSON.
 Edit is the normal way to revise an artifact. The server applies exact
 replacements to the head content, so the CLI never sends the whole snapshot.
-The --edits file holds { "edits": [{ "old", "new", "all"? }], "metadata"? }.
+The --edits file holds { "edits": [{ "old", "new", "all"? }], "metadata"?,
+"direction"? }.
 Each old must appear exactly once in the text at that point, or at least once
 with all: true, which replaces every occurrence. Replacements apply in order,
 and if one fails nothing is written: the error is edit_mismatch with editIndex,

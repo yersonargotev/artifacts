@@ -317,7 +317,7 @@ export async function verifyRetainedArtifact(context: BrowserContext, input: Ret
       const panelTheme = await panel.locator('html').getAttribute('data-theme');
       const theme = isTheme(panelTheme) ? panelTheme : undefined;
       await policy(realPreview, content.kind === 'markdown' ? markdownPolicy : report.interactive ? previewPolicy : inertPreviewPolicy, 'Actual iframe preview response', content.kind === 'markdown' ? 'markdown' : 'document');
-      if (content.kind === 'markdown') assert.equal(unwrapWikiLinks((await realPreview.body()).toString()), markdownDocument(content.text, [], theme), 'Actual Markdown preview differs from the expected retained content outside its wiki links');
+      if (content.kind === 'markdown') assert.equal(unwrapWikiLinks((await realPreview.body()).toString()), markdownDocument(content, [], theme), 'Actual Markdown preview differs from the expected retained content outside its wiki links');
       else assert.deepEqual(await realPreview.body(), Buffer.from(panelPreviewDocument(expected, report.interactive, theme)), 'Actual iframe response bytes differ from the expected retained content');
       const frame = await contentFrame(panel, iframe, content.kind === 'markdown' ? markdownPreviewSandbox : 'allow-scripts');
       assert.equal(frame.url(), previewUrl, 'Actual content frame must load the exact pinned preview URL');

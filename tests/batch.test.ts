@@ -64,8 +64,11 @@ test('a batch creates and updates pages atomically under one receipt', async () 
     assert.equal(concept.headRevisionId, batch.results[9]!.revisionId);
     assert.equal(concept.revision.sequence, 2);
     assert.equal(concept.revision.parentRevisionId, batch.results[0]!.revisionId);
-    assert.deepEqual(concept.revision.snapshot, input.operations[9]!.snapshot);
-    assert.equal(concept.revision.sha256, await sha256(canonicalJson(input.operations[9]!.snapshot)));
+    const dealt = (await app.store.read(app.actor, { artifactId: concept.artifactId, revisionId: batch.results[0]!.revisionId })).revision.snapshot.content.direction;
+    assert.ok(dealt, 'a create without a direction gets one dealt');
+    const update = input.operations[9]!.snapshot;
+    assert.deepEqual(concept.revision.snapshot, { ...update, content: { ...update.content, direction: dealt } }, 'an update without a direction keeps the one its head had');
+    assert.equal(concept.revision.sha256, await sha256(canonicalJson(concept.revision.snapshot)));
     assert.equal(concept.revision.authorClientId, 'batch-author');
     assert.ok(Math.abs(Date.parse(concept.revision.createdAt) - Date.now()) < 60_000, 'timestamps round-trip through the driver');
     const created = await app.store.read(app.actor, { project: 'wiki', slug: 'concepts/c8' });
@@ -110,7 +113,7 @@ test('a batch that mixes edit with create and update is all or nothing', async (
     const batch = await app.store.batch(app.actor, { requestId, operations });
     assert.deepEqual(batch.results.map(({ index }) => index), [0, 1, 2, 3, 4], 'the failed batch left no receipt behind');
     const log = await app.store.read(app.actor, { artifactId: app.log.artifactId });
-    assert.deepEqual([log.headRevisionId, log.revision.parentRevisionId, log.revision.snapshot], [batch.results[2]!.revisionId, app.log.headRevisionId, { metadata: { title: 'Log', description: 'Bitácora' }, content: { kind: 'markdown', text: 'Una ingesta' }, files: [] }]);
+    assert.deepEqual([log.headRevisionId, log.revision.parentRevisionId, log.revision.snapshot], [batch.results[2]!.revisionId, app.log.headRevisionId, { metadata: { title: 'Log', description: 'Bitácora' }, content: { kind: 'markdown', text: 'Una ingesta', direction: app.log.revision.snapshot.content.direction }, files: [] }]);
     assert.equal(log.revision.sha256, await sha256(canonicalJson(log.revision.snapshot)));
     const index = await app.store.read(app.actor, { artifactId: app.index.artifactId });
     assert.deepEqual([index.revision.sequence, index.revision.parentRevisionId, index.revision.snapshot.content.text], [3, batch.results[1]!.revisionId, 'Catálogo con RAG'], 'an edit applies to the head an earlier update wrote');

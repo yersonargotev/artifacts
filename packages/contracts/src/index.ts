@@ -5,6 +5,15 @@ import { fileSchema, restoredTextBytes, snapshotFileSchema } from './lean.ts';
 const identifier = z.string().min(1).max(128);
 const requestId = z.string().min(8).max(128);
 export const contentKinds = ['html', 'markdown', 'text', 'design', 'page'] as const;
+/** The kinds whose look comes from the platform. Each takes a direction; html, text and design carry their own look. */
+export const directedKinds = ['page', 'markdown'] as const;
+export const grounds = ['white', 'cool', 'warm', 'tinted', 'band'] as const;
+export const accents = ['blue', 'indigo', 'violet', 'magenta', 'copper', 'olive', 'teal', 'cyan', 'ink'] as const;
+export const typePairings = ['grotesque', 'editorial', 'book', 'technical', 'modern', 'literary', 'elegant', 'plain'] as const;
+export const shapes = ['hairline', 'bordered', 'filled', 'soft', 'block'] as const;
+export const directionSchema = z.strictObject({ ground: z.enum(grounds), accent: z.enum(accents), type: z.enum(typePairings), shape: z.enum(shapes) })
+  .meta({ description: 'The look of a page or Markdown: a ground, an accent, a type pairing and a shape. The platform derives the colors, fonts and components from it.' });
+export type Direction = z.infer<typeof directionSchema>;
 const canvasId = z.string().regex(/^[A-Za-z0-9_-]{1,40}$/, 'Use 1 to 40 letters, digits, underscores, or hyphens').refine((id) => id !== '__proto__', 'Use an id other than __proto__');
 const boardPath = z.string().regex(/^boards\/[A-Za-z0-9_][A-Za-z0-9_.-]*\.html$/, 'Use a board path such as boards/Home.html');
 const coordinate = z.number().min(-1_000_000).max(1_000_000);
@@ -73,7 +82,7 @@ const customMetadataSchema = z.unknown()
 
 const snapshotFields = {
   metadata: z.strictObject({ title: z.string().min(1).max(256), description: z.string().max(8192), custom: customMetadataSchema.optional() }),
-  content: z.strictObject({ kind: z.enum(contentKinds), text: z.string().max(1_048_576).refine((text) => text.isWellFormed(), 'Content must contain well-formed Unicode') }),
+  content: z.strictObject({ kind: z.enum(contentKinds), text: z.string().max(1_048_576).refine((text) => text.isWellFormed(), 'Content must contain well-formed Unicode'), direction: directionSchema.optional() }),
 };
 const leanSnapshotObject = z.strictObject({ ...snapshotFields, files: z.array(snapshotFileSchema).max(32) });
 export type LeanSnapshot = z.infer<typeof leanSnapshotObject>;
@@ -82,6 +91,8 @@ export type LeanSnapshot = z.infer<typeof leanSnapshotObject>;
 function checkSnapshot(snapshot: LeanSnapshot, context: z.core.$RefinementCtx) {
   const paths = snapshot.files.map((file) => file.path);
   if (paths.some((path, index) => paths.some((other, otherIndex) => index !== otherIndex && (path === other || other.startsWith(`${path}/`))))) context.addIssue({ code: 'custom', path: ['files'], message: 'File paths must be unique and cannot contain another file' });
+  const { kind, direction } = snapshot.content;
+  if (direction && !(directedKinds as readonly string[]).includes(kind)) context.addIssue({ code: 'custom', path: ['content', 'direction'], message: `A ${kind} carries its own look, so only a page or Markdown takes a direction` });
   const bytes = snapshotBytes(snapshot);
   if (bytes > 1_048_576) context.addIssue({ code: 'custom', message: 'A revision must fit within 1 MiB of decoded content and metadata' });
   // A request body can reach 8 MiB, so the index of an oversized design is not parsed.
@@ -152,10 +163,10 @@ export const replacementSchema = z.strictObject({
   new: z.string().max(1_048_576),
   all: z.boolean().optional(),
 }).refine((replacement) => replacement.old !== replacement.new, { path: ['new'], message: 'new must differ from old' });
-const editChange = { edits: z.array(replacementSchema).max(100).default([]), metadata: snapshotSchema.shape.metadata.partial().optional() };
+const editChange = { edits: z.array(replacementSchema).max(100).default([]), metadata: snapshotSchema.shape.metadata.partial().optional(), direction: directionSchema.optional() };
 export const editChangeSchema = z.strictObject(editChange);
 export type EditChange = z.infer<typeof editChangeSchema>;
-const editRule = [(input: { edits: unknown[]; metadata?: object }) => input.edits.length > 0 || input.metadata !== undefined, 'Specify at least one edit or a metadata change'] as const;
+const editRule = [(input: { edits: unknown[]; metadata?: object; direction?: object }) => input.edits.length > 0 || input.metadata !== undefined || input.direction !== undefined, 'Specify at least one edit, a metadata change or a direction'] as const;
 export const editSchema = z.strictObject({ requestId, ...locator, expectedRevisionId: identifier, ...editChange, response }).refine(...locatorRule).refine(...editRule);
 export type Replacement = z.infer<typeof replacementSchema>;
 export type EditInput = z.input<typeof editSchema>;

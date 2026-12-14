@@ -65,7 +65,7 @@ export function leanSnapshot(snapshot: Snapshot): LeanSnapshot {
   const boards = new Set(snapshot.content.kind === 'design' ? parseCanvas(snapshot).boards.map((board) => board.path) : []);
   return {
     metadata: snapshot.metadata,
-    content: { kind: snapshot.content.kind, text: elideDataUris(snapshot.content.text) },
+    content: { ...snapshot.content, text: elideDataUris(snapshot.content.text) },
     files: snapshot.files.map((file) => {
       if (boards.has(file.path)) return { ...file, data: elideDataUris(file.data) };
       const bytes = decodeFile(file);

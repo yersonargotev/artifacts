@@ -65,7 +65,7 @@ export const frameSandbox = (snapshot: RenderedSnapshot, interactive: boolean, v
 /** The framed content of a publication and the policy that serves it. `navigates` content follows its links, so it must not get an empty connection allowlist. */
 export function publicationContent(snapshot: Pick<Snapshot, 'metadata' | 'content' | 'files'>, interactive: boolean, view: ContentView) {
   // A viewer may not be able to open a relative link's target, so the rendered page shows those links as text.
-  if (rendersMarkdown(snapshot, view)) return { document: markdownDocument(snapshot.content.text, []), policy: markdownPolicy, navigates: true };
+  if (rendersMarkdown(snapshot, view)) return { document: markdownDocument(snapshot.content, []), policy: markdownPolicy, navigates: true };
   // A page renders on the server without scripts, so it reads and follows its links as rendered Markdown does.
   if (snapshot.content.kind === 'page') return { document: renderPage(snapshot), policy: markdownPolicy, navigates: true };
   return { document: previewDocument({ revision: { snapshot } }, interactive), policy: interactive ? previewPolicy : inertPreviewPolicy, navigates: false };

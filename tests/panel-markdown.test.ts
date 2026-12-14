@@ -7,7 +7,7 @@ import { markdownDocument } from '../packages/artifacts/src/panel/markdown.ts';
 import { brokenLinks, type PageLink } from '../packages/artifacts/src/panel/model.ts';
 
 const body = (markdown: string, links: readonly PageLink[] = []) => {
-  const document = markdownDocument(markdown, links);
+  const document = markdownDocument({ text: markdown }, links);
   assert(document.startsWith('<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><style>'));
   return /<main>([\s\S]*)<\/main>/.exec(document)![1]!;
 };

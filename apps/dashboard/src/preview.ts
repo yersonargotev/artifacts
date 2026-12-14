@@ -22,7 +22,7 @@ export function previewResponse({ revision: { snapshot }, links }: PreviewSnapsh
   const { kind } = snapshot.content;
   const navigates = kind === 'markdown' || kind === 'page';
   const interactive = !navigates && supportsInteractiveHtml(userAgent);
-  const body = kind === 'markdown' ? markdownDocument(snapshot.content.text, links ?? [], theme) : kind === 'page' ? renderPage(snapshot, { theme }) : panelPreviewDocument({ revision: { snapshot } }, interactive, theme);
+  const body = kind === 'markdown' ? markdownDocument(snapshot.content, links ?? [], theme) : kind === 'page' ? renderPage(snapshot, { theme }) : panelPreviewDocument({ revision: { snapshot } }, interactive, theme);
   const policy = navigates ? markdownPolicy : interactive ? previewPolicy : inertPreviewPolicy;
   // An empty connection allowlist also blocks the link navigations that rendered Markdown and pages follow. Their sandbox grants no scripts, so nothing else could connect.
   const connections: Record<string, string> = navigates ? {} : { 'connection-allowlist': '()' };

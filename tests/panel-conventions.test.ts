@@ -5,7 +5,6 @@ import { test } from 'node:test';
 import { transform, type Selector } from 'lightningcss';
 import { colors, projectPalette, projectTones } from '../packages/palette/src/index.ts';
 import { themeColors, themes } from '../apps/dashboard/src/theme.ts';
-import { markdownDocument } from '../packages/artifacts/src/panel/markdown.ts';
 
 const sourceRoot = resolve('apps/dashboard/src');
 const styleRoot = resolve(sourceRoot, 'styles');
@@ -25,11 +24,6 @@ test('the shared palette holds the color tokens that tokens.css declares for eac
     const shared = Object.fromEntries(Object.entries(colors[theme]).map(([name, value]) => [name.replace(/[A-Z]|\d+/g, (part) => `-${part.toLowerCase()}`), value]));
     assert.deepEqual(shared, declared, theme);
   }
-});
-
-test('the Markdown preview takes its dark values from the shared palette', () => {
-  const { text, bg, text2, border, bgRaised, accent, danger } = colors.dark;
-  assert(markdownDocument('', [], 'dark').includes(`--fg:${text};--bg:${bg};--muted:${text2};--line:${border};--code:${bgRaised};--link:${accent};--broken:${danger};color-scheme:dark`));
 });
 
 test('project tones ignore letter case', () => {

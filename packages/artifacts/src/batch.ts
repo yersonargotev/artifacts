@@ -1,6 +1,6 @@
 import { ArtifactError, type BatchInput, type BatchResult, type Snapshot } from '@yargote/artifacts-contracts';
 import { projectKey } from './panel/model.ts';
-import { isLean, restoreSnapshot } from './restore.ts';
+import { needsHead, restoreSnapshot } from './restore.ts';
 import { editSnapshot } from './revision.ts';
 
 export type StoredPage = { artifactId: string; project: string | null; slug: string | null; headRevisionId: string; sequence: number; snapshot: () => Snapshot };
@@ -60,7 +60,7 @@ export function planBatch(operations: BatchInput['operations'], projectNames: re
     const stale = operation.expectedRevisionId === undefined ? !target.written : operation.expectedRevisionId !== target.headRevisionId;
     if (stale) throw new ArtifactError('conflict', 'Artifact head changed', { index, currentRevisionId: target.headRevisionId });
     const next = operation.op === 'edit' ? editSnapshot(target.snapshot(), operation, index) : operation.snapshot;
-    const snapshot = restoreSnapshot(next, isLean(next) ? { id: target.headRevisionId, snapshot: target.snapshot() } : null, { index });
+    const snapshot = restoreSnapshot(next, needsHead(next) ? { id: target.headRevisionId, snapshot: target.snapshot() } : null, { index });
     const revisionId = newId();
     writes.push({ op: 'update', index, artifactId: target.artifactId, revisionId, parentRevisionId: target.headRevisionId, sequence: target.sequence + 1, snapshot });
     Object.assign(target, { headRevisionId: revisionId, sequence: target.sequence + 1, snapshot: () => snapshot, written: true });

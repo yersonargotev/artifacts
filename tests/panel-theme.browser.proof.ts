@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { chromium, type BrowserContext, type Locator, type Page } from 'playwright';
 import { observeMoveReadiness, waitForMoveReadiness } from '../.agents/skills/verify-artifacts/scripts/move-readiness.ts';
+import { defaultDirection, palette } from '../packages/artifacts/src/page/index.ts';
 import { projectPalette } from '../packages/palette/src/index.ts';
 
 const execute = promisify(execFile);
@@ -278,7 +279,7 @@ try {
   ] as const;
   const ids: Record<string, string> = {};
   for (const seed of seeds) {
-    const content = seed.kind === 'html' ? { kind: 'html', text: html('Revision 1') } : { kind: seed.kind, text: 'text' in seed ? seed.text : `# ${seed.title}\n\nTheme proof document.\n` };
+    const content = seed.kind === 'html' ? { kind: 'html', text: html('Revision 1') } : { kind: seed.kind, text: 'text' in seed ? seed.text : `# ${seed.title}\n\nTheme proof document.\n`, ...(seed.kind === 'markdown' ? { direction: defaultDirection } : {}) };
     const snapshot = { metadata: { title: seed.title, description: `Theme fixture for ${seed.title}.` }, content, files: 'files' in seed ? [{ path: 'notes.txt', mediaType: 'text/plain', encoding: 'utf8', data: 'Attachment.\n' }] : [] };
     let artifact = await call('artifacts_create', { requestId: randomUUID(), snapshot, ...('project' in seed ? { project: seed.project } : {}), ...('slug' in seed ? { slug: seed.slug } : {}) });
     if (seed.publication !== 'draft') await call('artifacts_publish', { requestId: randomUUID(), artifactId: artifact.artifactId, revisionId: artifact.revision.id, expectedPublicationVersion: 0 });
@@ -617,10 +618,11 @@ try {
     }
     assert.deepEqual(last, expected, message);
   };
+  const markdownPage = (theme: 'light' | 'dark') => `rgb(${[1, 3, 5].map((start) => Number.parseInt(palette(defaultDirection, theme).page.slice(start, start + 2), 16)).join(', ')})`;
   await page.frameLocator('iframe.preview').locator('h1').waitFor();
-  await until('iframe.preview', ['dark', 'rgb(24, 24, 27)'], 'A Markdown preview opens in the dark panel theme');
+  await until('iframe.preview', ['dark', markdownPage('dark')], 'A Markdown preview opens in the dark panel theme');
   await page.getByRole('button', { name: 'Cambiar a tema claro', exact: true }).click();
-  await until('iframe.preview', ['light', 'rgb(255, 255, 255)'], 'A Markdown preview reloads in the light panel theme');
+  await until('iframe.preview', ['light', markdownPage('light')], 'A Markdown preview reloads in the light panel theme');
   await page.goto(`${instance.panel}/?project=Alpha&artifact=${overview}`);
   await settle(page);
   await page.frameLocator('[data-reader-frame]').locator('h1').waitFor();
