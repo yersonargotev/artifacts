@@ -38,6 +38,8 @@ const page: Snapshot = {
 <note><p><strong>Nota.</strong> Reservar la lancha con un día de anticipación.</p></note><note tone="warn"><p><strong>Cuidado.</strong> El parqueadero se llena antes de las diez.</p></note></section>
 <section id="gastos"><h2>Gastos</h2><table><caption>Gastos por persona</caption><thead><tr><th scope="col">Día</th><th scope="col">Concepto</th><th scope="col">Total</th></tr></thead><tbody><tr><td>Sábado</td><td>Transporte y almuerzo en la plaza principal</td><td>120 000</td></tr><tr><td>Domingo</td><td>Lancha y entrada a la piedra</td><td>85 000</td></tr></tbody></table></section>
 <figure><img src="images/chart.svg" alt="Gasto por día" width="640" height="240"><figcaption>Figura 1. Gasto por día.</figcaption></figure>
+<code lang="ts" filename="gastos.ts" lines highlight="2">const total: number = 120000 + 85000;
+const porPersona = total / 4;</code>
 <ul><li>Llevar efectivo.</li><li>Subir temprano a la piedra.</li></ul>
 <details><summary>Ver el itinerario</summary><ol><li>Salida a las seis.</li><li>Regreso a las ocho.</li></ol></details>
 <p>Más en <a href="https://example.com/guatape">la guía</a> y en <a href="#gastos">los gastos</a>.</p>
@@ -68,7 +70,7 @@ function inspect() {
     return rgba(getComputedStyle(document.documentElement).backgroundColor);
   };
   const contrast: Record<string, number> = {};
-  for (const selector of ['header p', 'h1', 'h2', 'p', 'strong', 'code', '.note p', '.note.warn p', 'caption', 'th', 'td', 'figcaption', 'li', 'summary', 'a', 'footer p']) {
+  for (const selector of ['header p', 'h1', 'h2', 'p', 'strong', 'code', '.note p', '.note.warn p', 'caption', 'th', 'td', 'figcaption', 'li', 'summary', 'a', 'footer p', '.code figcaption', '.code .th-token']) {
     const ratios = Array.from(document.querySelectorAll(selector), (element) => {
       const [a, b] = [luminance(rgba(getComputedStyle(element).color)), luminance(surface(element))].sort((x, y) => y - x);
       return (a! + 0.05) / (b! + 0.05);
@@ -81,6 +83,7 @@ function inspect() {
     heading: getComputedStyle(document.querySelector('h1')!).fontFamily,
     fonts: Array.from(document.fonts, (face) => `${face.family} ${face.style} ${face.status}`).sort(),
     images: Array.from(document.images, (image) => image.complete ? image.naturalWidth : 0),
+    code: { language: document.querySelector<HTMLElement>('.code pre')?.dataset.language, tokens: document.querySelectorAll('.code .th-token').length, marked: document.querySelectorAll('.code .th-line--highlighted').length, numbered: getComputedStyle(document.querySelector('.code .th-line')!, '::before').content },
     scripts: document.scripts.length,
     overflow: document.documentElement.scrollWidth - innerWidth,
     links: Array.from(document.links, (link) => [link.getAttribute('href'), link.target, link.rel]),
@@ -95,6 +98,7 @@ function assertReadable(seen: Seen, theme: typeof themes[number], label: string)
   for (const face of ['Inter normal', 'JetBrains Mono normal']) assert(seen.fonts.includes(`${face} loaded`), `${label} loads ${face}`);
   assert.deepEqual(seen.fonts.filter((face) => face.endsWith(' error')), [], `${label} loads every face it embeds without error`);
   assert.deepEqual(seen.images, [640], `${label} shows the attached image`);
+  assert.deepEqual(seen.code, { language: 'ts', tokens: 6, marked: 1, numbered: '"1"' }, `${label} shows the TypeScript block highlighted, numbered and with its second line marked`);
   assert.equal(seen.scripts, 0, `${label} runs no script`);
   assert(seen.overflow <= 0, `${label} has no horizontal overflow (${seen.overflow}px)`);
   assert.deepEqual(seen.links, [['https://example.com/guatape', '_blank', 'noopener noreferrer'], ['#gastos', '', '']], `${label} opens a web link in a new tab and keeps a fragment in the page`);
@@ -190,7 +194,7 @@ try {
   }
   for (const theme of themes) assert.equal(served[`panel inert ${theme}`], served[`panel chrome ${theme}`], `the panel serves the same ${theme} page to Chrome and to an inert browser`);
   assert.equal(served['publication inert'], served['publication chrome'], 'the publication serves the same page to Chrome and to an inert browser');
-  checks.push('the panel detail and the publication render the page with its display and body faces loaded, its image shown, no script, no horizontal overflow, and text contrast of at least 4.5, in light and dark, at 375 and 1280 px, in Chrome and inert');
+  checks.push('the panel detail and the publication render the page with its display and body faces loaded, its image shown, its TypeScript code block highlighted on the server with numbered and marked lines, no script, no horizontal overflow, and text contrast of at least 4.5, in light and dark, at 375 and 1280 px, in Chrome and inert');
 
   const exported = await mcp('artifacts_export', { artifactId: created.artifactId, revisionId: created.headRevisionId });
   const archive = unzipSync(Buffer.from(exported.base64, 'base64'));

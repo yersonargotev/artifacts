@@ -84,6 +84,21 @@ function readable() {
   });
   return { figures: figures.length, hidden, swatchOffset: Math.max(...swatches) };
 }
+/** Runs in the page: what each code block shows, its header, its first gutter marks and whether its code scrolls inside the block rather than the page. */
+function codeBlocks() {
+  return [...document.querySelectorAll<HTMLElement>('figure.code')].map((block) => {
+    const pre = block.querySelector('pre')!;
+    const gutter = [...block.querySelectorAll('.th-line')].slice(0, 3).map((line) => getComputedStyle(line, '::before').content);
+    return {
+      language: pre.dataset.language,
+      filename: block.querySelector('figcaption')?.textContent ?? null,
+      tokens: block.querySelectorAll('.th-token').length,
+      marked: block.querySelectorAll('.th-line--highlighted').length,
+      gutter,
+      contained: block.getBoundingClientRect().right <= innerWidth,
+    };
+  });
+}
 // tsx keeps function names with a __name helper that evaluate does not carry into the page.
 const keepNames = 'globalThis.__name = (target) => target';
 
@@ -123,7 +138,16 @@ try {
         await page.getByText('Paralelizar la búsqueda y el listado').click();
         assert.equal(await detail.isVisible(), true, `${label} opens a row without a script`);
         await page.getByText('Paralelizar la búsqueda y el listado').click();
+        const code = await page.evaluate(codeBlocks);
+        assert.deepEqual(code.map(({ language, filename }) => [language, filename]), [['ts', 'src/gastos.ts'], ['python', 'presupuesto.py'], ['shell', null], ['plaintext', null]], `${label} shows each code block in its language under its file name`);
+        assert(code[0]!.tokens > 10 && code[1]!.tokens > 5 && code[2]!.tokens > 0, `${label} highlights the TypeScript, Python and shell blocks`);
+        assert.equal(code[3]!.tokens, 0, `${label} shows an unknown language as plain text`);
+        assert.equal(code[0]!.marked, 2, `${label} marks lines 4 and 5`);
+        assert.deepEqual(code[0]!.gutter, ['"1"', '"2"', '"3"'], `${label} numbers the lines`);
+        assert.deepEqual(code[1]!.gutter, ['"1  "', '"2 −"', '"3 +"'], `${label} draws the diff marker beside each numbered line`);
+        assert(code.every(({ contained }) => contained), `${label} keeps every code block inside the page, scrolling its code`);
         await page.mouse.move(0, 0);
+        await page.locator('section', { has: page.getByRole('heading', { name: 'Código' }) }).screenshot({ path: join(evidence, `${name}-${theme}-${width}-code.png`) });
         await page.screenshot({ path: join(evidence, `${name}-${theme}-${width}.png`), fullPage: true });
         assert.deepEqual(errors, [], `${label} logs no error`);
         await context.close();
@@ -132,7 +156,7 @@ try {
     }
   }
   assert.equal(new Set(looks.values()).size, looks.size, `the theme and each direction have their own page color, heading font, box shape and link color: ${JSON.stringify(Object.fromEntries(looks), null, 2)}`);
-  checks.push(`the specimen renders every component in the default theme and ${specimens.length - 1} legacy directions, light and dark, at 375 and 1280 px, with no horizontal overflow, no script, text contrast of at least 4.5, every table figure whole or reachable by scrolling its table, legend swatches centered on their labels, a page color, heading font, box shape and link color of its own for each theme and direction, ${charts.length} charts named for screen readers with their values as tables, and an expandable row that opens without a script`);
+  checks.push(`the specimen renders every component in the default theme and ${specimens.length - 1} legacy directions, light and dark, at 375 and 1280 px, with no horizontal overflow, no script, text contrast of at least 4.5, every table figure whole or reachable by scrolling its table, legend swatches centered on their labels, a page color, heading font, box shape and link color of its own for each theme and direction, ${charts.length} charts named for screen readers with their values as tables, an expandable row that opens without a script, and code blocks highlighted in their language with their file name, line numbers, marked lines and diff markers, an unknown language as plain text`);
 
   context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const index = await context.newPage();
