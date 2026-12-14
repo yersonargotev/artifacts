@@ -13,6 +13,7 @@ const proofs: { file: string; seconds: number; test?: true }[] = [
   { file: 'tests/publication-network.proof.ts', seconds: 13 },
   { file: 'tests/design-canvas.browser.proof.ts', seconds: 9 },
   { file: 'tests/page.browser.proof.ts', seconds: 10 },
+  { file: 'tests/page-specimen.browser.proof.ts', seconds: 10 },
   { file: 'tests/retained-verification.browser.proof.ts', seconds: 28, test: true },
   { file: 'tests/retained-browser.proof.ts', seconds: 19 },
   { file: 'tests/panel-detail.browser.proof.ts', seconds: 22 },

@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { chromium, type BrowserContext } from 'playwright';
+import { specimenResponse } from '../apps/dashboard/src/specimen.ts';
+import { markdownPolicy } from '../apps/publication/src/document.ts';
+import { directions } from '../packages/artifacts/src/page/index.ts';
+import { specimen } from '../packages/artifacts/src/page/specimen.ts';
+import { restCliFixture } from './rest-cli-fixture.ts';
+
+const evidence = resolve(process.env.PAGE_SPECIMEN_EVIDENCE ?? '.test-artifacts/page-specimen');
+await rm(evidence, { recursive: true, force: true });
+await mkdir(evidence, { recursive: true, mode: 0o700 });
+const checks: string[] = [];
+
+const server = createServer(async (request, response) => {
+  const served = specimenResponse(new URL(request.url!, 'http://specimen').pathname.replace(/^\/specimen\/?/, ''));
+  response.writeHead(served.status, Object.fromEntries(served.headers));
+  response.end(await served.text());
+});
+await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+const address = server.address();
+assert(address && typeof address === 'object');
+const origin = `http://127.0.0.1:${address.port}`;
+const browser = await chromium.launch({ channel: 'chrome' });
+const charts = [...specimen.content.text.matchAll(/<chart [^>]*label="([^"]+)"/g)].map((match) => match[1]!);
+const themes = ['light', 'dark'] as const;
+const widths = [375, 1280] as const;
+
+/** Runs in the page: what a reader sees, and the lowest contrast of each kind of visible text against the surface under it. */
+function inspect() {
+  const canvas = new OffscreenCanvas(1, 1);
+  const context = canvas.getContext('2d', { willReadFrequently: true })!;
+  const rgba = (value: string) => {
+    context.clearRect(0, 0, 1, 1);
+    context.fillStyle = value;
+    context.fillRect(0, 0, 1, 1);
+    return Array.from(context.getImageData(0, 0, 1, 1).data) as [number, number, number, number];
+  };
+  const channel = (value: number) => { const c = value / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const luminance = ([r, g, b]: number[]) => 0.2126 * channel(r!) + 0.7152 * channel(g!) + 0.0722 * channel(b!);
+  const surface = (element: Element | null): [number, number, number, number] => {
+    for (let e = element; e; e = e.parentElement) { const color = rgba(getComputedStyle(e).backgroundColor); if (color[3] === 255) return color; }
+    return rgba(getComputedStyle(document.documentElement).backgroundColor);
+  };
+  const contrast: Record<string, number> = {};
+  for (const element of document.querySelectorAll('main *')) {
+    if (element.closest('svg, .sr-only') || !element.getClientRects().length) continue;
+    if (![...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim())) continue;
+    const [a, b] = [luminance(rgba(getComputedStyle(element).color)), luminance(surface(element))].sort((x, y) => y - x);
+    const key = `${element.tagName.toLowerCase()}${element.className ? `.${String(element.className).replace(/ /g, '.')}` : ''}`;
+    contrast[key] = Math.min(contrast[key] ?? Infinity, Math.round(((a! + 0.05) / (b! + 0.05)) * 100) / 100);
+  }
+  return { scripts: document.scripts.length, overflow: document.documentElement.scrollWidth - innerWidth, contrast };
+}
+// tsx keeps function names with a __name helper that evaluate does not carry into the page.
+const keepNames = 'globalThis.__name = (target) => target';
+
+let context: BrowserContext | undefined;
+try {
+  for (const { name } of directions) {
+    for (const theme of themes) {
+      for (const width of widths) {
+        const label = `${name} ${theme} ${width}`;
+        context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme });
+        const page = await context.newPage();
+        const errors: string[] = [];
+        page.on('pageerror', (error) => errors.push(error.message));
+        page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+        const response = await page.goto(`${origin}/specimen/${encodeURIComponent(name)}/${theme}`);
+        assert.equal(response?.headers()['content-security-policy'], markdownPolicy, `${label} is served with the page policy`);
+        await page.evaluate(keepNames);
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        const seen = await page.evaluate(inspect);
+        assert.equal(seen.scripts, 0, `${label} runs no script`);
+        assert(seen.overflow <= 0, `${label} has no horizontal overflow (${seen.overflow}px)`);
+        for (const [kind, ratio] of Object.entries(seen.contrast)) assert(ratio >= 4.5, `${label} ${kind} contrast ${ratio} is below 4.5`);
+        for (const chart of charts) {
+          assert.equal(await page.getByRole('img', { name: chart, exact: true }).count(), 1, `${label} names the chart ${chart}`);
+          assert.equal(await page.getByRole('table', { name: chart, exact: true }).count(), 1, `${label} lists the values of ${chart}`);
+        }
+        assert.equal(await page.getByRole('img', { name: 'Una página va de la fuente a la validación y al render' }).count(), 1, `${label} names the diagram`);
+        assert.equal(await page.getByRole('note').count(), 4, `${label} shows every note`);
+        const detail = page.getByText('Esperar la revisión del equipo.');
+        assert.equal(await detail.isVisible(), false, `${label} starts with the row closed`);
+        await page.getByText('Paralelizar la búsqueda y el listado').click();
+        assert.equal(await detail.isVisible(), true, `${label} opens a row without a script`);
+        await page.getByText('Paralelizar la búsqueda y el listado').click();
+        await page.screenshot({ path: join(evidence, `${name}-${theme}-${width}.png`), fullPage: true });
+        assert.deepEqual(errors, [], `${label} logs no error`);
+        await context.close();
+        context = undefined;
+      }
+    }
+  }
+  checks.push(`the specimen renders every component in ${directions.length} direction(s), light and dark, at 375 and 1280 px, with no horizontal overflow, no script, text contrast of at least 4.5, ${charts.length} charts named for screen readers with their values as tables, and an expandable row that opens without a script`);
+
+  context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const index = await context.newPage();
+  await index.goto(`${origin}/specimen`);
+  assert.equal(await index.locator('iframe').count(), directions.length * themes.length, 'the index frames each direction in light and dark');
+  await index.screenshot({ path: join(evidence, 'index-1280.png') });
+  await context.close();
+  context = undefined;
+
+  const app = await restCliFixture({ directory: join(evidence, 'panel') });
+  try {
+    for (const path of ['/specimen', `/specimen/${directions[0]!.name}/light`]) assert.equal((await fetch(`${app.dashboard}${path}`)).status, 404, `a built panel does not serve ${path}`);
+  } finally { await app.close(); }
+  checks.push('a built panel answers 404 at /specimen');
+
+  await writeFile(join(evidence, 'checks.json'), JSON.stringify(checks, null, 2));
+  console.log(JSON.stringify({ evidence, checks }, null, 2));
+} finally {
+  await context?.close();
+  await browser.close();
+  server.close();
+}
