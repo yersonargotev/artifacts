@@ -83,6 +83,7 @@ test('CLI handoff rejects wrong receipts, compact reads, changed publication, an
       { receipt: { ...receipt, revision: { ...receipt.revision, id: 'different-revision' } }, read: saved, publication, message: /write receipt/ },
       { receipt: { ...receipt, revision: { ...receipt.revision, sha256: '0'.repeat(64) } }, read: saved, publication, message: /write receipt/ },
       { receipt, read: { ...saved, revision: { ...saved.revision, snapshot: undefined } }, publication, message: /full snapshot/ },
+      { receipt, read: { ...saved, revision: { ...saved.revision, snapshot: { ...saved.revision.snapshot, files: [{ path: 'photo.png', mediaType: 'image/png', encoding: 'base64', sha256: 'a'.repeat(64), size: 3000 }] } } }, publication, message: /full snapshot/ },
       { receipt, read: saved, publication: { ...publication, revisionId: 'revision-two' }, message: /Publication differs/ },
       { receipt, read: saved, publication: { ...publication, version: publication.version + 1 }, message: /Publication differs/ },
       { receipt, read: saved, publication: { ...publication, url: 'http://other.invalid/a/artifact-retained' }, message: /Publication differs/ },

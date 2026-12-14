@@ -56,7 +56,7 @@ try {
   const snapshot = { metadata: { title: 'Revisión de entrega', description: 'Documento de trabajo con autoría y archivos retenidos.' }, content: { kind: 'html' as const, text: documentHtml('Entrega inicial') }, files: [{ path: 'notas.txt', mediaType: 'text/plain', encoding: 'utf8' as const, data: 'Notas originales.\n' }] };
   const snapshotFile = join(temporary, 'snapshot.json');
   await writeFile(snapshotFile, JSON.stringify(snapshot));
-  const created = artifactReadSchema.parse(await cli(['create', '--snapshot', snapshotFile, '--project', 'Entregas', '--slug', 'entregas/revision-inicial', '--request-id', randomUUID()]));
+  const created = artifactReadSchema.parse(await cli(['create', '--snapshot', snapshotFile, '--project', 'Entregas', '--slug', 'entregas/revision-inicial', '--request-id', randomUUID(), '--response', 'full']));
   const tokens = await grant(app, 'openid profile offline_access artifacts:read artifacts:write artifacts:publish');
   async function mcp(name: string, input: unknown) {
     const response = await fetch(app.config.resource, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${tokens.access_token}`, 'mcp-protocol-version': '2025-11-25' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: input } }) });
@@ -99,7 +99,7 @@ try {
   await page.frameLocator('.preview').getByRole('heading', { name: 'Entrega inicial', exact: true }).waitFor();
   assert.equal(await page.locator('.publication-state').innerText(), 'Este artefacto aún no está publicado.');
   await capture('unpublished-1440');
-  const updated = artifactReadSchema.parse(await mcp('artifacts_update', { artifactId: created.artifactId, expectedRevisionId: created.revision.id, requestId: randomUUID(), snapshot: { ...snapshot, content: { kind: 'html', text: documentHtml('Entrega revisada') } } }));
+  const updated = artifactReadSchema.parse(await mcp('artifacts_update', { response: 'full', artifactId: created.artifactId, expectedRevisionId: created.revision.id, requestId: randomUUID(), snapshot: { ...snapshot, content: { kind: 'html', text: documentHtml('Entrega revisada') } } }));
   await mcp('artifacts_publish', { artifactId: created.artifactId, revisionId: created.revision.id, expectedPublicationVersion: 0, requestId: randomUUID() });
   await page.goto(`${url}?revisionId=${updated.revision.id}`);
   await page.frameLocator('.preview').getByRole('heading', { name: 'Entrega revisada', exact: true }).waitFor();
@@ -150,7 +150,7 @@ try {
   await Promise.all([page.waitForURL((current) => current.searchParams.get('revisionId') === updated.revision.id), page.getByRole('link', { name: 'Ver revisión 2', exact: true }).press('Enter')]);
   await page.getByRole('button', { name: 'Publicar revisión 2', exact: true }).press('Enter');
   await page.locator('[data-publication-result="published"]').waitFor();
-  const read = artifactReadSchema.parse(await mcp('artifacts_read', { artifactId: created.artifactId, revisionId: updated.revision.id }));
+  const read = artifactReadSchema.parse(await mcp('artifacts_read', { response: 'full', artifactId: created.artifactId, revisionId: updated.revision.id }));
   assert.equal(read.publication?.revisionId, updated.revision.id);
   await page.goto(`${url}?revisionId=${updated.revision.id}`);
   await page.frameLocator('.preview').getByRole('heading', { name: 'Entrega revisada', exact: true }).waitFor();

@@ -1,7 +1,9 @@
 import { z } from 'zod';
-import { ArtifactError, artifactReadSchema, batchOperationSchema, batchSchema, createSchema, decodeFile, locator, locatorRule, readByIdSchema, snapshotSchema, updateSchema, type ArtifactRead, type BatchInput, type Revision, type Snapshot, type UpdateInput } from './index.ts';
+import { ArtifactError, batchOperationSchema, batchSchema, createSchema, decodeFile, leanSnapshotSchema, locator, locatorRule, parseCanvas, readByIdSchema, snapshotSchema, updateSchema, type ArtifactRead, type BatchInput, type LeanSnapshot, type Revision, type Snapshot, type UpdateInput, type responseModes } from './index.ts';
 import { utf8Bytes } from './bytes.ts';
-import { canonicalJson, sha256 } from './serialization.ts';
+import { leanArtifactReadSchema } from './http.ts';
+import { elideDataUris } from './lean.ts';
+import { canonicalJson, sha256, sha256Hex } from './serialization.ts';
 
 export type { UpdateInput } from './index.ts';
 
@@ -20,6 +22,9 @@ export type RevisionSummary = Omit<Revision, 'snapshot'> & {
 };
 
 export type CompactArtifactRead = Omit<ArtifactRead, 'revision'> & { revision: RevisionSummary };
+export type LeanRevision = Omit<Revision, 'snapshot'> & { snapshot: LeanSnapshot };
+export type LeanArtifactRead = Omit<ArtifactRead, 'revision'> & { revision: LeanRevision };
+export type HistoryPage<T> = { items: T[]; nextBeforeSequence: number | null };
 export type MetadataChange =
   | { field: 'title' | 'description'; before: string; after: string }
   | { field: 'custom'; before?: Snapshot['metadata']['custom']; after?: Snapshot['metadata']['custom'] };
@@ -57,6 +62,37 @@ export async function compactArtifactRead(document: ArtifactRead): Promise<Compa
   return { ...identity, revision: await summarizeRevision(revision) };
 }
 
+// Design boards are the content of a design, so they keep their text with markers like content.text. Every other file loses its bytes.
+export function leanSnapshot(snapshot: Snapshot): LeanSnapshot {
+  const boards = new Set(snapshot.content.kind === 'design' ? parseCanvas(snapshot).boards.map((board) => board.path) : []);
+  return {
+    metadata: snapshot.metadata,
+    content: { kind: snapshot.content.kind, text: elideDataUris(snapshot.content.text) },
+    files: snapshot.files.map((file) => {
+      if (boards.has(file.path)) return { ...file, data: elideDataUris(file.data) };
+      const bytes = decodeFile(file);
+      return { path: file.path, mediaType: file.mediaType, encoding: file.encoding, sha256: sha256Hex(bytes), size: bytes.length };
+    }),
+  };
+}
+
+export function leanRevision(revision: Revision): LeanRevision {
+  return { ...revision, snapshot: leanSnapshot(revision.snapshot) };
+}
+
+export function leanArtifactRead(document: ArtifactRead): LeanArtifactRead {
+  return { ...document, revision: leanRevision(document.revision) };
+}
+
+export async function artifactResponse(document: ArtifactRead, response: typeof responseModes[number] = 'lean'): Promise<ArtifactRead | LeanArtifactRead | CompactArtifactRead> {
+  return response === 'full' ? document : response === 'compact' ? compactArtifactRead(document) : leanArtifactRead(document);
+}
+
+export async function historyResponse(page: HistoryPage<Revision>, response: 'lean' | 'full' | 'summary' = 'lean'): Promise<HistoryPage<Revision | LeanRevision | RevisionSummary>> {
+  if (response === 'full') return page;
+  return { ...page, items: response === 'summary' ? await Promise.all(page.items.map(summarizeRevision)) : page.items.map(leanRevision) };
+}
+
 export async function compareRevisions(before: Revision, after: Revision): Promise<RevisionComparison> {
   const metadata: MetadataChange[] = [];
   for (const field of ['title', 'description'] as const) {
@@ -91,18 +127,18 @@ export async function compareRevisions(before: Revision, after: Revision): Promi
 }
 
 type ArtifactLocator = { artifactId: string } | { project?: string; slug: string };
-export type ArtifactEditClient = { read(input: ArtifactLocator): Promise<ArtifactRead> };
+export type ArtifactEditClient = { read(input: ArtifactLocator): Promise<ArtifactRead | LeanArtifactRead> };
 export type ArtifactChanges = {
   metadata?: Partial<Snapshot['metadata']>;
   content?: Partial<Snapshot['content']>;
-  files?: Snapshot['files'];
+  files?: LeanSnapshot['files'];
 };
 export type PrepareArtifactEditInput = { artifactId: string; requestId: string; changes: ArtifactChanges };
 
 const changesSchema = z.strictObject({
   metadata: snapshotSchema.shape.metadata.partial().optional(),
   content: snapshotSchema.shape.content.partial().optional(),
-  files: snapshotSchema.shape.files.optional(),
+  files: leanSnapshotSchema.shape.files.optional(),
 });
 const prepareEditSchema = z.strictObject({ artifactId: readByIdSchema.shape.artifactId, requestId: createSchema.shape.requestId, changes: changesSchema });
 
@@ -132,8 +168,8 @@ function freezeJson<T>(value: T): T {
   return value;
 }
 
-async function applyChanges(client: ArtifactEditClient, target: ArtifactLocator, changes: z.infer<typeof changesSchema>): Promise<{ headRevisionId: string; snapshot: Snapshot }> {
-  const current = artifactReadSchema.parse(structuredClone(await client.read(target)));
+async function applyChanges(client: ArtifactEditClient, target: ArtifactLocator, changes: z.infer<typeof changesSchema>): Promise<{ headRevisionId: string; snapshot: LeanSnapshot }> {
+  const current = leanArtifactReadSchema.parse(structuredClone(await client.read(target)));
   if ('artifactId' in target && current.artifactId !== target.artifactId) throw new TypeError('Artifact reader returned a different artifact');
   if (current.revision.id !== current.headRevisionId) throw new ArtifactError('conflict', 'Artifact reader did not return the current head', { currentRevisionId: current.headRevisionId });
   const snapshot = current.revision.snapshot;

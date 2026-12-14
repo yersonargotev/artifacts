@@ -1,7 +1,9 @@
 import { ArtifactError, type BatchInput, type BatchResult, type Snapshot } from '@yargote/artifacts-contracts';
 import { projectKey } from './panel/model.ts';
+import { restoreSnapshot } from './restore.ts';
 
-export type StoredPage = { artifactId: string; project: string | null; slug: string | null; headRevisionId: string; sequence: number };
+// A stored page carries its head snapshot only when some operation of the batch has markers or elided files to restore.
+export type StoredPage = { artifactId: string; project: string | null; slug: string | null; headRevisionId: string; sequence: number; snapshot?: Snapshot };
 export type BatchWrite =
   | { op: 'create'; index: number; artifactId: string; revisionId: string; project: string | null; slug: string | null; snapshot: Snapshot }
   | { op: 'update'; index: number; artifactId: string; revisionId: string; parentRevisionId: string; sequence: number; snapshot: Snapshot }
@@ -33,9 +35,10 @@ export function planBatch(operations: BatchInput['operations'], projectNames: re
       const slug = operation.slug ?? null;
       const holder = slug === null ? undefined : bySlug.get(named(project, slug));
       if (holder) throw new ArtifactError('slug_conflict', 'The slug already names an artifact in this project', { index, slug, project, artifactId: holder.artifactId });
-      const page = { artifactId: newId(), project, slug, headRevisionId: newId(), sequence: 1, written: true };
+      const snapshot = restoreSnapshot(operation.snapshot, null, { index });
+      const page = { artifactId: newId(), project, slug, headRevisionId: newId(), sequence: 1, snapshot, written: true };
       register(page);
-      writes.push({ op: 'create', index, artifactId: page.artifactId, revisionId: page.headRevisionId, project, slug, snapshot: operation.snapshot });
+      writes.push({ op: 'create', index, artifactId: page.artifactId, revisionId: page.headRevisionId, project, slug, snapshot });
       results.push({ index, artifactId: page.artifactId, revisionId: page.headRevisionId });
       return;
     }
@@ -56,9 +59,10 @@ export function planBatch(operations: BatchInput['operations'], projectNames: re
     // A head written earlier in this batch has an ID the caller cannot know, so only such a head may omit expectedRevisionId.
     const stale = operation.expectedRevisionId === undefined ? !target.written : operation.expectedRevisionId !== target.headRevisionId;
     if (stale) throw new ArtifactError('conflict', 'Artifact head changed', { index, currentRevisionId: target.headRevisionId });
+    const snapshot = restoreSnapshot(operation.snapshot, target.snapshot ? { id: target.headRevisionId, snapshot: target.snapshot } : null, { index });
     const revisionId = newId();
-    writes.push({ op: 'update', index, artifactId: target.artifactId, revisionId, parentRevisionId: target.headRevisionId, sequence: target.sequence + 1, snapshot: operation.snapshot });
-    Object.assign(target, { headRevisionId: revisionId, sequence: target.sequence + 1, written: true });
+    writes.push({ op: 'update', index, artifactId: target.artifactId, revisionId, parentRevisionId: target.headRevisionId, sequence: target.sequence + 1, snapshot });
+    Object.assign(target, { headRevisionId: revisionId, sequence: target.sequence + 1, snapshot, written: true });
     results.push({ index, artifactId: target.artifactId, revisionId });
   });
   return { results, writes };

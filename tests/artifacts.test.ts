@@ -458,7 +458,7 @@ test('MCP artifact tools use verified OAuth identity and individual operation sc
     assert.equal(created.structuredContent.ownerId, app.ownerId);
     assert.equal(created.structuredContent.revision.authorClientId, tokens.clientId);
     const first = created.structuredContent;
-    const read = await tool('artifacts_read', { artifactId: first.artifactId });
+    const read = await tool('artifacts_read', { artifactId: first.artifactId, response: 'full' });
     assert.deepEqual(read.structuredContent.revision.snapshot, snapshot);
     const readOnly = await grant(app);
     const deniedWrite = await tool('artifacts_update', { requestId: randomUUID(), artifactId: first.artifactId, expectedRevisionId: first.revision.id, snapshot }, readOnly.access_token);

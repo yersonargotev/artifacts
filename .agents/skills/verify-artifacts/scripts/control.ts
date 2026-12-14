@@ -27,6 +27,8 @@ import { createArtifactStore } from '../../../../packages/artifacts/src/index.ts
 import { createPublicationApp } from '../../../../apps/publication/src/http.ts';
 import { session, user } from '../../../../packages/db/src/schema.ts';
 import { artifactReadSchema, publishResultSchema, shareSchema } from '../../../../packages/contracts/src/index.ts';
+import { leanArtifactReadSchema } from '../../../../packages/contracts/src/http.ts';
+import { leanSnapshot } from '../../../../packages/contracts/src/workflow.ts';
 
 const root = resolve(import.meta.dirname, '../../../..');
 const entry = join(root, 'apps/dashboard/dist/server/entry.mjs');
@@ -376,24 +378,24 @@ async function drive(feature: Feature) {
   let status = 'failed';
   try {
     if (feature === 'authoring') {
-      const input = { requestId: randomUUID(), snapshot: firstSnapshot };
+      const input = { requestId: randomUUID(), snapshot: firstSnapshot, response: 'full' };
       const created = artifactReadSchema.parse(await call('artifacts_create', input));
       assert.deepEqual(artifactReadSchema.parse(await call('artifacts_create', input)), created);
-      const retained = artifactReadSchema.parse(await call('artifacts_read', { artifactId: created.artifactId, revisionId: created.revision.id }));
+      const retained = artifactReadSchema.parse(await call('artifacts_read', { response: 'full', artifactId: created.artifactId, revisionId: created.revision.id }));
       assert.deepEqual(retained.revision.snapshot, firstSnapshot);
-      const updated = artifactReadSchema.parse(await call('artifacts_update', { requestId: randomUUID(), artifactId: created.artifactId, expectedRevisionId: created.revision.id, snapshot: secondSnapshot }));
+      const updated = artifactReadSchema.parse(await call('artifacts_update', { response: 'full', requestId: randomUUID(), artifactId: created.artifactId, expectedRevisionId: created.revision.id, snapshot: secondSnapshot }));
       assert.equal(updated.revision.parentRevisionId, created.revision.id);
       assert.equal(updated.publication, null);
-      const stale = await call('artifacts_update', { requestId: randomUUID(), artifactId: created.artifactId, expectedRevisionId: created.revision.id, snapshot: firstSnapshot }, true);
+      const stale = await call('artifacts_update', { response: 'full', requestId: randomUUID(), artifactId: created.artifactId, expectedRevisionId: created.revision.id, snapshot: firstSnapshot }, true);
       assert.equal(stale.error, 'conflict');
-      const historical = artifactReadSchema.parse(await call('artifacts_read', { artifactId: created.artifactId, revisionId: created.revision.id }));
+      const historical = artifactReadSchema.parse(await call('artifacts_read', { response: 'full', artifactId: created.artifactId, revisionId: created.revision.id }));
       assert.deepEqual(historical.revision.snapshot, firstSnapshot);
       const history = await call('artifacts_history', { artifactId: created.artifactId });
       assert.deepEqual(history.items.map((item: { id: string }) => item.id), [updated.revision.id, created.revision.id]);
       const listed = await call('artifacts_list');
       assert(listed.items.some((item: { artifactId: string }) => item.artifactId === created.artifactId));
       const published = publishResultSchema.parse(await call('artifacts_publish', { requestId: randomUUID(), artifactId: created.artifactId, revisionId: updated.revision.id, expectedPublicationVersion: 0 }));
-      const read = artifactReadSchema.parse(await call('artifacts_read', { artifactId: created.artifactId }));
+      const read = artifactReadSchema.parse(await call('artifacts_read', { response: 'full', artifactId: created.artifactId }));
       assert.equal(published.revisionId, updated.revision.id);
       assert.equal(read.headRevisionId, updated.revision.id);
       assert.equal(read.revision.id, updated.revision.id);
@@ -404,11 +406,11 @@ async function drive(feature: Feature) {
       const identity = await ok('whoami');
       assert.equal(identity.userId, instance.ownerId, 'CLI identity matches disposable owner');
       await json(join(directory, 'snapshot-1.json'), firstSnapshot);
-      const created = artifactReadSchema.parse(await ok('create', '--snapshot', join(directory, 'snapshot-1.json')));
+      const created = artifactReadSchema.parse(await ok('create', '--snapshot', join(directory, 'snapshot-1.json'), '--response', 'full'));
       await json(join(directory, 'changes.json'), { content: { text: secondSnapshot.content.text } });
-      const edited = artifactReadSchema.parse(await ok('edit', created.artifactId, '--changes', join(directory, 'changes.json')));
+      const edited = leanArtifactReadSchema.parse(await ok('edit', created.artifactId, '--changes', join(directory, 'changes.json')));
       assert.equal(edited.revision.parentRevisionId, created.revision.id);
-      assert.deepEqual(edited.revision.snapshot, secondSnapshot, 'Edit preserves metadata and attachment');
+      assert.deepEqual(edited.revision.snapshot, leanSnapshot(secondSnapshot), 'Edit preserves metadata and attachment');
       const stale = await cli('update', created.artifactId, '--snapshot', join(directory, 'snapshot-1.json'), '--expected-revision', created.revision.id);
       assert.equal(stale.code, 1, 'Stale CLI update exits 1');
       assert.match(stale.stderr, /"code":"conflict".*"status":409/, 'Stale CLI update reports the REST conflict');
@@ -421,7 +423,7 @@ async function drive(feature: Feature) {
       const archive = await call('artifacts_export', { artifactId: created.artifactId, revisionId: created.revision.id });
       assert.deepEqual(bytes, Buffer.from(archive.base64, 'base64'), 'CLI ZIP equals MCP export');
       assert.equal(strFromU8(unzipSync(bytes)['content.html']!), firstSnapshot.content.text);
-      const read = artifactReadSchema.parse(await call('artifacts_read', { artifactId: created.artifactId }));
+      const read = artifactReadSchema.parse(await call('artifacts_read', { response: 'full', artifactId: created.artifactId }));
       assert.equal(read.headRevisionId, edited.revision.id);
       assert.equal(read.publication?.revisionId, published.revisionId);
       checks.push('Source CLI whoami/create/edit/history/publish/export over local REST', 'Stale CLI update rejected with exit 1', 'Edit preserves omitted metadata and attachment', 'CLI ZIP equals MCP export bytes', 'Head and publication independently read through MCP');
@@ -441,10 +443,10 @@ async function drive(feature: Feature) {
         const seeded = [];
         for (const fixture of screenArtifacts) {
           const snapshot = { metadata: { title: fixture.title, description: `Screen verification for ${fixture.title}.` }, content: fixture.kind === 'html' ? firstSnapshot.content : { kind: fixture.kind, text: fixture.kind === 'markdown' ? `# ${fixture.title}\n\nScreen verification document.` : `${fixture.title}\n\nScreen verification document.` }, files: [] };
-          let artifact = artifactReadSchema.parse(await call('artifacts_create', { requestId: randomUUID(), snapshot, ...(fixture.project ? { project: fixture.project } : {}) }));
+          let artifact = artifactReadSchema.parse(await call('artifacts_create', { response: 'full', requestId: randomUUID(), snapshot, ...(fixture.project ? { project: fixture.project } : {}) }));
           if (fixture.publication !== 'draft') await call('artifacts_publish', { requestId: randomUUID(), artifactId: artifact.artifactId, revisionId: artifact.revision.id, expectedPublicationVersion: 0 });
-          if (fixture.publication === 'pending') artifact = artifactReadSchema.parse(await call('artifacts_update', { requestId: randomUUID(), artifactId: artifact.artifactId, expectedRevisionId: artifact.revision.id, snapshot: { ...snapshot, content: secondSnapshot.content } }));
-          seeded.push(artifactReadSchema.parse(await call('artifacts_read', { artifactId: artifact.artifactId })));
+          if (fixture.publication === 'pending') artifact = artifactReadSchema.parse(await call('artifacts_update', { response: 'full', requestId: randomUUID(), artifactId: artifact.artifactId, expectedRevisionId: artifact.revision.id, snapshot: { ...snapshot, content: secondSnapshot.content } }));
+          seeded.push(artifactReadSchema.parse(await call('artifacts_read', { response: 'full', artifactId: artifact.artifactId })));
         }
         assert.equal(seeded.length, 12, 'Screens seed has 12 artifacts');
         assert.equal(seeded.filter((artifact) => artifact.project === null).length, 2, 'Screens seed has two unfiled artifacts');
@@ -555,7 +557,7 @@ async function drive(feature: Feature) {
       } else if (feature === 'sharing') {
         await driveSharing({ page, browser, firstSnapshot, checks, call, account, login, capture, record });
       } else {
-        const created = artifactReadSchema.parse(await call('artifacts_create', { requestId: randomUUID(), snapshot: firstSnapshot }));
+        const created = artifactReadSchema.parse(await call('artifacts_create', { response: 'full', requestId: randomUUID(), snapshot: firstSnapshot }));
         let readDemo: { artifact: ReturnType<typeof artifactReadSchema.parse>; publication: ReturnType<typeof publishResultSchema.parse> } | undefined;
         if (feature === 'preview') {
           const demoSnapshot = {
@@ -563,12 +565,12 @@ async function drive(feature: Feature) {
             content: { kind: 'html' as const, text: '<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}body{margin:0;background:#fbfaf7;color:#252b31;font:17px/1.6 system-ui}main{max-width:800px;margin:0 auto;padding:48px 28px}h1{font:42px/1.15 Georgia,serif;letter-spacing:-1px;margin:0 0 24px}h2{font-size:21px;margin-top:36px}p{max-width:65ch}li{margin:8px 0}button{font:inherit;border:1px solid #c6c6bf;background:white;color:#252b31;border-radius:8px;padding:10px 16px;margin-top:18px}@media(max-width:600px){main{padding:32px 24px}h1{font-size:34px}}</style><main><h1>Revisar una entrega</h1><p>Comprueba el contenido guardado y sus archivos antes de publicar una revisión.</p><h2>Qué revisar</h2><ul><li>El documento contiene las decisiones acordadas.</li><li>Los archivos conservan sus bytes originales.</li><li>La revisión seleccionada es la que quieres publicar.</li></ul><button onclick="this.textContent=\'Revisión comprobada\'">Comprobar revisión</button></main></html>' },
             files: [{ path: 'notas.txt', mediaType: 'text/plain', encoding: 'utf8' as const, data: 'Notas originales de la entrega.\n' }],
           };
-          const demo = artifactReadSchema.parse(await call('artifacts_create', { requestId: randomUUID(), snapshot: demoSnapshot }));
+          const demo = artifactReadSchema.parse(await call('artifacts_create', { response: 'full', requestId: randomUUID(), snapshot: demoSnapshot }));
           const publication = publishResultSchema.parse(await call('artifacts_publish', { requestId: randomUUID(), artifactId: demo.artifactId, revisionId: demo.revision.id, expectedPublicationVersion: 0 }));
-          const pending = artifactReadSchema.parse(await call('artifacts_update', { requestId: randomUUID(), artifactId: demo.artifactId, expectedRevisionId: demo.revision.id, snapshot: { ...demoSnapshot, metadata: { ...demoSnapshot.metadata, description: 'Criterios actualizados, pendientes de publicación.' } } }));
+          const pending = artifactReadSchema.parse(await call('artifacts_update', { response: 'full', requestId: randomUUID(), artifactId: demo.artifactId, expectedRevisionId: demo.revision.id, snapshot: { ...demoSnapshot, metadata: { ...demoSnapshot.metadata, description: 'Criterios actualizados, pendientes de publicación.' } } }));
           readDemo = { artifact: pending, publication };
-          await call('artifacts_create', { requestId: randomUUID(), snapshot: { ...demoSnapshot, metadata: { title: 'Notas para publicar una entrega', description: 'Un borrador para la próxima entrega.' } } });
-          const complete = artifactReadSchema.parse(await call('artifacts_create', { requestId: randomUUID(), snapshot: { ...demoSnapshot, metadata: { title: 'Resumen de decisiones del proyecto y referencias para el equipo', description: 'Decisiones retenidas y listas para consultar.' } } }));
+          await call('artifacts_create', { response: 'full', requestId: randomUUID(), snapshot: { ...demoSnapshot, metadata: { title: 'Notas para publicar una entrega', description: 'Un borrador para la próxima entrega.' } } });
+          const complete = artifactReadSchema.parse(await call('artifacts_create', { response: 'full', requestId: randomUUID(), snapshot: { ...demoSnapshot, metadata: { title: 'Resumen de decisiones del proyecto y referencias para el equipo', description: 'Decisiones retenidas y listas para consultar.' } } }));
           await call('artifacts_publish', { requestId: randomUUID(), artifactId: complete.artifactId, revisionId: complete.revision.id, expectedPublicationVersion: 0 });
         }
         const firstPublication = feature === 'publication' ? publishResultSchema.parse(await call('artifacts_publish', { requestId: randomUUID(), artifactId: created.artifactId, revisionId: created.revision.id, expectedPublicationVersion: 0 })) : undefined;
@@ -581,8 +583,8 @@ async function drive(feature: Feature) {
           await page.frameLocator('iframe').getByRole('heading', { name: 'Verification revision 1', exact: true }).waitFor();
           await capture(page, 'published-r1');
         }
-        const updated = artifactReadSchema.parse(await call('artifacts_update', { requestId: randomUUID(), artifactId: created.artifactId, expectedRevisionId: created.revision.id, snapshot: secondSnapshot }));
-        assert.deepEqual(artifactReadSchema.parse(await call('artifacts_read', { artifactId: created.artifactId, revisionId: updated.revision.id })).revision.snapshot, secondSnapshot);
+        const updated = artifactReadSchema.parse(await call('artifacts_update', { response: 'full', requestId: randomUUID(), artifactId: created.artifactId, expectedRevisionId: created.revision.id, snapshot: secondSnapshot }));
+        assert.deepEqual(artifactReadSchema.parse(await call('artifacts_read', { response: 'full', artifactId: created.artifactId, revisionId: updated.revision.id })).revision.snapshot, secondSnapshot);
         if (feature === 'publication') {
           assert(firstPublication);
           const secondPublication = publishResultSchema.parse(await call('artifacts_publish', { requestId: randomUUID(), artifactId: created.artifactId, revisionId: updated.revision.id, expectedPublicationVersion: 1 }));

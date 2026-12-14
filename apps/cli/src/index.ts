@@ -33,20 +33,20 @@ Commands:
   logout
   whoami
   create --snapshot FILE [--project NAME] [--slug SLUG] [--request-id ID]
-         [--response full|compact]
+         [--response lean|full|compact]
   create --command FILE
   list [--limit N] [--cursor CURSOR] [--project NAME]
   projects
   search QUERY [--project NAME] [--limit N] [--cursor CURSOR]
-  read ID [--revision REV] [--response full|compact] [--out FILE [--quiet]]
-  read --slug SLUG [--project NAME] [--revision REV] [--response full|compact]
+  read ID [--revision REV] [--response lean|full|compact] [--out FILE [--quiet]]
+  read --slug SLUG [--project NAME] [--revision REV] [--response lean|full|compact]
          [--out FILE [--quiet]]
   update ID --snapshot FILE --expected-revision REV [--request-id ID]
-         [--response full|compact]
+         [--response lean|full|compact]
   update [ID] --command FILE
   edit ID --changes FILE [--request-id ID]
   batch --command FILE
-  history ID [--limit N] [--before-sequence N] [--summary]
+  history ID [--limit N] [--before-sequence N] [--summary | --full]
   publish ID --revision REV --expected-version N [--request-id ID]
   publish [ID] --command FILE
   export ID --revision REV --out FILE
@@ -85,6 +85,14 @@ meanwhile, or written earlier in the batch, fails with conflict; use update for
 such a page. Retry sends the prepared batch. A move addresses its artifact by
 artifactId or by from { project, slug } and takes the move project and slug.
 Later operations address a moved page by its new slug. A batch never publishes.
+Create, read, update, and history responses are lean by default. Each data: URI
+above 1 KB in content and design boards becomes a marker
+elided:sha256:HEX:BYTES, and every other attachment arrives as { path,
+mediaType, encoding, sha256, size } without data. Update accepts that lean
+snapshot as it is: the server takes the bytes of each marker and elided file
+from the expected revision and fails with unresolved_elision, writing nothing,
+when one matches nothing there. --response full and history --full return
+every byte. --response compact returns sizes and digests only.
 Read --out saves the returned artifact JSON. Export --out saves the ZIP.
 Read --quiet requires --out and suppresses successful JSON stdout.
 Output files are created exclusively and never overwrite an existing path.
@@ -116,7 +124,7 @@ export const commandOptions: Record<string, readonly string[]> = {
   create: ['snapshot', 'project', 'slug', 'request-id', 'response', 'command'],
   list: ['limit', 'cursor', 'project'], projects: [], search: ['project', 'limit', 'cursor'], read: ['slug', 'project', 'revision', 'response', 'out', 'quiet'],
   update: ['snapshot', 'expected-revision', 'request-id', 'response', 'command'],
-  edit: ['changes', 'request-id'], batch: ['command'], history: ['limit', 'before-sequence', 'summary'],
+  edit: ['changes', 'request-id'], batch: ['command'], history: ['limit', 'before-sequence', 'summary', 'full'],
   publish: ['revision', 'expected-version', 'request-id', 'command'],
   share: ['email', 'notify', 'request-id'], shares: [], unshare: ['request-id'],
   export: ['revision', 'out'], move: ['project', 'no-project', 'slug', 'no-slug', 'request-id'], retry: [],
@@ -210,7 +218,7 @@ async function main(): Promise<unknown> {
     return clear ? null : value;
   }
   const response = values.response;
-  if (response !== undefined && response !== 'full' && response !== 'compact') throw new UsageError('--response requires full or compact');
+  if (response !== undefined && response !== 'lean' && response !== 'full' && response !== 'compact') throw new UsageError('--response requires lean, full, or compact');
   const quiet = values.quiet ?? false;
   if (quiet) required('out');
   let commandToken: Promise<string> | undefined;
@@ -271,7 +279,10 @@ async function main(): Promise<unknown> {
       return mutate({ kind: 'update', command: updateSchema.parse(input) });
     }
     case 'batch': return mutate(await commandFile('batch'));
-    case 'history': return client.history({ artifactId: argument()!, ...(values.limit === undefined ? {} : { limit: integer('limit') }), ...(values['before-sequence'] === undefined ? {} : { beforeSequence: integer('before-sequence') }), ...(values.summary ? { response: 'summary' as const } : {}) });
+    case 'history': {
+      if (values.summary && values.full) throw new UsageError('history accepts --summary or --full, not both');
+      return client.history({ artifactId: argument()!, ...(values.limit === undefined ? {} : { limit: integer('limit') }), ...(values['before-sequence'] === undefined ? {} : { beforeSequence: integer('before-sequence') }), ...(values.summary ? { response: 'summary' as const } : values.full ? { response: 'full' as const } : {}) });
+    }
     case 'publish': {
       if (values.command) return mutate(await commandFile('publish'));
       required('expected-version');

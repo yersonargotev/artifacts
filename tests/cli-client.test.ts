@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { unzipSync } from 'fflate';
 import { createArtifactHttpClient, HttpError, prepareArtifactEdit } from '../packages/client/src/index.ts';
 import type { ArtifactRead, Snapshot } from '../packages/contracts/src/index.ts';
+import { leanSnapshot } from '../packages/contracts/src/workflow.ts';
 import { operationPath } from '../apps/cli/src/operations.ts';
 import { CredentialStore } from '../apps/cli/src/credentials.ts';
 import { fixture, grant } from './helpers.ts';
@@ -170,7 +171,7 @@ test('typed client uses real REST for full commands, projections, conflicts, edi
     const command = { requestId: 'typed-client-create', snapshot };
     const created = await client.create(command);
     assert.equal(requests, 2);
-    assert.deepEqual(created.revision.snapshot, snapshot);
+    assert.deepEqual(created.revision.snapshot, leanSnapshot(snapshot));
     assert.deepEqual(await client.create(command), created);
     await assert.rejects(client.create({ ...command, response: 'full' }), (error: unknown) => error instanceof HttpError && error.status === 409 && error.code === 'request_conflict');
     const compact = await client.read({ artifactId: created.artifactId, response: 'compact' });
@@ -179,9 +180,10 @@ test('typed client uses real REST for full commands, projections, conflicts, edi
     assert.equal(Object.hasOwn(compact.revision, 'snapshot'), false);
     const prepared = await prepareArtifactEdit(client, { artifactId: created.artifactId, requestId: 'typed-client-edit', changes: { metadata: { title: 'Edited through HTTP' }, content: { text: '<h1>Second revision</h1>' } } });
     assert.deepEqual(prepared.snapshot.metadata.custom, { keep: ['value', 7] });
-    assert.deepEqual(prepared.snapshot.files, snapshot.files);
+    assert.deepEqual(prepared.snapshot.files, leanSnapshot(snapshot).files);
     const updated = await client.update({ ...prepared, response: 'full' });
     assert.equal(updated.revision.sequence, 2);
+    assert.deepEqual(updated.revision.snapshot.files, snapshot.files);
     await assert.rejects(client.update({ ...prepared, requestId: 'typed-client-stale' }), (error: unknown) => {
       assert(error instanceof HttpError);
       assert.equal(error.status, 409);
@@ -342,7 +344,7 @@ test('CLI subprocesses retain exact operations and recover lost create, update, 
     assert.deepEqual(createEnvelope, { version: 1, resource: app.config.resource, ownerId: app.ownerId, kind: 'create', command: { requestId: 'cli-lost-create', snapshot } });
     const created = success(await cli(['retry', 'cli-lost-create'], environment)) as ArtifactRead;
     assert.equal(created.revision.sequence, 1);
-    assert.deepEqual(created.revision.snapshot, snapshot);
+    assert.deepEqual(created.revision.snapshot, leanSnapshot(snapshot));
     assert.deepEqual(success(await cli(['list', '--limit', '1'], environment)).items.map((item: { title: string }) => item.title), ['CLI retained document']);
     const changed = { ...snapshot, content: { kind: 'html', text: '<h1>Updated after lost response</h1>' } };
     await writeFile(snapshotFile, JSON.stringify(changed));
@@ -498,9 +500,9 @@ test('CLI batch edits merge into the current heads, fail stale or missing pages 
     assert.deepEqual(prepared.operations.slice(1).map(({ op, expectedRevisionId, artifactId, slug }: Record<string, string>) => [op, expectedRevisionId, artifactId ?? slug]), [['update', log.headRevisionId, 'log'], ['update', index.headRevisionId, index.artifactId]]);
     const result = success(await cli(['retry', 'cli-batch-edit'], environment)) as { results: { index: number; artifactId: string; revisionId: string }[] };
     assert.deepEqual(result.results.map(({ index, artifactId }) => [index, artifactId]).slice(1), [[1, log.artifactId], [2, index.artifactId]]);
-    const loggedHead = await client.read({ artifactId: log.artifactId });
+    const loggedHead = await client.read({ artifactId: log.artifactId, response: 'full' });
     assert.deepEqual([loggedHead.revision.parentRevisionId, loggedHead.revision.snapshot], [log.headRevisionId, { ...snapshot, content: { kind: 'markdown', text: '- ingest 1\n- ingest 2' } }]);
-    const indexHead = await client.read({ artifactId: index.artifactId });
+    const indexHead = await client.read({ artifactId: index.artifactId, response: 'full' });
     assert.deepEqual([indexHead.revision.parentRevisionId, indexHead.revision.snapshot], [index.headRevisionId, { ...snapshot, metadata: { ...snapshot.metadata, title: 'Índice con rag' } }]);
 
     app.setResourceHandler(async (request) => {
@@ -582,7 +584,7 @@ test('CLI complete command files, edits, conflicts, request path safety, and own
     await writeFile(changesFile, JSON.stringify({ metadata: { title: 'Convenience edit' }, content: { text: '<h1>Edited by CLI</h1>' } }));
     const edited = success(await cli(['edit', created.artifactId, '--changes', changesFile, '--request-id', 'cli-convenience-edit'], environment)) as ArtifactRead;
     assert.deepEqual(edited.revision.snapshot.metadata, { title: 'Convenience edit', description: 'A complete snapshot', custom: { keep: ['value', 7] } });
-    assert.deepEqual(edited.revision.snapshot.files, snapshot.files);
+    assert.deepEqual(edited.revision.snapshot.files, leanSnapshot(snapshot).files);
     const conflictCommand = { requestId: 'cli-frozen-conflict', artifactId: created.artifactId, expectedRevisionId: created.headRevisionId, snapshot };
     await writeFile(commandFile, JSON.stringify(conflictCommand));
     const conflict = failure(await cli(['update', '--command', commandFile], environment), 'conflict');
@@ -627,7 +629,11 @@ test('CLI read quiet saves exact response bytes and preserves default stdout and
     const client = createArtifactHttpClient({ resource: app.config.resource, accessToken: tokens.access_token });
     const created = await client.create({ requestId: 'cli-output-create', snapshot });
     const expected = await client.read({ artifactId: created.artifactId, revisionId: created.revision.id });
-    assert.deepEqual(expected.revision.snapshot, snapshot);
+    assert.deepEqual(expected.revision.snapshot, leanSnapshot(snapshot));
+    const full = await client.read({ artifactId: created.artifactId, revisionId: created.revision.id, response: 'full' });
+    assert.deepEqual(full.revision.snapshot, snapshot);
+    assert.deepEqual(success(await cli(['read', created.artifactId, '--response', 'full'], environment)), full);
+    assert.deepEqual(success(await cli(['read', created.artifactId, '--response', 'lean'], environment)), expected);
     const args = ['read', created.artifactId, '--revision', created.revision.id];
     const defaultResult = await cli(args, environment);
     assert.equal(defaultResult.code, 0, defaultResult.stderr);
@@ -784,7 +790,7 @@ test('CLI pins one verified credential across preparation, owner binding, and su
     assert.equal(edited.ownerId, app.ownerId);
     assert.equal(edited.revision.sequence, 2);
     assert.equal(edited.revision.snapshot.content.text, '<h1>Pinned owner edit</h1>');
-    assert.deepEqual(edited.revision.snapshot.files, snapshot.files);
+    assert.deepEqual(edited.revision.snapshot.files, leanSnapshot(snapshot).files);
     const outsider = createArtifactHttpClient({ resource: app.config.resource, accessToken: other.access_token });
     assert.deepEqual(await outsider.list(), { items: [], nextCursor: null });
   } finally { await app.close(); await rm(directory, { recursive: true, force: true }); }

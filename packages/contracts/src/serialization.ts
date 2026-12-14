@@ -9,6 +9,10 @@ export function canonicalJson(value: unknown): string {
   });
 }
 
-export async function sha256(value: string | Uint8Array): Promise<string> {
+export function sha256Hex(value: string | Uint8Array): string {
   return bytesToHex(sha256Bytes(typeof value === 'string' ? utf8Bytes(value) : value));
+}
+
+export async function sha256(value: string | Uint8Array): Promise<string> {
+  return sha256Hex(value);
 }

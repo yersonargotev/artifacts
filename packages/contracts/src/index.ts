@@ -1,19 +1,10 @@
 import { z } from 'zod';
 import { base64ByteLength, decodeBase64, utf8Bytes } from './bytes.ts';
+import { fileSchema, restoredTextBytes, snapshotFileSchema } from './lean.ts';
 
 const identifier = z.string().min(1).max(128);
 const requestId = z.string().min(8).max(128);
 export const contentKinds = ['html', 'markdown', 'text', 'design'] as const;
-const fileSchema = z.strictObject({
-  // oxlint-disable-next-line no-control-regex -- rejecting control characters is the point of this pattern
-  path: z.string().min(1).max(240).refine((path) => path === path.normalize('NFC') && !/[:\\%\x00-\x1f\x7f]/.test(path) && path.split('/').every((part) => part !== '' && part !== '.' && part !== '..'), 'Use a normalized relative file path'),
-  mediaType: z.string().max(128).regex(/^[a-zA-Z0-9!#$&^_.+-]+\/[a-zA-Z0-9!#$&^_.+-]+$/),
-  encoding: z.enum(['utf8', 'base64']),
-  data: z.string().max(1_398_104).refine((data) => data.isWellFormed(), 'File text must contain well-formed Unicode'),
-}).superRefine((file, context) => {
-  if (file.encoding === 'base64' && decodeBase64(file.data) === undefined) context.addIssue({ code: 'custom', path: ['data'], message: 'Use canonical padded base64' });
-});
-
 const canvasId = z.string().regex(/^[A-Za-z0-9_-]{1,40}$/, 'Use 1 to 40 letters, digits, underscores, or hyphens').refine((id) => id !== '__proto__', 'Use an id other than __proto__');
 const boardPath = z.string().regex(/^boards\/[A-Za-z0-9_][A-Za-z0-9_.-]*\.html$/, 'Use a board path such as boards/Home.html');
 const coordinate = z.number().min(-1_000_000).max(1_000_000);
@@ -80,11 +71,15 @@ const customMetadataSchema = z.unknown()
   .pipe(z.json())
   .meta({ description: `Any JSON value, nested at most ${customMetadataMaxDepth} levels of arrays and objects` });
 
-export const snapshotSchema = z.strictObject({
+const snapshotFields = {
   metadata: z.strictObject({ title: z.string().min(1).max(256), description: z.string().max(8192), custom: customMetadataSchema.optional() }),
   content: z.strictObject({ kind: z.enum(contentKinds), text: z.string().max(1_048_576).refine((text) => text.isWellFormed(), 'Content must contain well-formed Unicode') }),
-  files: z.array(fileSchema).max(32),
-}).superRefine((snapshot, context) => {
+};
+const leanSnapshotObject = z.strictObject({ ...snapshotFields, files: z.array(snapshotFileSchema).max(32) });
+export type LeanSnapshot = z.infer<typeof leanSnapshotObject>;
+
+// A lean snapshot counts each marker and elided file at the size of the bytes it stands for, so both forms meet the same limits.
+function checkSnapshot(snapshot: LeanSnapshot, context: z.core.$RefinementCtx) {
   const paths = snapshot.files.map((file) => file.path);
   if (paths.some((path, index) => paths.some((other, otherIndex) => index !== otherIndex && (path === other || other.startsWith(`${path}/`))))) context.addIssue({ code: 'custom', path: ['files'], message: 'File paths must be unique and cannot contain another file' });
   const bytes = snapshotBytes(snapshot);
@@ -93,17 +88,20 @@ export const snapshotSchema = z.strictObject({
   if (snapshot.content.kind !== 'design' || bytes > 1_048_576) return;
   const canvas = readCanvas(snapshot);
   if (!canvas.success) for (const issue of canvas.issues) context.addIssue({ ...issue });
-});
+}
 
-export function snapshotBytes(snapshot: Snapshot): number {
-  return utf8Bytes(JSON.stringify(snapshot.metadata)).length + utf8Bytes(snapshot.content.text).length + snapshot.files.reduce((total, file) => total + utf8Bytes(file.path).length + utf8Bytes(file.mediaType).length + (file.encoding === 'utf8' ? utf8Bytes(file.data).length : base64ByteLength(file.data)), 0);
+export const snapshotSchema = z.strictObject({ ...snapshotFields, files: z.array(fileSchema).max(32) }).superRefine(checkSnapshot);
+export const leanSnapshotSchema = leanSnapshotObject.superRefine(checkSnapshot);
+
+export function snapshotBytes(snapshot: LeanSnapshot): number {
+  return utf8Bytes(JSON.stringify(snapshot.metadata)).length + restoredTextBytes(snapshot.content.text) + snapshot.files.reduce((total, file) => total + utf8Bytes(file.path).length + utf8Bytes(file.mediaType).length + (!('data' in file) ? file.size : file.encoding === 'utf8' ? restoredTextBytes(file.data) : base64ByteLength(file.data)), 0);
 }
 
 export type CanvasIndex = z.infer<typeof canvasIndexSchema>;
 export type CanvasBoard = CanvasIndex['boards'][string] & { path: string; html: string };
 export type Canvas = { index: CanvasIndex; boards: CanvasBoard[] };
 
-function readCanvas({ content, files }: Pick<Snapshot, 'content' | 'files'>): { success: true; data: Canvas } | { success: false; issues: z.core.$ZodIssue[] } {
+function readCanvas({ content, files }: Pick<LeanSnapshot, 'content' | 'files'>): { success: true; data: Canvas } | { success: false; issues: z.core.$ZodIssue[] } {
   let value: unknown;
   try {
     value = JSON.parse(content.text);
@@ -123,7 +121,7 @@ function readCanvas({ content, files }: Pick<Snapshot, 'content' | 'files'>): { 
     }
     const file = files[position]!;
     if (file.mediaType !== 'text/html' || file.encoding !== 'utf8') issues.push({ code: 'custom', path: ['files', position], message: `Canvas board ${path} must be a text/html file with utf8 encoding` });
-    else boards.push({ ...index.data.boards[path]!, path, html: file.data });
+    else boards.push({ ...index.data.boards[path]!, path, html: 'data' in file ? file.data : '' });
   }
   return issues.length ? { success: false, issues } : { success: true, data: { index: index.data, boards } };
 }
@@ -136,20 +134,21 @@ export function parseCanvas(snapshot: Pick<Snapshot, 'content' | 'files'>): Canv
 }
 
 export const projectNameSchema = z.string().normalize('NFC').trim().min(1).max(80).refine((name) => name.isWellFormed() && !/\p{Cc}/u.test(name), 'Use a project name without control characters');
-const response = z.enum(['full', 'compact']).optional();
+export const responseModes = ['lean', 'full', 'compact'] as const;
+const response = z.enum(responseModes).optional();
 // The .md check aborts so a file-style name gets the suffix hint instead of the generic pattern message.
 export const slugSchema = z.string().min(1).max(160)
   .refine((slug) => !slug.endsWith('.md'), { message: 'Remove the .md suffix: a slug names a page, not a file', abort: true })
   .regex(/^[a-z0-9]+(-[a-z0-9]+)*(\/[a-z0-9]+(-[a-z0-9]+)*)*$/, 'Use lowercase kebab-case segments separated by /, such as concepts/rag');
-export const createSchema = z.strictObject({ requestId, snapshot: snapshotSchema, project: projectNameSchema.optional(), slug: slugSchema.optional(), response });
+export const createSchema = z.strictObject({ requestId, snapshot: leanSnapshotSchema, project: projectNameSchema.optional(), slug: slugSchema.optional(), response });
 export const readByIdSchema = z.strictObject({ artifactId: identifier, revisionId: identifier.optional(), response });
 export const locator = { artifactId: identifier.optional(), project: projectNameSchema.optional(), slug: slugSchema.optional() };
 export const locatorRule = [(input: { artifactId?: string; project?: string; slug?: string }) => (input.artifactId === undefined) !== (input.slug === undefined) && (input.project === undefined || input.slug !== undefined), 'Specify exactly one of artifactId or slug; project applies only with slug'] as const;
 export const readSchema = z.strictObject({ ...locator, revisionId: identifier.optional(), response }).refine(...locatorRule);
-export const updateSchema = z.strictObject({ requestId, artifactId: identifier, expectedRevisionId: identifier, snapshot: snapshotSchema, response });
+export const updateSchema = z.strictObject({ requestId, artifactId: identifier, expectedRevisionId: identifier, snapshot: leanSnapshotSchema, response });
 export const batchOperationSchema = z.discriminatedUnion('op', [
-  z.strictObject({ op: z.literal('create'), snapshot: snapshotSchema, project: createSchema.shape.project, slug: createSchema.shape.slug }),
-  z.strictObject({ op: z.literal('update'), ...locator, expectedRevisionId: identifier.optional(), snapshot: snapshotSchema }).refine(...locatorRule),
+  z.strictObject({ op: z.literal('create'), snapshot: leanSnapshotSchema, project: createSchema.shape.project, slug: createSchema.shape.slug }),
+  z.strictObject({ op: z.literal('update'), ...locator, expectedRevisionId: identifier.optional(), snapshot: leanSnapshotSchema }).refine(...locatorRule),
   z.strictObject({ op: z.literal('move'), artifactId: identifier.optional(), from: z.strictObject({ project: projectNameSchema.optional(), slug: slugSchema }).optional(), project: projectNameSchema.nullable().optional(), slug: slugSchema.nullable().optional() })
     .refine((input) => (input.artifactId === undefined) !== (input.from === undefined), 'Specify exactly one of artifactId or from')
     .refine((input) => input.project !== undefined || input.slug !== undefined, 'Specify project, slug, or both; null clears either'),
@@ -228,7 +227,7 @@ export const libraryResultSchema = z.strictObject({
   unfiled: libraryTallySchema,
   projects: z.array(libraryTallySchema.extend({ name: z.string(), updatedAt: z.iso.datetime() })),
 });
-export const historySchema = z.strictObject({ artifactId: identifier, limit: z.number().int().min(1).max(10).default(5), beforeSequence: z.number().int().positive().optional(), response: z.enum(['full', 'summary']).optional() });
+export const historySchema = z.strictObject({ artifactId: identifier, limit: z.number().int().min(1).max(10).default(5), beforeSequence: z.number().int().positive().optional(), response: z.enum(['lean', 'full', 'summary']).optional() });
 export const issueGrantSchema = z.strictObject({ artifactId: identifier, state: z.string().min(16).max(256) });
 export const consumeGrantSchema = issueGrantSchema.extend({ code: z.string().min(32).max(128) });
 export const viewerSchema = z.strictObject({ artifactId: identifier, userId: identifier, sessionId: identifier, expiresAt: z.number().int().positive() });
@@ -246,9 +245,9 @@ export type UpdateInput = {
   readonly snapshot: {
     readonly metadata: { readonly title: string; readonly description: string; readonly custom?: ReadonlyJsonValue };
     readonly content: Readonly<Snapshot['content']>;
-    readonly files: readonly Readonly<Snapshot['files'][number]>[];
+    readonly files: readonly Readonly<LeanSnapshot['files'][number]>[];
   };
-  readonly response?: 'full' | 'compact';
+  readonly response?: typeof responseModes[number];
 };
 export type Actor = Readonly<{ userId: string; sessionId: string; clientId: string; scopes: readonly string[] }>;
 export type Viewer = z.infer<typeof viewerSchema>;
@@ -264,7 +263,7 @@ export type ProjectSummary = { name: string; artifactCount: number };
 export type ArtifactLibraryQuery = z.input<typeof libraryQuerySchema>;
 export type ArtifactLibraryPage = z.infer<typeof libraryResultSchema>;
 export type Archive = { filename: string; mediaType: 'application/zip'; base64: string; sha256: string };
-export type ArtifactErrorCode = 'forbidden' | 'not_found' | 'conflict' | 'request_conflict' | 'slug_conflict' | 'invalid_grant' | 'storage_quota' | 'rate_limited';
+export type ArtifactErrorCode = 'forbidden' | 'not_found' | 'conflict' | 'request_conflict' | 'slug_conflict' | 'invalid_grant' | 'storage_quota' | 'rate_limited' | 'unresolved_elision';
 export class ArtifactError extends Error {
   readonly code: ArtifactErrorCode;
   readonly details: Record<string, unknown>;

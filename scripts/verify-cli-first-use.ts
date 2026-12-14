@@ -9,7 +9,8 @@ import { parseArgs, parseEnv } from 'node:util';
 import { unzipSync } from 'fflate';
 import { chromium, type Browser } from 'playwright';
 import { artifactReadSchema, publishResultSchema, type Snapshot } from '../packages/contracts/src/index.ts';
-import { canonicalResource, historyResultSchema, identitySchema, listResultSchema, projectsResultSchema, protectedResourceMetadataUrl, restBase } from '../packages/contracts/src/http.ts';
+import { canonicalResource, identitySchema, leanArtifactReadSchema, leanHistoryResultSchema, listResultSchema, projectsResultSchema, protectedResourceMetadataUrl, restBase } from '../packages/contracts/src/http.ts';
+import { leanSnapshot } from '../packages/contracts/src/workflow.ts';
 
 type CommandResult = { code: number | null; stdout: string; stderr: string; failure?: 'spawn' | 'timeout' | 'output-limit' };
 type FailureType = 'interrupted' | 'browser-launch' | 'timeout' | 'assertion' | 'invalid-response' | 'network' | 'unexpected';
@@ -207,7 +208,7 @@ try {
   await writeFile(snapshotFile, JSON.stringify(snapshot), { mode: 0o600 });
   const projects = [`CLI verification ${suffix}`, `CLI verification moved ${suffix}`] as const;
   evidence.projects = [...projects];
-  const created = artifactReadSchema.parse(await cli(['create', '--snapshot', snapshotFile, '--project', projects[0], '--request-id', requests.create]));
+  const created = artifactReadSchema.parse(await cli(['create', '--snapshot', snapshotFile, '--project', projects[0], '--request-id', requests.create, '--response', 'full']));
   assert.equal(created.ownerId, identity.userId);
   assert.equal(created.project, projects[0]);
   assert.equal(created.revision.sequence, 1);
@@ -216,22 +217,23 @@ try {
   evidence.artifactTitle = title;
   const listed = listResultSchema.parse(await cli(['list', '--limit', '100']));
   assert(listed.items.some((item) => item.artifactId === created.artifactId && item.title === title));
-  assert.deepEqual(artifactReadSchema.parse(await cli(['read', created.artifactId])), created);
+  assert.deepEqual(artifactReadSchema.parse(await cli(['read', created.artifactId, '--response', 'full'])), created);
+  assert.deepEqual(leanArtifactReadSchema.parse(await cli(['read', created.artifactId])).revision.snapshot, leanSnapshot(snapshot));
   checked('create-list-read');
 
   stage = 'update-and-edit';
   const updatedSnapshot: Snapshot = { ...snapshot, content: { kind: 'html', text: '<h1>CLI npm beta updated</h1>' } };
   await writeFile(snapshotFile, JSON.stringify(updatedSnapshot), { mode: 0o600 });
-  const updated = artifactReadSchema.parse(await cli(['update', created.artifactId, '--snapshot', snapshotFile, '--expected-revision', created.revision.id, '--request-id', requests.update]));
+  const updated = artifactReadSchema.parse(await cli(['update', created.artifactId, '--snapshot', snapshotFile, '--expected-revision', created.revision.id, '--request-id', requests.update, '--response', 'full']));
   assert.equal(updated.revision.sequence, 2);
   assert.deepEqual(updated.revision.snapshot, updatedSnapshot);
   const changesFile = join(directory, 'changes.json');
   await writeFile(changesFile, JSON.stringify({ content: { text: '<h1>CLI npm beta edited</h1>' } }), { mode: 0o600 });
-  const edited = artifactReadSchema.parse(await cli(['edit', created.artifactId, '--changes', changesFile, '--request-id', requests.edit]));
+  const edited = leanArtifactReadSchema.parse(await cli(['edit', created.artifactId, '--changes', changesFile, '--request-id', requests.edit]));
   assert.equal(edited.revision.sequence, 3);
   assert.equal(edited.revision.snapshot.content.text, '<h1>CLI npm beta edited</h1>');
-  assert.deepEqual(edited.revision.snapshot.files, snapshot.files);
-  const history = historyResultSchema.parse(await cli(['history', created.artifactId]));
+  assert.deepEqual(edited.revision.snapshot.files, leanSnapshot(snapshot).files);
+  const history = leanHistoryResultSchema.parse(await cli(['history', created.artifactId]));
   assert.deepEqual(history.items.map((revision) => revision.id), [edited.revision.id, updated.revision.id, created.revision.id]);
   evidence.revisions = [created.revision.id, updated.revision.id, edited.revision.id];
   checked('update-edit-and-three-revision-history');
@@ -244,7 +246,7 @@ try {
   for (const [requestId, expected] of [[requests.create, created], [requests.update, updated], [requests.edit, edited], [requests.publish, publication]] as const) {
     assert.deepEqual(await cli(['retry', requestId]), expected);
   }
-  assert.equal(artifactReadSchema.parse(await cli(['read', created.artifactId])).revision.id, edited.revision.id);
+  assert.equal(leanArtifactReadSchema.parse(await cli(['read', created.artifactId])).revision.id, edited.revision.id);
   checked('historical-publication-and-exact-retained-replays');
 
   stage = 'export';
@@ -280,7 +282,7 @@ try {
   const projectCount = async (name: string) => projectsResultSchema.parse(await cli(['projects'])).items.find((project) => project.name === name)?.artifactCount;
   assert.equal(await projectCount(projects[0]), 1);
   assert.deepEqual(await cli(['move', created.artifactId, '--project', projects[1]]), { artifactId: created.artifactId, project: projects[1] });
-  const moved = artifactReadSchema.parse(await cli(['read', created.artifactId]));
+  const moved = leanArtifactReadSchema.parse(await cli(['read', created.artifactId]));
   assert.equal(moved.project, projects[1]);
   assert.equal(moved.headRevisionId, edited.revision.id);
   assert.equal(await projectCount(projects[0]), undefined);

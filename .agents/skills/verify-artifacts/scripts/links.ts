@@ -19,7 +19,7 @@ const hostileImage = '<img src=x onerror="parent.postMessage(\'image ran\', \'*\
 
 export async function driveLinks({ page, panel, checks, call, login, capture, record }: LinksDrive) {
   const markdown = (title: string, text: string) => ({ metadata: { title, description: `${title} wiki page.` }, content: { kind: 'markdown' as const, text }, files: [] });
-  const create = async (title: string, text: string, slug: string) => artifactReadSchema.parse(await call('artifacts_create', { requestId: randomUUID(), snapshot: markdown(title, text), project: 'Mi-Wiki', slug }));
+  const create = async (title: string, text: string, slug: string) => artifactReadSchema.parse(await call('artifacts_create', { response: 'full', requestId: randomUUID(), snapshot: markdown(title, text), project: 'Mi-Wiki', slug }));
   const rag = await create('RAG', '# RAG\n\nRetrieval-augmented generation.\n', 'concepts/rag');
   const sourceText = [
     '# Karpathy', '',

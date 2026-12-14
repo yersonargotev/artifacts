@@ -8,7 +8,7 @@ import { eq } from 'drizzle-orm';
 import { artifactCommand, session } from '../packages/db/src/schema.ts';
 import { createArtifactStore } from '../packages/artifacts/src/index.ts';
 import { createSchema, historySchema, readSchema, updateSchema, type Actor, type ArtifactRead, type Revision, type Snapshot, type UpdateInput } from '../packages/contracts/src/index.ts';
-import { BatchOperationError, compactArtifactRead, compareRevisions, prepareArtifactEdit, prepareBatch, summarizeRevision, type CompactArtifactRead, type RevisionSummary } from '../packages/contracts/src/workflow.ts';
+import { BatchOperationError, compactArtifactRead, compareRevisions, leanSnapshot, prepareArtifactEdit, prepareBatch, summarizeRevision, type CompactArtifactRead, type LeanArtifactRead, type LeanRevision, type RevisionSummary } from '../packages/contracts/src/workflow.ts';
 import { compactArtifactReadSchema, summaryHistoryResultSchema } from '../packages/contracts/src/http.ts';
 import { designSnapshot, fixture, grant } from './helpers.ts';
 
@@ -280,15 +280,18 @@ test('MCP compact modes project full receipts, preserve exact retries and bound 
       assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
       return result;
     }
-    const full = (await tool<ArtifactRead>('artifacts_create', { requestId: randomUUID(), snapshot })).structuredContent;
-    assert.deepEqual(full.revision.snapshot, snapshot);
-    assert.deepEqual((await tool<ArtifactRead>('artifacts_read', { artifactId: full.artifactId })).structuredContent, full);
-    assert.deepEqual((await tool<ArtifactRead>('artifacts_read', { artifactId: full.artifactId, response: 'full' })).structuredContent, full);
-    const defaultUpdate = (await tool<ArtifactRead>('artifacts_update', { requestId: randomUUID(), artifactId: full.artifactId, expectedRevisionId: full.revision.id, snapshot })).structuredContent;
-    assert.deepEqual(defaultUpdate.revision.snapshot, snapshot);
-    const defaultHistory = (await tool<{ items: Revision[]; nextBeforeSequence: number | null }>('artifacts_history', { artifactId: full.artifactId })).structuredContent;
-    assert.deepEqual(defaultHistory, { items: [defaultUpdate.revision, full.revision], nextBeforeSequence: null });
-    assert.deepEqual((await tool('artifacts_history', { artifactId: full.artifactId, response: 'full' })).structuredContent, defaultHistory);
+    const lean = (await tool<LeanArtifactRead>('artifacts_create', { requestId: randomUUID(), snapshot })).structuredContent;
+    assert.deepEqual(lean.revision.snapshot, leanSnapshot(snapshot));
+    assert.deepEqual((await tool<LeanArtifactRead>('artifacts_read', { artifactId: lean.artifactId })).structuredContent, lean);
+    assert.deepEqual((await tool<LeanArtifactRead>('artifacts_read', { artifactId: lean.artifactId, response: 'lean' })).structuredContent, lean);
+    const full = (await tool<ArtifactRead>('artifacts_read', { artifactId: lean.artifactId, response: 'full' })).structuredContent;
+    assert.deepEqual(full, { ...lean, revision: { ...lean.revision, snapshot } });
+    const defaultUpdate = (await tool<LeanArtifactRead>('artifacts_update', { requestId: randomUUID(), artifactId: full.artifactId, expectedRevisionId: full.revision.id, snapshot })).structuredContent;
+    assert.deepEqual(defaultUpdate.revision.snapshot, leanSnapshot(snapshot));
+    const defaultHistory = (await tool<{ items: LeanRevision[]; nextBeforeSequence: number | null }>('artifacts_history', { artifactId: full.artifactId })).structuredContent;
+    assert.deepEqual(defaultHistory, { items: [defaultUpdate.revision, lean.revision], nextBeforeSequence: null });
+    const fullHistory = (await tool<{ items: Revision[]; nextBeforeSequence: number | null }>('artifacts_history', { artifactId: full.artifactId, response: 'full' })).structuredContent;
+    assert.deepEqual(fullHistory.items, defaultHistory.items.map((item) => ({ ...item, snapshot })));
 
     const create = { requestId: randomUUID(), snapshot, response: 'compact' };
     const firstResult = await tool<CompactArtifactRead>('artifacts_create', create);

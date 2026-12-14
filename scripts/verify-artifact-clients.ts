@@ -4,7 +4,9 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { strFromU8, unzipSync } from 'fflate';
-import { artifactReadSchema, publishResultSchema, revisionSchema } from '../packages/contracts/src/index.ts';
+import { publishResultSchema, type Snapshot } from '../packages/contracts/src/index.ts';
+import { leanArtifactReadSchema, leanRevisionSchema } from '../packages/contracts/src/http.ts';
+import { leanSnapshot } from '../packages/contracts/src/workflow.ts';
 
 type Call = { tool: string; input: Record<string, unknown>; result: Record<string, unknown> };
 type Evidence = { artifactId: string; firstRevisionId: string; publicationUrl: string; calls: Call[] };
@@ -77,7 +79,7 @@ async function run(client: 'claude' | 'codex', prompt: string): Promise<Call[]> 
 }
 
 if (phase === 'create') {
-  const snapshot = {
+  const snapshot: Snapshot = {
     metadata: { title: 'First artifact: Claude × Codex', description: 'A live proof of shared authorship, immutable revisions, and protected publication.', custom: { acceptanceRun: runId, creator: 'Claude', version: 1 } },
     content: { kind: 'html', text: '<!doctype html><html lang="en"><meta charset="utf-8"><title>First artifact</title><style>body{font:18px system-ui;margin:0;background:#121e22;color:#f2f0e6}main{max-width:720px;margin:10vh auto;padding:32px}small{color:#c5db75}h1{font-size:clamp(36px,7vw,64px);line-height:1.05}button{background:#c5db75;color:#121e22;padding:12px 20px;border:0;border-radius:8px;font:inherit}</style><main><small>ARTIFACTS / FIRST PUBLICATION</small><h1>Created by Claude</h1><p id="version">Revision 1 · Created by Claude</p><p>One artifact. Every revision preserved. One protected URL.</p><button onclick="this.textContent=\'Interaction verified\'">Try the artifact</button></main></html>' },
     files: [{ path: 'notes.txt', mediaType: 'text/plain', encoding: 'utf8', data: 'Revision 1 attachment created by Claude. Preserve this file in revision 2.\n' }],
@@ -86,9 +88,9 @@ if (phase === 'create') {
   const created = results.find((call) => call.tool === 'artifacts_create');
   const published = results.find((call) => call.tool === 'artifacts_publish');
   assert(created && published, 'Actual Claude create and publish tool results exist');
-  const artifact = artifactReadSchema.parse(created.result);
+  const artifact = leanArtifactReadSchema.parse(created.result);
   const publication = publishResultSchema.parse(published.result);
-  assert.deepEqual(artifact.revision.snapshot, snapshot);
+  assert.deepEqual(artifact.revision.snapshot, leanSnapshot(snapshot));
   assert.equal(publication.artifactId, artifact.artifactId);
   assert.equal(publication.revisionId, artifact.revision.id);
   assert.equal(publication.version, 1);
@@ -103,7 +105,7 @@ if (phase === 'create') {
   const exported = results.find((call) => call.tool === 'artifacts_export');
   const history = results.find((call) => call.tool === 'artifacts_history');
   assert(updated && published && exported && history, 'Actual Codex update, publish, history, and historical export results exist');
-  const artifact = artifactReadSchema.parse(updated.result);
+  const artifact = leanArtifactReadSchema.parse(updated.result);
   const publication = publishResultSchema.parse(published.result);
   assert.equal(artifact.artifactId, first.artifactId);
   assert.equal(artifact.revision.sequence, 2);
@@ -114,10 +116,10 @@ if (phase === 'create') {
   assert.equal(publication.version, 2);
   assert.match(artifact.revision.snapshot.content.text, /Revision 2 · Edited by Codex/);
   const created = first.calls.find((call) => call.tool === 'artifacts_create')!;
-  const original = artifactReadSchema.parse(created.result);
+  const original = leanArtifactReadSchema.parse(created.result);
   assert.deepEqual(artifact.revision.snapshot.files, original.revision.snapshot.files);
   assert(Array.isArray(history.result.items));
-  const revisions = history.result.items.map((item: unknown) => revisionSchema.parse(item));
+  const revisions = history.result.items.map((item: unknown) => leanRevisionSchema.parse(item));
   assert.deepEqual(revisions.map((item) => item.id), [artifact.revision.id, first.firstRevisionId]);
   assert.deepEqual(revisions[1]!.snapshot, original.revision.snapshot);
   assert.equal(exported.result.mediaType, 'application/zip');
@@ -127,7 +129,9 @@ if (phase === 'create') {
   const files = unzipSync(archive);
   assert.deepEqual(Object.keys(files), ['artifact.json', 'content.html', 'files/notes.txt']);
   assert.equal(strFromU8(files['content.html']!), original.revision.snapshot.content.text);
-  assert.equal(strFromU8(files['files/notes.txt']!), original.revision.snapshot.files[0]!.data);
+  const [note] = original.revision.snapshot.files;
+  assert(note && !('data' in note), 'A lean create receipt describes the attachment by digest');
+  assert.equal(createHash('sha256').update(files['files/notes.txt']!).digest('hex'), note.sha256);
   const manifest = JSON.parse(strFromU8(files['artifact.json']!));
   assert.equal(manifest.artifactId, first.artifactId);
   assert.equal(manifest.revision.id, first.firstRevisionId);

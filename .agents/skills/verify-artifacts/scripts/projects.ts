@@ -43,19 +43,19 @@ export async function driveProjects({ page, browser, context, instance, director
   const brand = () => page.getByRole('banner').getByRole('link', { name: 'Artifacts', exact: true }).getAttribute('href');
   await login(page);
   await showReadingList(page);
-  const loose = artifactReadSchema.parse(await call('artifacts_create', { requestId: randomUUID(), snapshot: titled('Unfiled notes') }));
+  const loose = artifactReadSchema.parse(await call('artifacts_create', { response: 'full', requestId: randomUUID(), snapshot: titled('Unfiled notes') }));
   await page.reload();
   await showReadingList(page);
   assert.deepEqual(await choices(), [['Todos los proyectos (1)', true], ['Sin proyecto (1)', false]], 'An unfiled-only owner has no project to pick');
-  const alpha = artifactReadSchema.parse(await call('artifacts_create', { requestId: randomUUID(), snapshot: titled('Alpha plan'), project: 'Alpha' }));
-  const beta = artifactReadSchema.parse(await call('artifacts_create', { requestId: randomUUID(), snapshot: titled('Beta handoff'), project: 'alpha' }));
+  const alpha = artifactReadSchema.parse(await call('artifacts_create', { response: 'full', requestId: randomUUID(), snapshot: titled('Alpha plan'), project: 'Alpha' }));
+  const beta = artifactReadSchema.parse(await call('artifacts_create', { response: 'full', requestId: randomUUID(), snapshot: titled('Beta handoff'), project: 'alpha' }));
   assert.deepEqual([alpha.project, beta.project, loose.project], ['Alpha', 'Alpha', null], 'Lowercase alpha reuses the stored Alpha spelling');
   assert.deepEqual(ids((await call('artifacts_list', { project: 'Alpha' })).items), [alpha.artifactId, beta.artifactId].sort(), 'MCP list by project returns exactly A and B');
   assert.deepEqual(await call('projects_list'), { items: [{ name: 'Alpha', artifactCount: 2 }] });
   assert.deepEqual(await ok('move', beta.artifactId, '--project', 'Beta'), { artifactId: beta.artifactId, project: 'Beta' });
   assert.deepEqual(ids((await ok('list', '--project', 'Beta')).items), [beta.artifactId], 'CLI list by project returns only B');
   assert.deepEqual(await ok('projects'), { items: [{ name: 'Alpha', artifactCount: 1 }, { name: 'Beta', artifactCount: 1 }] });
-  const moved = artifactReadSchema.parse(await call('artifacts_read', { artifactId: beta.artifactId }));
+  const moved = artifactReadSchema.parse(await call('artifacts_read', { response: 'full', artifactId: beta.artifactId }));
   assert.equal(moved.project, 'Beta', 'Independent MCP read shows the moved project');
   assert.equal(moved.headRevisionId, beta.headRevisionId, 'Move keeps the head revision');
   await page.goto(instance.panel);
@@ -123,7 +123,7 @@ export async function driveProjects({ page, browser, context, instance, director
   assert.deepEqual(await titles(), ['Unfiled notes'], 'Gamma read mode lists only C');
   assert.deepEqual(await choices(), [['Todos los proyectos (3)', false], ['Sin proyecto (0)', false], ['Alpha (1)', false], ['Beta (1)', false], ['Gamma (1)', true]], 'The picker adds Gamma as current');
   await capture(page, 'projects-gamma-desktop');
-  const filed = artifactReadSchema.parse(await call('artifacts_read', { artifactId: loose.artifactId }));
+  const filed = artifactReadSchema.parse(await call('artifacts_read', { response: 'full', artifactId: loose.artifactId }));
   assert.equal(filed.project, 'Gamma', 'Independent MCP read shows the panel move');
   assert.equal(filed.headRevisionId, loose.headRevisionId, 'Panel move keeps the head revision');
   await page.setViewportSize({ width: 390, height: 844 });
@@ -146,7 +146,7 @@ export async function driveProjects({ page, browser, context, instance, director
   assert.deepEqual(await choices(), [['Todos los proyectos (3)', false], ['Sin proyecto (1)', true], ['Alpha (1)', false], ['Beta (1)', false]], 'Gamma disappears with its last artifact');
   assert.deepEqual(await titles(), ['Unfiled notes']);
   await capture(page, 'projects-removed-mobile');
-  const unfiled = artifactReadSchema.parse(await call('artifacts_read', { artifactId: loose.artifactId }));
+  const unfiled = artifactReadSchema.parse(await call('artifacts_read', { response: 'full', artifactId: loose.artifactId }));
   assert.equal(unfiled.project, null, 'Independent MCP read shows the removal');
   assert.equal(unfiled.headRevisionId, loose.headRevisionId, 'Removal keeps the head revision');
   const resubmit = async (project: string) => {
@@ -157,18 +157,18 @@ export async function driveProjects({ page, browser, context, instance, director
   };
   assert.deepEqual(await resubmit('Gamma'), { status: 303, location: '/?project=Gamma', changed: false }, 'An exact resubmission replays the Gamma receipt');
   assert.deepEqual(await resubmit('Delta'), { status: 409, location: undefined, changed: true }, 'A changed resubmission conflicts');
-  assert.equal(artifactReadSchema.parse(await call('artifacts_read', { artifactId: loose.artifactId })).project, null, 'Resubmissions do not move C again');
+  assert.equal(artifactReadSchema.parse(await call('artifacts_read', { response: 'full', artifactId: loose.artifactId })).project, null, 'Resubmissions do not move C again');
   const review = [];
   for (const [title, state] of [['Review current', 'current'], ['Review pending', 'pending'], ['Review draft one', 'draft'], ['Review draft two', 'draft'], ['Review draft three', 'draft']] as const) {
-    let item = artifactReadSchema.parse(await call('artifacts_create', { requestId: randomUUID(), snapshot: titled(title), project: 'Release review' }));
+    let item = artifactReadSchema.parse(await call('artifacts_create', { response: 'full', requestId: randomUUID(), snapshot: titled(title), project: 'Release review' }));
     if (state !== 'draft') await call('artifacts_publish', { requestId: randomUUID(), artifactId: item.artifactId, revisionId: item.revision.id, expectedPublicationVersion: 0 });
-    if (state === 'pending') item = artifactReadSchema.parse(await call('artifacts_update', { requestId: randomUUID(), artifactId: item.artifactId, expectedRevisionId: item.revision.id, snapshot: { ...titled(title), content: secondSnapshot.content } }));
-    review.push(artifactReadSchema.parse(await call('artifacts_read', { artifactId: item.artifactId })));
+    if (state === 'pending') item = artifactReadSchema.parse(await call('artifacts_update', { response: 'full', requestId: randomUUID(), artifactId: item.artifactId, expectedRevisionId: item.revision.id, snapshot: { ...titled(title), content: secondSnapshot.content } }));
+    review.push(artifactReadSchema.parse(await call('artifacts_read', { response: 'full', artifactId: item.artifactId })));
   }
   const longName = 'P'.repeat(80);
   await json(join(directory, 'long-title-snapshot.json'), titled('T'.repeat(256)));
-  const longArtifact = artifactReadSchema.parse(await ok('create', '--snapshot', join(directory, 'long-title-snapshot.json'), '--project', longName));
-  assert.equal(artifactReadSchema.parse(await call('artifacts_read', { artifactId: longArtifact.artifactId })).project, longName);
+  const longArtifact = artifactReadSchema.parse(await ok('create', '--snapshot', join(directory, 'long-title-snapshot.json'), '--project', longName, '--response', 'full'));
+  assert.equal(artifactReadSchema.parse(await call('artifacts_read', { response: 'full', artifactId: longArtifact.artifactId })).project, longName);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(instance.panel);
   await showReadingList(page);
@@ -229,9 +229,9 @@ export async function driveProjects({ page, browser, context, instance, director
     } finally { await recording.close(); }
     await record('Record read mode, a project and Sin proyecto chosen in the picker', { directory: 'video', minimumSeconds: 30 });
   }
-  const unfiledBefore = artifactReadSchema.parse(await call('artifacts_read', { artifactId: loose.artifactId }));
+  const unfiledBefore = artifactReadSchema.parse(await call('artifacts_read', { response: 'full', artifactId: loose.artifactId }));
   await ok('move', loose.artifactId, '--project', 'Alpha');
-  const unfiledAfter = artifactReadSchema.parse(await call('artifacts_read', { artifactId: loose.artifactId }));
+  const unfiledAfter = artifactReadSchema.parse(await call('artifacts_read', { response: 'full', artifactId: loose.artifactId }));
   assert.equal(unfiledAfter.headRevisionId, unfiledBefore.headRevisionId);
   assert.deepEqual(unfiledAfter.publication, unfiledBefore.publication);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -239,10 +239,10 @@ export async function driveProjects({ page, browser, context, instance, director
   await showReadingList(page);
   assert.deepEqual((await choices()).find(([name]) => String(name).startsWith('Sin proyecto')), ['Sin proyecto (0)', false], 'Assigning every unfiled artifact empties Sin proyecto');
   await call('artifacts_publish', { requestId: randomUUID(), artifactId: beta.artifactId, revisionId: beta.revision.id, expectedPublicationVersion: 0 });
-  const betaBefore = artifactReadSchema.parse(await call('artifacts_read', { artifactId: beta.artifactId }));
+  const betaBefore = artifactReadSchema.parse(await call('artifacts_read', { response: 'full', artifactId: beta.artifactId }));
   assert.equal(betaBefore.publication?.revisionId, beta.revision.id);
   await call('artifacts_move', { requestId: randomUUID(), artifactId: beta.artifactId, project: 'Alpha' });
-  const betaAfter = artifactReadSchema.parse(await call('artifacts_read', { artifactId: beta.artifactId }));
+  const betaAfter = artifactReadSchema.parse(await call('artifacts_read', { response: 'full', artifactId: beta.artifactId }));
   assert.equal(betaAfter.headRevisionId, betaBefore.headRevisionId);
   assert.deepEqual(betaAfter.publication, betaBefore.publication);
   await page.goto(`${instance.panel}/?project=Beta`);

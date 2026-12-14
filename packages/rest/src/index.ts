@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { scopes } from '@artifacts/config';
 import { ArtifactError, type ArtifactErrorCode, batchSchema, createSchema, exportSchema, historySchema, libraryQuerySchema, listSchema, listSharesSchema, moveSchema, previewSchema, publishSchema, readByIdSchema, readSchema, searchSchema, shareSchema, unshareSchema, updateSchema } from '@yargote/artifacts-contracts';
 import { canonicalResource, protectedResourceMetadataUrl, restBase } from '@yargote/artifacts-contracts/http';
-import { compactArtifactRead, summarizeRevision } from '@yargote/artifacts-contracts/workflow';
+import { artifactResponse, historyResponse } from '@yargote/artifacts-contracts/workflow';
 import type { ArtifactStore } from '@artifacts/artifacts';
 import { createBearerAuthorizer, type BearerConfig, type ReportError } from './identity.ts';
 
@@ -33,7 +33,7 @@ export const routePolicies = {
   share: { DELETE: 'artifacts:publish' },
 } as const satisfies Record<string, Partial<Record<HttpMethod, Scope>>>;
 type RouteName = keyof typeof routePolicies;
-const errorStatus: Record<ArtifactErrorCode, number> = { forbidden: 403, not_found: 404, invalid_grant: 400, conflict: 409, request_conflict: 409, slug_conflict: 409, storage_quota: 413, rate_limited: 429 };
+const errorStatus: Record<ArtifactErrorCode, number> = { forbidden: 403, not_found: 404, invalid_grant: 400, conflict: 409, request_conflict: 409, slug_conflict: 409, storage_quota: 413, rate_limited: 429, unresolved_elision: 422 };
 class HttpFailure extends Error {
   constructor(readonly status: number, readonly code: string, message: string, readonly details: Record<string, unknown> = {}) { super(message); }
 }
@@ -143,19 +143,18 @@ export function createArtifactRestApp(config: BearerConfig, artifacts: ArtifactS
       if (route === 'artifact' && request.method === 'GET') {
         const input = readByIdSchema.parse({ artifactId, ...query(url, ['revisionId', 'response']) });
         const result = await artifacts.read(actor, input);
-        return json(input.response === 'compact' ? await compactArtifactRead(result) : result);
+        return json(await artifactResponse(result, input.response));
       }
       if (route === 'lookup') {
         const input = readSchema.parse(query(url, ['project', 'slug', 'revisionId', 'response']));
         const result = await artifacts.read(actor, input);
-        return json(input.response === 'compact' ? await compactArtifactRead(result) : result);
+        return json(await artifactResponse(result, input.response));
       }
       if (route === 'library') return json(await artifacts.library(actor, libraryQuerySchema.parse(query(url, ['q', 'status', 'project', 'unfiled', 'cursor'], [], ['unfiled']))));
       if (route === 'search') return json(await artifacts.search(actor, searchSchema.parse(query(url, ['query', 'project', 'limit', 'cursor'], ['limit']))));
       if (route === 'history') {
         const input = historySchema.parse({ artifactId, ...query(url, ['limit', 'beforeSequence', 'response'], ['limit', 'beforeSequence']) });
-        const result = await artifacts.history(actor, input);
-        return json(input.response === 'summary' ? { ...result, items: await Promise.all(result.items.map(summarizeRevision)) } : result);
+        return json(await historyResponse(await artifacts.history(actor, input), input.response));
       }
       query(url, []);
       if (route === 'projects') return json(await artifacts.projects(actor));
@@ -168,13 +167,13 @@ export function createArtifactRestApp(config: BearerConfig, artifacts: ArtifactS
       if (route === 'collection') {
         const input = createSchema.parse(await body(request));
         const result = await artifacts.create(actor, input);
-        return json(input.response === 'compact' ? await compactArtifactRead(result) : result, 201);
+        return json(await artifactResponse(result, input.response), 201);
       }
       if (route === 'artifact') {
         const input = updateSchema.parse(await body(request));
         if (input.artifactId !== artifactId) throw new HttpFailure(400, 'invalid_input', 'Route and command artifact IDs must match');
         const result = await artifacts.update(actor, input);
-        return json(input.response === 'compact' ? await compactArtifactRead(result) : result);
+        return json(await artifactResponse(result, input.response));
       }
       if (route === 'project') {
         const input = moveSchema.parse(await body(request));

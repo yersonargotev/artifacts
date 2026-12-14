@@ -12,11 +12,11 @@ interface SearchDrive {
 
 export async function driveSearch({ checks, call, cli, ok }: SearchDrive) {
   const page = (text: string) => ({ metadata: { title: 'Viaje a Antioquia', description: 'Notas de viaje.' }, content: { kind: 'markdown' as const, text }, files: [] });
-  const created = artifactReadSchema.parse(await call('artifacts_create', { requestId: randomUUID(), snapshot: page('# Viaje\n\nUna tarde en Envigado con amigos.\n'), project: 'Mi-Wiki', slug: 'viajes/antioquia' }));
+  const created = artifactReadSchema.parse(await call('artifacts_create', { response: 'full', requestId: randomUUID(), snapshot: page('# Viaje\n\nUna tarde en Envigado con amigos.\n'), project: 'Mi-Wiki', slug: 'viajes/antioquia' }));
   const before = searchResultSchema.parse(await call('artifacts_search', { query: 'envigado' }));
   assert.deepEqual(before.items.map((item) => item.artifactId), [created.artifactId], 'MCP search finds the created page');
 
-  const updated = artifactReadSchema.parse(await call('artifacts_update', { requestId: randomUUID(), artifactId: created.artifactId, expectedRevisionId: created.revision.id, snapshot: page('# Viaje\n\nUna mañana de Búsqueda en Sabaneta.\n') }));
+  const updated = artifactReadSchema.parse(await call('artifacts_update', { response: 'full', requestId: randomUUID(), artifactId: created.artifactId, expectedRevisionId: created.revision.id, snapshot: page('# Viaje\n\nUna mañana de Búsqueda en Sabaneta.\n') }));
   assert.equal(updated.revision.parentRevisionId, created.revision.id);
 
   const viaMcp = searchResultSchema.parse(await call('artifacts_search', { query: 'busqueda sabaneta', project: 'mi-wiki' }));
@@ -35,13 +35,13 @@ export async function driveSearch({ checks, call, cli, ok }: SearchDrive) {
   assert.equal(blank.code, 1, 'A blank CLI query exits 1');
   assert.match(blank.stderr, /"code":"invalid_input"/, 'A blank CLI query reports invalid_input');
 
-  const html = artifactReadSchema.parse(await call('artifacts_create', { requestId: randomUUID(), snapshot: { metadata: { title: 'Mapa del oriente', description: '' }, content: { kind: 'html', text: '<!doctype html><html><head><style>.medellin{color:red}</style><script>var itagui = 1</script></head><body><p class="bello" data-place="caldas">Un paseo por <b>Rionegro</b></p></body></html>' }, files: [] } }));
+  const html = artifactReadSchema.parse(await call('artifacts_create', { response: 'full', requestId: randomUUID(), snapshot: { metadata: { title: 'Mapa del oriente', description: '' }, content: { kind: 'html', text: '<!doctype html><html><head><style>.medellin{color:red}</style><script>var itagui = 1</script></head><body><p class="bello" data-place="caldas">Un paseo por <b>Rionegro</b></p></body></html>' }, files: [] } }));
   assert.deepEqual(searchResultSchema.parse(await call('artifacts_search', { query: 'rionegro' })).items.map((item) => item.artifactId), [html.artifactId], 'MCP search finds the HTML page by its visible text');
   for (const query of ['medellin', 'itagui', 'bello', 'caldas', 'class', 'script']) assert.deepEqual(searchResultSchema.parse(await call('artifacts_search', { query })).items, [], `MCP search does not find the HTML page by ${query}`);
 
   const board = 'boards/Guarne.html';
   const canvas = { v: 1, boards: { [board]: { x: 0, y: 0, w: 1440, h: 900, title: 'Guarne' } }, order: [board] };
-  const design = artifactReadSchema.parse(await call('artifacts_create', { requestId: randomUUID(), snapshot: { metadata: { title: 'Tablero de Guatape', description: 'Bocetos de Jardin.' }, content: { kind: 'design', text: JSON.stringify(canvas) }, files: [{ path: board, mediaType: 'text/html', encoding: 'utf8', data: '<!doctype html><html lang="es"><meta charset="utf-8"><title>Guarne</title><h1>Guarne</h1></html>' }] } }));
+  const design = artifactReadSchema.parse(await call('artifacts_create', { response: 'full', requestId: randomUUID(), snapshot: { metadata: { title: 'Tablero de Guatape', description: 'Bocetos de Jardin.' }, content: { kind: 'design', text: JSON.stringify(canvas) }, files: [{ path: board, mediaType: 'text/html', encoding: 'utf8', data: '<!doctype html><html lang="es"><meta charset="utf-8"><title>Guarne</title><h1>Guarne</h1></html>' }] } }));
   const designHits = searchResultSchema.parse(await call('artifacts_search', { query: 'guatape' }));
   assert.deepEqual(designHits.items.map((item) => item.artifactId), [design.artifactId], 'MCP search finds the design by its title');
   assert.deepEqual(searchResultSchema.parse(await call('artifacts_search', { query: 'jardin' })).items.map((item) => item.artifactId), [design.artifactId], 'MCP search finds the design by its description');
