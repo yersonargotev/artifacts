@@ -59,13 +59,13 @@ const picker: PickerData = {
     @media (min-width: 761px) { .reader[data-list] { --slot: var(--wide) !important; --clip: none !important; --label: 1 !important; --chip: 16px !important; --group-tint: 14% !important; --row-tint: 12% !important; } }
     .reader-list-toggle, .reader-search, .reader-group-toggle, .reader-dock-list, .reader-scrim { display: none !important; }
     @media (max-width: 760px) {
-      .reader-shell .panel-main:has(.reader-dock) { display: block; height: auto; }
-      .reader:has(> .reader-dock) .reader-list { position: static; max-height: none; border: 0; border-bottom: 1px solid var(--border-subtle); border-radius: 0; box-shadow: none; opacity: 1; visibility: visible; transform: none; }
-      .reader:has(> .reader-dock) .reader-rows { max-height: 40dvh; }
-      .reader:has(> .reader-dock) .reader-document { height: 70dvh; min-height: 360px; flex: none; }
+      .reader-shell .panel-main:has(.reader[data-docked]) { display: block; height: auto; }
+      .reader[data-docked] .reader-list { position: static; max-height: none; border: 0; border-bottom: 1px solid var(--border-subtle); border-radius: 0; box-shadow: none; opacity: 1; visibility: visible; transform: none; }
+      .reader[data-docked] .reader-rows { max-height: 40dvh; }
+      .reader[data-docked] .reader-document { height: 70dvh; min-height: 360px; flex: none; }
     }
   </style></noscript>
-  <div class="reader" data-reader data-list={listState}>
+  <div class="reader" data-reader data-list={listState} data-docked={selected ? '' : undefined}>
     {strip.length > 0 && <nav class="reader-strip" aria-label="Tira de lectura" data-reader-strip>
       {strip.map((segment) => <a tabindex="-1" href={segment.href} aria-label={segment.title} aria-current={selected?.card.artifactId === segment.artifactId ? 'page' : undefined} data-artifact-id={segment.artifactId} data-tone={segment.tone} data-gap={segment.gap ? '' : undefined}></a>)}
       <span class="reader-strip-tip" role="tooltip" hidden data-strip-tip></span>
