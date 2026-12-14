@@ -7,6 +7,7 @@ import { specimenResponse } from '../apps/dashboard/src/specimen.ts';
 import { markdownPolicy } from '../apps/publication/src/document.ts';
 import { markdownDocument } from '../packages/artifacts/src/panel/markdown.ts';
 import { specimen, specimens } from '../packages/artifacts/src/page/specimen.ts';
+import { themeNames } from '../packages/contracts/src/index.ts';
 import { restCliFixture } from './rest-cli-fixture.ts';
 
 const evidence = resolve(process.env.PAGE_SPECIMEN_EVIDENCE ?? '.test-artifacts/page-specimen');
@@ -212,8 +213,13 @@ try {
       }
     }
   }
-  assert.equal(new Set(looks.values()).size, looks.size, `the theme and each direction have their own page color, heading font, box shape and link color: ${JSON.stringify(Object.fromEntries(looks), null, 2)}`);
-  checks.push(`the specimen renders every component in the default theme and ${specimens.length - 1} legacy directions, light and dark, at 375 and 1280 px, with no horizontal overflow, no script, text contrast of at least 4.5, a ring of at least 3:1 around each pill on a subtle surface, every table figure whole or reachable by scrolling its table, a scroll cue on every tree wider than its box, legend swatches centered on their labels, a page color, heading font, box shape and link color of its own for each theme and direction, ${charts.length} charts named for screen readers with their values as tables, an expandable row that opens without a script, and code blocks highlighted in their language in the theme's monospace face, with their file name, line numbers, marked lines and diff markers, an unknown language as plain text`);
+  // An alternative theme starts from the axes of a specimen direction, so themes are told apart from each other and directions from each other.
+  const themed = new Set<string>(themeNames);
+  for (const group of ['theme', 'direction'] as const) {
+    const grouped = [...looks].filter(([key]) => themed.has(key.split(' ')[0]!) === (group === 'theme'));
+    assert.equal(new Set(grouped.map(([, look]) => look)).size, grouped.length, `each ${group} has its own page color, heading font, box shape and link color: ${JSON.stringify(Object.fromEntries(grouped), null, 2)}`);
+  }
+  checks.push(`the specimen renders every component in the ${themeNames.length} themes (${themeNames.join(', ')}) and ${specimens.length - themeNames.length} legacy directions, light and dark, at 375 and 1280 px, with no horizontal overflow, no script, text contrast of at least 4.5, a ring of at least 3:1 around each pill on a subtle surface, every table figure whole or reachable by scrolling its table, a scroll cue on every tree wider than its box, legend swatches centered on their labels, a page color, heading font, box shape and link color of its own for each theme among the themes and each direction among the directions, ${charts.length} charts named for screen readers with their values as tables, an expandable row that opens without a script, and code blocks highlighted in their language in the theme's monospace face, with their file name, line numbers, marked lines and diff markers, an unknown language as plain text`);
 
   for (const theme of themes) {
     context = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: theme });
@@ -256,7 +262,7 @@ try {
   context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const index = await context.newPage();
   await index.goto(`${origin}/specimen`);
-  assert.equal(await index.locator('iframe').count(), specimens.length * themes.length, 'the index frames the theme and each direction in light and dark');
+  assert.equal(await index.locator('iframe').count(), specimens.length * themes.length, 'the index frames each theme and each direction in light and dark');
   await index.screenshot({ path: join(evidence, 'index-1280.png') });
   await context.close();
   context = undefined;
