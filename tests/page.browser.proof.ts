@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { eq } from 'drizzle-orm';
 import { strFromU8, unzipSync } from 'fflate';
-import { chromium, type BrowserContext, type Frame, type Page } from 'playwright';
+import { chromium, type BrowserContext, type Frame, type Locator, type Page } from 'playwright';
 import { enhancedPagePolicy, enhancedPageSandbox, markdownPolicy, markdownPreviewSandbox, supportsInteractiveHtml } from '../apps/publication/src/document.ts';
 import { defaultTheme, enhancementScript, enhancementSource, palette, themePalette } from '../packages/artifacts/src/page/index.ts';
 import { revisionMetadata } from '../packages/artifacts/src/revision.ts';
@@ -210,6 +210,41 @@ async function exercise(page: Page, selector: string, label: string, shot: strin
   await frame.evaluate(() => scrollTo(0, 0));
 }
 
+// Chrome can send the first pointer input after an out-of-process frame loads to the page around it, so a first click into a frame waits until its target is hovered.
+async function reachable(page: Page, target: Locator) {
+  for (let tries = 0; !await target.evaluate((element) => element.matches(':hover')); tries++) {
+    assert(tries < 20, 'the pointer reaches the frame');
+    await page.mouse.move(0, 0);
+    await target.hover();
+  }
+}
+
+/** Runs in the frame: whether each bar and line point sits on the mark it names. */
+function pointsOnMarks() {
+  return Array.from(document.querySelectorAll('.chart.bar, .chart.line'), (chart) => {
+    const points = Array.from(chart.querySelectorAll('.chart-point'), (point) => point.getBoundingClientRect());
+    if (chart.classList.contains('bar')) {
+      return Array.from(chart.querySelectorAll('.chart-track'), (track, index) => {
+        const [mark, point] = [track.getBoundingClientRect(), points[index]!];
+        return Math.max(Math.abs(mark.left - point.left), Math.abs(mark.top - point.top), Math.abs(mark.width - point.width), Math.abs(mark.height - point.height));
+      });
+    }
+    const line = chart.querySelector<SVGPolylineElement>('.chart-line')!;
+    const matrix = line.getScreenCTM()!;
+    return Array.from({ length: line.points.numberOfItems }, (_, index) => {
+      const [vertex, point] = [line.points.getItem(index).matrixTransform(matrix), points[index]!];
+      return Math.max(Math.abs(point.left + point.width / 2 - vertex.x), Math.abs(point.top + point.height / 2 - vertex.y));
+    });
+  }).flat().every((distance) => distance < 1);
+}
+
+/** Runs in the frame: whether the focused point, its 4 px focus ring and the tooltip it shows lie fully inside the view. */
+function focusInView() {
+  const ring = document.activeElement!.getBoundingClientRect();
+  const tip = document.querySelector('.chart-tip:not([hidden])')?.getBoundingClientRect();
+  return tip !== undefined && ring.top - 4 >= 0 && ring.bottom + 4 <= innerHeight && tip.top >= 0 && tip.bottom <= innerHeight;
+}
+
 function watch(page: Page, errors: string[]) {
   const documents: { url: string; body: Promise<string>; headers: Record<string, string> }[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -304,7 +339,9 @@ try {
   const reader = await context.newPage();
   await reader.goto(`${app.dashboard}/artifacts/${created.artifactId}`);
   const contents = await framed(reader, 'iframe.preview');
-  await contents.getByRole('navigation', { name: 'Contenido' }).getByRole('link', { name: 'Plan' }).click();
+  const plan = contents.getByRole('navigation', { name: 'Contenido' }).getByRole('link', { name: 'Plan' });
+  await reachable(reader, plan);
+  await plan.click();
   await contents.waitForURL((url) => url.hash === '#plan');
   const top = await contents.getByRole('heading', { level: 2, name: 'Plan' }).evaluate((heading) => heading.getBoundingClientRect().top);
   assert(top >= 0 && top <= 24, `the table of contents scrolls the panel frame to the Plan section (${top}px)`);
@@ -348,13 +385,13 @@ try {
   const behaviors: Snapshot = {
     metadata: { title: 'Fechas y gráficos', description: 'Orden por fecha, copia de un diff, gráficos por teclado e índice fijo' },
     content: { kind: 'page', text: `<h1>Fechas y gráficos</h1>
-<table><caption>Cortes</caption><thead><tr><th>Censo</th><th>Corte</th><th>Trimestre</th><th>ISO</th><th>Monto</th><th>Mixta</th></tr></thead><tbody>
-<tr><td>15/03/2018</td><td>5 mar 2026</td><td>Q3 2024</td><td>2024-11-02</td><td>$ 1.234,50</td><td>abc</td></tr>
-<tr><td>01/12/2017</td><td>12 ene 2026</td><td>Q1 2025</td><td>2023-01-15</td><td>$ 980,00</td><td>12</td></tr>
-<tr><td>30/01/2019</td><td>3 abr 2026</td><td>Q1 2024</td><td>2025-06-30</td><td>$ 12.000,00</td><td>b2</td></tr>
-<tr><td>09/09/2018</td><td>15 dic 2025</td><td>Q2 2024</td><td>2024-02-29</td><td>−$ 50,00</td><td>a10</td></tr>
-<tr><td>02/11/2018</td><td>28 Feb 2026</td><td>Q4 2023</td><td>2022-12-31</td><td>$ 7,25</td><td>a9</td></tr>
-<tr><td>28/02/2018</td><td>20 Aug 2025</td><td>Q2 2025</td><td>2024-01-01</td><td>$ 300,00</td><td>Zeta</td></tr>
+<table><caption>Cortes</caption><thead><tr><th>Censo</th><th>Corte</th><th>Trimestre</th><th>ISO</th><th>Monto</th><th>Mixta</th><th>Ceros</th><th>Etiquetas</th></tr></thead><tbody>
+<tr><td>15/03/2018</td><td>5 mar 2026</td><td>Q3 2024</td><td>2024-11-02</td><td>$ 1.234,50</td><td>abc</td><td>0,750</td><td>Fase 2</td></tr>
+<tr><td>01/12/2017</td><td>12 ene 2026</td><td>Q1 2025</td><td>2023-01-15</td><td>$ 980,00</td><td>12</td><td>1,5</td><td>Sprint 10</td></tr>
+<tr><td>30/01/2019</td><td>3 abr 2026</td><td>Q1 2024</td><td>2025-06-30</td><td>$ 12.000,00</td><td>b2</td><td>N/D</td><td>Alfa 1</td></tr>
+<tr><td>09/09/2018</td><td>15 dic 2025</td><td>Q2 2024</td><td>2024-02-29</td><td>−$ 50,00</td><td>a10</td><td>0,125</td><td>Fase 11</td></tr>
+<tr><td>02/11/2018</td><td>28 Feb 2026</td><td>Q4 2023</td><td>2022-12-31</td><td>$ 7,25</td><td>a9</td><td>10</td><td>Sprint 9</td></tr>
+<tr><td>28/02/2018</td><td>20 Aug 2025</td><td>Q2 2025</td><td>2024-01-01</td><td>$ 300,00</td><td>Zeta</td><td>2</td><td>Beta 3</td></tr>
 </tbody></table>
 <code lang="ts" filename="cambio.ts" diff>-const a = 1;
 +const a = 2;
@@ -375,7 +412,9 @@ try {
   const frame = await (await view.locator('main > iframe').elementHandle())!.contentFrame();
   assert(frame);
   await frame.getByRole('heading', { name: 'Fechas y gráficos', level: 1 }).waitFor();
+  await frame.evaluate(keepNames);
   const cuts = frame.getByRole('table', { name: 'Cortes' });
+  await reachable(view, cuts.getByRole('columnheader', { name: 'Censo' }).getByRole('button'));
   const sortedBy = async (name: string, index: number) => {
     await cuts.getByRole('columnheader', { name }).getByRole('button').click();
     return cuts.locator(`tbody td:nth-child(${index})`).allTextContents();
@@ -386,7 +425,10 @@ try {
   assert.deepEqual(await sortedBy('ISO', 4), ['2022-12-31', '2023-01-15', '2024-01-01', '2024-02-29', '2024-11-02', '2025-06-30'], 'ISO dates sort by time');
   assert.deepEqual(await sortedBy('Monto', 5), ['−$ 50,00', '$ 7,25', '$ 300,00', '$ 980,00', '$ 1.234,50', '$ 12.000,00'], 'amounts with currency and Spanish separators sort by value');
   assert.deepEqual(await sortedBy('Mixta', 6), ['12', 'a9', 'a10', 'abc', 'b2', 'Zeta'], 'a mixed column sorts as text with its numbers read as numbers');
-  checks.push('in Chrome, sorting a table orders dd/mm/yyyy dates, Spanish and English month abbreviations, quarters and ISO dates by time, amounts with currency by value, and a mixed column as text with numbers read as numbers');
+  assert.deepEqual(await sortedBy('Ceros', 7), ['0,125', '0,750', '1,5', '2', '10', 'N/D'], 'Spanish decimals with a leading zero sort as decimals, and N/D is blank');
+  assert.deepEqual(await sortedBy('Ceros', 7), ['10', '2', '1,5', '0,750', '0,125', 'N/D'], 'N/D stays last in descending order');
+  assert.deepEqual(await sortedBy('Etiquetas', 8), ['Alfa 1', 'Beta 3', 'Fase 2', 'Fase 11', 'Sprint 9', 'Sprint 10'], 'labels that hold a number sort by their words, then their numbers');
+  checks.push('in Chrome, sorting a table orders dd/mm/yyyy dates, Spanish and English month abbreviations, quarters and ISO dates by time, amounts with currency and Spanish decimals by value with N/D last both ways, labels that hold a number in natural order, and a mixed column as text with numbers read as numbers');
 
   const diff = frame.locator('figure.code.diff');
   await diff.hover();
@@ -394,6 +436,8 @@ try {
   assert.equal(await view.evaluate(() => navigator.clipboard.readText()), 'const a = 2;\nconst b = a * 2;', 'the copy button of a diff copies the resulting code, without removed lines or markers');
   checks.push('the copy button of a diff block copies the code it results in, read back from the clipboard');
 
+  assert(await frame.evaluate(pointsOnMarks), 'each chart point sits on its bar or line vertex before anything is focused');
+  const scrolled = () => frame.evaluate(() => scrollY);
   const points: string[] = [];
   await frame.locator('figure.code.diff').getByRole('button', { name: 'Copiar' }).focus();
   for (const chart of ['Barras', 'Línea', 'Dona']) {
@@ -401,6 +445,8 @@ try {
     const group = frame.getByRole('group', { name: chart });
     const first = group.getByRole('img').first();
     assert(await first.evaluate((point) => point === document.activeElement), `Tab reaches the first point of ${chart}`);
+    assert(await frame.evaluate(focusInView), `Tab brings the first point of ${chart}, its focus ring and its tooltip fully into view`);
+    const still = await scrolled();
     await view.keyboard.press('ArrowRight');
     const focused: string | null = await frame.evaluate(() => document.activeElement!.getAttribute('aria-label'));
     const tip = frame.locator('.chart-tip:not([hidden])');
@@ -408,11 +454,21 @@ try {
     points.push(focused!);
     await (await view.locator('main > iframe').elementHandle())!.screenshot({ path: join(evidence, `chart-focus-${chart}.png`) });
     await view.keyboard.press('End');
+    assert(await frame.evaluate(focusInView) && await scrolled() === still, `${chart}: arrow keys move between points in view without scrolling the page`);
   }
   assert.deepEqual(points, ['Domingo: 85.000 COP', 'Feb: 7', 'Dos: 30 %'], 'ArrowRight moves to the second point of each chart, named by its label and value');
   await view.keyboard.press('Tab');
   assert.equal(await frame.locator('.chart-tip:not([hidden])').count(), 0, 'leaving a chart hides its tooltip');
-  checks.push('Tab reaches each bar, line and donut chart once, arrow keys move between its points, each point is named by its label and value, and focus shows the same tooltip as hovering');
+  await view.keyboard.press('Shift+Tab');
+  assert.equal(await frame.evaluate(() => document.activeElement!.getAttribute('aria-label')), 'Tres: 20 %', 'Shift+Tab returns to the last point focused in the donut');
+  const returned = await scrolled();
+  await view.keyboard.press('ArrowLeft');
+  assert(await frame.evaluate(focusInView) && await scrolled() === returned, 'moving back from the returned point keeps the page still');
+  await view.setViewportSize({ width: 900, height: 800 });
+  await frame.waitForFunction(pointsOnMarks, undefined, { timeout: 5000 });
+  await view.setViewportSize({ width: 1280, height: 800 });
+  await frame.waitForFunction(pointsOnMarks, undefined, { timeout: 5000 });
+  checks.push('Tab reaches each bar, line and donut chart once with the point, its focus ring and its tooltip fully in view, arrow keys move between its points without scrolling the page, also after Shift+Tab returns to a chart, each point is named by its label and value, focus shows the same tooltip as hovering, and the points stay on their bars and line vertices from load and after the frame resizes');
 
   const toc = frame.getByRole('navigation', { name: 'Contenido' });
   await frame.evaluate(() => (document.activeElement as HTMLElement).blur());
