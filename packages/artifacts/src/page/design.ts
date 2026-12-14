@@ -61,11 +61,11 @@ const pairings: Record<Direction['type'], Pairing> = {
 
 // A box is a surface that sets content apart, such as a table or an expandable row. A rule separates sections.
 const shapeTokens: Record<Direction['shape'], string> = {
-  hairline: '--radius:0px;--box-bg:transparent;--box-border:1px solid var(--line);--box-shadow:none;--box-pad:16px;--rule:1px solid var(--line)',
-  bordered: '--radius:6px;--box-bg:var(--surface);--box-border:1px solid var(--line);--box-shadow:none;--box-pad:16px;--rule:1px solid var(--line)',
-  filled: '--radius:10px;--box-bg:var(--sunken);--box-border:1px solid transparent;--box-shadow:none;--box-pad:18px;--rule:1px solid var(--line)',
-  soft: '--radius:18px;--box-bg:var(--surface);--box-border:1px solid transparent;--box-shadow:0 1px 2px #0000000d,0 10px 28px #00000014;--box-pad:22px;--rule:1px solid var(--line)',
-  block: '--radius:0px;--box-bg:var(--surface);--box-border:2px solid var(--fg);--box-shadow:none;--box-pad:16px;--rule:2px solid var(--fg)',
+  hairline: '--radius:0px;--box-bg:transparent;--box-solid:var(--page);--box-border:1px solid var(--line);--box-shadow:none;--box-pad:16px;--rule:1px solid var(--line)',
+  bordered: '--radius:6px;--box-bg:var(--surface);--box-solid:var(--surface);--box-border:1px solid var(--line);--box-shadow:none;--box-pad:16px;--rule:1px solid var(--line)',
+  filled: '--radius:10px;--box-bg:var(--sunken);--box-solid:var(--sunken);--box-border:1px solid transparent;--box-shadow:none;--box-pad:18px;--rule:1px solid var(--line)',
+  soft: '--radius:18px;--box-bg:var(--surface);--box-solid:var(--surface);--box-border:1px solid transparent;--box-shadow:0 1px 2px #0000000d,0 10px 28px #00000014;--box-pad:22px;--rule:1px solid var(--line)',
+  block: '--radius:0px;--box-bg:var(--surface);--box-solid:var(--surface);--box-border:2px solid var(--fg);--box-shadow:none;--box-pad:16px;--rule:2px solid var(--fg)',
 };
 
 const colors = (direction: Direction, theme: PageTheme) => {
@@ -139,12 +139,14 @@ const stylesheet = [
   '.note.ok{border-color:var(--ok)}',
   '.note.warn{border-color:var(--warn)}',
   '.note.bad{border-color:var(--bad)}',
-  '.table{background:var(--box-bg);border:var(--box-border);border-radius:var(--radius);box-shadow:var(--box-shadow);overflow-x:auto}',
+  // The covers scroll with the table and the shadows stay at the edges, so a shadow shows only on a side where columns are hidden.
+  '.table{background:linear-gradient(to right,var(--box-solid) 30%,transparent) left/40px 100% no-repeat local,linear-gradient(to left,var(--box-solid) 30%,transparent) right/40px 100% no-repeat local,radial-gradient(farthest-side at 0 50%,color-mix(in srgb,var(--fg) 32%,transparent),transparent) left/14px 100% no-repeat scroll,radial-gradient(farthest-side at 100% 50%,color-mix(in srgb,var(--fg) 32%,transparent),transparent) right/14px 100% no-repeat scroll,var(--box-bg);border:var(--box-border);border-radius:var(--radius);box-shadow:var(--box-shadow);overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}',
   'table{width:100%;border-collapse:collapse;font-size:14px;overflow-wrap:normal}',
   'caption{caption-side:top;padding:12px 14px;text-align:left;font:min(600,var(--display-weight)) 14px/1.35 var(--f-display);border-bottom:1px solid var(--line)}',
   'th{font:600 12px/1.35 var(--f-body);color:var(--muted);text-align:left;padding:10px 14px;background:var(--neutral-soft);border-bottom:1px solid var(--line);white-space:nowrap}',
   'td{padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top;font-variant-numeric:tabular-nums}',
   'td.num{white-space:nowrap}',
+  'td:not(.num),tbody th{min-width:7em}',
   'tbody th{background:none;color:var(--fg);font-size:14px;font-weight:600;white-space:normal;vertical-align:top;padding:11px 14px}',
   'tr:last-child>td,tr:last-child>th{border-bottom:0}',
   'thead tr:last-child>th{border-bottom:1px solid var(--line)}',
@@ -173,7 +175,7 @@ const stylesheet = [
   '.chart{position:relative;margin:0;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}',
   '.chart>*+*{margin-top:0}',
   '.chart ol,.chart ul{list-style:none;margin:0;padding:0;max-width:none}',
-  '.chart li+li{margin-top:0}',
+  '.chart li+li,.chart li>*{margin-top:0}',
   '.chart-marks{display:block;overflow:visible}',
   '.chart.bar{display:grid;grid-template-columns:fit-content(40%) minmax(0,1fr) auto;column-gap:12px}',
   '.chart.bar li{height:32px;line-height:32px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
@@ -193,11 +195,11 @@ const stylesheet = [
   '.chart-slice{fill:none;stroke:var(--series);stroke-width:18}',
   '.chart-total{fill:var(--fg);font-family:var(--f-display);font-weight:700}',
   '.chart-legend{display:grid;gap:6px;flex:1 1 220px}',
-  '.chart-legend li{display:grid;grid-template-columns:10px minmax(0,1fr) auto auto;align-items:center;gap:8px}',
+  '.chart-legend li{display:grid;grid-template-columns:.7em minmax(0,1fr) auto auto;align-items:baseline;gap:8px}',
   '.chart-legend li>:nth-child(2){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
   '.chart-legend b{color:var(--fg);font-weight:600;text-align:right}',
   '.chart-legend li>:last-child{min-width:3.6em;text-align:right}',
-  '.chart-swatch{width:10px;height:10px;border-radius:min(var(--radius),3px);background:var(--series)}',
+  '.chart-swatch{width:.7em;height:.7em;border-radius:min(var(--radius),3px);background:var(--series)}',
   '.c1{--series:var(--accent)}',
   '.c2{--series:color-mix(in oklab,var(--accent) 68%,var(--surface))}',
   '.c3{--series:color-mix(in oklab,var(--accent) 40%,var(--surface))}',

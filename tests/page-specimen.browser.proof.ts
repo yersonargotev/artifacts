@@ -55,6 +55,35 @@ function inspect() {
   const look = [style('body').backgroundColor, style('h1').fontFamily, style('.panel').borderRadius, style('.panel').borderTopWidth, style('a').color].join(' | ');
   return { scripts: document.scripts.length, overflow: document.documentElement.scrollWidth - innerWidth, contrast, look };
 }
+/** Runs in the page: the figure cells a reader cannot see whole, or must scroll to in a table that shows no cue that it scrolls, and how far each legend swatch sits from the middle of its label's capitals. */
+function readable() {
+  const hidden: string[] = [];
+  const figures = [...document.querySelectorAll<HTMLElement>('main td.num')];
+  for (const cell of figures) {
+    const frame = cell.closest('.table')!;
+    const cued = getComputedStyle(frame).backgroundAttachment.split(', ').includes('local');
+    if (cell.getBoundingClientRect().right > frame.getBoundingClientRect().right && !cued) hidden.push(`${cell.textContent} has no scroll cue`);
+    cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const box = cell.getBoundingClientRect();
+    const view = frame.getBoundingClientRect();
+    if (cell.scrollWidth > cell.clientWidth || box.left < view.left - 0.5 || box.right > view.right + 0.5 || box.right > innerWidth) hidden.push(cell.textContent!);
+    frame.scrollLeft = 0;
+  }
+  scrollTo(0, 0);
+  const context = new OffscreenCanvas(1, 1).getContext('2d')!;
+  const swatches = [...document.querySelectorAll('.chart-legend li')].map((row) => {
+    const swatch = row.querySelector('.chart-swatch')!.getBoundingClientRect();
+    const label = row.children[1] as HTMLElement;
+    const probe = document.createElement('span');
+    probe.style.display = 'inline-block';
+    label.prepend(probe);
+    const baseline = probe.getBoundingClientRect().bottom;
+    probe.remove();
+    context.font = getComputedStyle(label).font;
+    return Math.abs((swatch.top + swatch.bottom) / 2 - (baseline - context.measureText('H').actualBoundingBoxAscent / 2));
+  });
+  return { figures: figures.length, hidden, swatchOffset: Math.max(...swatches) };
+}
 // tsx keeps function names with a __name helper that evaluate does not carry into the page.
 const keepNames = 'globalThis.__name = (target) => target';
 
@@ -79,6 +108,10 @@ try {
         if (width === 1280) looks.set(`${name} ${theme}`, seen.look);
         assert(seen.overflow <= 0, `${label} has no horizontal overflow (${seen.overflow}px)`);
         for (const [kind, ratio] of Object.entries(seen.contrast)) assert(ratio >= 4.5, `${label} ${kind} contrast ${ratio} is below 4.5`);
+        const read = await page.evaluate(readable);
+        assert.equal(read.figures, 3, `${label} has the three totals of the table`);
+        assert.deepEqual(read.hidden, [], `${label} shows every figure of the table whole, scrolling the table if needed`);
+        assert(read.swatchOffset <= 1, `${label} centers each legend swatch on its label (${read.swatchOffset}px off)`);
         for (const chart of charts) {
           assert.equal(await page.getByRole('img', { name: chart, exact: true }).count(), 1, `${label} names the chart ${chart}`);
           assert.equal(await page.getByRole('table', { name: chart, exact: true }).count(), 1, `${label} lists the values of ${chart}`);
@@ -99,7 +132,7 @@ try {
     }
   }
   assert.equal(new Set(looks.values()).size, looks.size, `each direction has its own page color, heading font, box shape and link color: ${JSON.stringify(Object.fromEntries(looks), null, 2)}`);
-  checks.push(`the specimen renders every component in ${specimens.length} directions, light and dark, at 375 and 1280 px, with no horizontal overflow, no script, text contrast of at least 4.5, ${charts.length} charts named for screen readers with their values as tables, and an expandable row that opens without a script`);
+  checks.push(`the specimen renders every component in ${specimens.length} directions, light and dark, at 375 and 1280 px, with no horizontal overflow, no script, text contrast of at least 4.5, every table figure whole or reachable by scrolling its table, legend swatches centered on their labels, a page color, heading font, box shape and link color of its own for each direction, ${charts.length} charts named for screen readers with their values as tables, and an expandable row that opens without a script`);
 
   context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const index = await context.newPage();
