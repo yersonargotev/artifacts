@@ -249,6 +249,12 @@ test('a table of contents links every h2 by an id the platform gives it, keeping
   const html = body(source);
   assert.equal(html.slice(0, html.indexOf('</nav>') + 6), '<nav class="toc" aria-label="Contenido"><p class="toc-title" aria-hidden="true">Contenido</p><ol><li><a href="#instalacion-rapida">Instalación rápida</a></li><li><a href="#propio">Otra sección</a></li><li><a href="#instalacion-rapida-3">Instalación rápida</a></li><li><a href="#instalacion-rapida-2">Choque</a></li><li><a href="#seccion-2026">2026</a></li></ol></nav>');
   assert.deepEqual([...html.matchAll(/<h2 id="([^"]+)">/g)].map(([, id]) => id), ['instalacion-rapida', 'propio', 'instalacion-rapida-3', 'instalacion-rapida-2', 'seccion-2026']);
+  const long = '2026 roadmap for the platform migration and the new design system review';
+  const anchored = body(`<toc></toc><h2>${long}</h2><h2>${long}</h2><h2><svg aria-label="i" viewBox="0 0 1 1"><title>Icono</title></svg>Real</h2>`);
+  const ids = [...anchored.matchAll(/<h2 id="([^"]+)"/g)].map((match) => match[1]!);
+  assert.deepEqual([...anchored.matchAll(/<a href="#([^"]+)"/g)].map((match) => match[1]), ids, 'every toc link names the id its heading carries');
+  assert.deepEqual(ids.map((id) => id.length <= 64), [true, true, true], 'a long heading repeated still takes an id within 64 characters');
+  assert.match(anchored, /<li><a href="#real">Real<\/a><\/li>/, 'the toc takes the shown text of a heading, without an icon title');
   assert.equal(body('<h2>Sin índice</h2>'), '<h2>Sin índice</h2>', 'a page without a toc keeps its headings as written');
   assert.equal(body('<toc/><p>Sin secciones</p>'), '<p>Sin secciones</p>', 'a toc without h2 headings draws nothing');
   assert.deepEqual(messages('<toc>Índice</toc>'), ['Text at 1:6 cannot be inside <toc>, which holds nothing']);

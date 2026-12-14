@@ -62,7 +62,7 @@ pnpm artifacts read --project viajes --slug guatape</code>
 <card title="Lanzamiento" eyebrow="Hito" meta="Enero de 2027" status="Próximo" tone="accent" variant="solid" size="lg"><p>Una tarjeta sólida destaca un solo elemento.</p></card>
 <card title="Resumen del trimestre" eyebrow="Ancho doble" span="2"><p>Con span, una tarjeta ocupa dos o tres columnas de la cuadrícula cuando caben.</p></card>
 </grid>
-<grid><panel variant="subtle"><h3>Panel suave</h3><p>Agrupa contenido sin estructura.</p></panel><panel variant="outline"><h3>Panel con borde</h3><p>Solo un borde en el tono neutro.</p></panel><panel variant="solid"><h3>Panel sólido</h3><p>Texto claro sobre el tono.</p></panel></grid></section>
+<grid><panel variant="subtle"><h3>Panel suave</h3><p>Agrupa contenido sin estructura.</p></panel><panel variant="outline"><h3>Panel con borde</h3><p>Solo un borde en el tono neutro.</p></panel><panel variant="solid"><h3>Panel sólido</h3><p>El texto toma el color de la página.</p><details><summary>Una caja dentro</summary><p>Conserva su propia superficie.</p></details></panel></grid></section>
 <section><h2>Pasos y línea de tiempo</h2><columns>
 <steps><step title="Reservar el transporte" tone="ok">Bus de las seis desde la terminal del norte.</step><step title="Comprar la entrada">La piedra abre a las ocho.</step><step title="Subir los 740 escalones" tone="neutral">Llevar agua y bloqueador.</step></steps>
 <timeline><event date="10 dic 2026" title="Propuesta" tone="neutral">El equipo eligió el destino.</event><event date="12 dic 2026" title="Reservas" tone="ok">Hotel y lancha confirmados.</event><event date="14 dic 2026" title="Regreso">Salida a las cuatro de la tarde.</event></timeline>

@@ -64,7 +64,6 @@ export const globalAttributes: Readonly<Record<string, Rule>> = {
 /** The global attributes an element carries into its HTML, except those the component `own` takes for itself, such as the title a card shows as its heading. */
 const globalsOf = (attributes: ReadonlyMap<string, string>, own?: PageComponentName) => [...attributes].filter(([name]) => Object.hasOwn(globalAttributes, name) && !(own && Object.hasOwn(pageComponents[own].attributes, name)));
 const classed = (name: string, className: string, attributes: ReadonlyMap<string, string>, inner: string) => tag(name, [['class', className], ...globalsOf(attributes)], inner);
-/** The classes the common attributes give an element: its variant, its size other than md, and its span past one column. */
 const common = (attributes: ReadonlyMap<string, string>) => {
   const [variant, size, span] = [attributes.get('variant'), attributes.get('size'), attributes.get('span')];
   return [...(variant ? [variant] : []), ...(size && size !== 'md' ? [size] : []), ...(span && span !== '1' ? [`span-${span}`] : [])];
@@ -72,7 +71,6 @@ const common = (attributes: ReadonlyMap<string, string>) => {
 const classes = (...names: string[]) => ['class', names.join(' ')] as const;
 // A page frame cannot navigate the panel, so a web link opens a new tab, as in a Markdown page and an <a>.
 const linkAttributes = (href: string): [string, string][] => /^https?:/i.test(href) ? [['href', href], ['target', '_blank'], ['rel', 'noopener noreferrer']] : [['href', href]];
-/** The CSS the common attributes need, which a document carries when any element takes one of them. */
 export const attributeStyles: Readonly<Record<string, readonly Style[]>> = { variant: [toneStyle, variantStyle], span: [spanStyle] };
 
 function dataUri(file: Snapshot['files'][number]) {

@@ -1,6 +1,8 @@
+import type { pageCalloutTones } from '@yargote/artifacts-contracts/page';
+import { percent } from './chart.ts';
 import { escapeText, tag } from './html.ts';
 
-/** The custom properties a toned element paints with, set by its tone class. A callout's info and tip borrow the accent and ok colors. */
+// A callout's info and tip borrow the accent and ok colors.
 export const toneStyle = [
   '.neutral{--tone:var(--line-strong);--tone-ink:var(--fg);--tone-soft:var(--neutral-soft)}',
   '.accent,.callout.info{--tone:var(--accent);--tone-ink:var(--accent-ink);--tone-soft:var(--accent-soft)}',
@@ -9,19 +11,25 @@ export const toneStyle = [
   '.bad{--tone:var(--bad);--tone-ink:var(--bad-ink);--tone-soft:var(--bad-soft)}',
 ].join('\n');
 
-// A solid surface is the tone's ink, which reaches 4.5:1 against the page color, so its text takes the page color.
+// A solid surface is the tone's ink, which reaches 4.5:1 against the page color, so its text takes the page color. A box inside it keeps its own surface, so it takes back the colors from outside.
 export const variantStyle = [
   ':is(.panel,.card,.callout).subtle{background:var(--tone-soft);border:1px solid transparent;box-shadow:none}',
   ':is(.panel,.card,.callout).outline{background:transparent;border:1px solid var(--tone);box-shadow:none}',
-  ':is(.panel,.card,.callout).solid{background:var(--tone-ink);border:1px solid transparent;box-shadow:none;color:var(--page)}',
+  ':is(.panel,.card,.callout).solid{background:var(--tone-ink);border:1px solid transparent;box-shadow:none;color:var(--page);--outer-fg:var(--fg);--outer-muted:var(--muted);--outer-line:var(--line)}',
   ':is(.panel,.card,.callout).solid>*{--fg:var(--page);--muted:var(--page);--line:var(--page)}',
+  '.solid :is(details,.table,.stats,.rows,.panel,.card,.callout,.tabs,.compare,.tree,.code,mark){--fg:var(--outer-fg);--muted:var(--outer-muted);--line:var(--outer-line)}',
+  '.solid :is(details,.table,.stats,.rows,.panel,.card,.callout,.tabs,.compare,.tree,mark):not(.solid){color:var(--fg)}',
+  '.solid :is(details,.table,.stats,.rows,.panel,.card,.tabs,.compare):not(.solid,.subtle,.outline,.rows>details){background-color:var(--box-solid)}',
+  '.solid :is(.subtle,.callout:not(.outline,.solid)){background:linear-gradient(var(--tone-soft) 0 0) var(--page)}',
+  '.solid .outline{background:var(--page)}',
+  '.solid mark{background:linear-gradient(var(--warn-soft) 0 0) var(--page)}',
   ':is(.panel,.card,.callout).solid a{color:inherit}',
   '.callout.solid :is(.callout-icon,.callout-title){color:inherit}',
 ].join('\n');
 
 // A cell spans only where its container holds that many columns of at least 240 px, so a span never adds a column a narrow screen lacks.
 export const spanStyle = [
-  '.grid,.columns{container-type:inline-size}',
+  '.grid{container-type:inline-size}',
   '@container (min-width:496px){.grid>:is(.span-2,.span-3){grid-column:span 2}}',
   '@container (min-width:752px){.grid>.span-3{grid-column:span 3}}',
   '.columns>.span-2{grid-column:span 2}',
@@ -41,6 +49,7 @@ export const cardStyle = [
   '.card h3 a{color:inherit;text-decoration:none}',
   '.card h3 a::after{content:"";position:absolute;inset:0}',
   '.card h3 a:focus-visible{outline:0}',
+  '.card-body :is(a,summary){position:relative}',
   '.card:has(h3 a:focus-visible){outline:2px solid var(--accent);outline-offset:2px}',
   '.card.sm{--box-pad:12px}',
   '.card.sm h3{font-size:15px}',
@@ -127,19 +136,19 @@ export const tocStyle = [
   'h2[id]{scroll-margin-top:16px}',
 ].join('\n');
 
-const iconPaths = {
+type CalloutTone = (typeof pageCalloutTones)[number];
+
+const iconPaths: Readonly<Record<CalloutTone, string>> = {
   info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01',
   ok: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8.5 12.5l2.5 2.5 5-5',
   warn: 'M12 3.5 2.5 20h19zM12 10v4M12 17h.01',
   bad: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9 9l6 6M15 9l-6 6',
   tip: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z',
-} as const;
+};
 
-export const calloutIcon = (tone: keyof typeof iconPaths) => `<svg class="callout-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${iconPaths[tone]}"></path></svg>`;
+export const calloutIcon = (tone: CalloutTone) => `<svg class="callout-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${iconPaths[tone]}"></path></svg>`;
 
-const percent = new Intl.NumberFormat('es', { style: 'percent', maximumFractionDigits: 1 });
-
-/** A meter as its label, its share as a percentage and a bar drawn as SVG, which screen readers skip because the text already says it. */
+// The bar is aria-hidden because the text already says the share.
 export function renderMeter(value: number, max: number, label: string): string {
   const share = Math.min(1, Math.max(0, value / max));
   const width = String(Math.round(share * 10000) / 100);
@@ -164,16 +173,16 @@ export function renderTree(text: string, attributes: Iterable<readonly [string, 
   const entry = ({ line, children }: Branch): string => {
     const [name, ...note] = line.split(/\s+#\s*/);
     const label = name!.endsWith('/') || children.length ? `<span class="tree-folder">${escapeText(name!)}</span>` : escapeText(name!);
-    const remark = note.length ? `<span class="tree-note">${escapeText(note.join(' # '))}</span>` : '';
+    const remark = note.join(' # ') ? `<span class="tree-note">${escapeText(note.join(' # '))}</span>` : '';
     return `<li>${label}${remark}${children.length ? list(children) : ''}</li>`;
   };
   const list = (branches: Branch[]) => `<ul>${branches.map(entry).join('')}</ul>`;
   return tag('div', [['class', 'tree'], ...attributes], root.children.length ? list(root.children) : '');
 }
 
-/** An id for a heading from its text: lowercase letters, digits and hyphens without accents, starting with a letter. */
+// An id must start with a letter and hold at most 64 characters, so the slug leaves room for the prefix and a counter that keeps it unique.
 export function slug(text: string): string {
-  const base = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 56).replace(/-+$/, '');
+  const base = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48).replace(/-+$/, '');
   return /^[a-z]/.test(base) ? base : `seccion${base ? `-${base}` : ''}`;
 }
 

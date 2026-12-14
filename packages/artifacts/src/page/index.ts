@@ -176,7 +176,7 @@ function render(nodes: Node[], context: PageContext, content: Content = 'flow'):
   }).join('');
 }
 
-/** The CSS the elements of a page need beyond the design's stylesheet, in the order the page first uses them. */
+/** The CSS the elements of a page need beyond the design's stylesheet. */
 function stylesOf(nodes: Node[], used = new Set<Style>(), content: Content = 'flow'): Set<Style> {
   for (const node of nodes) {
     if (node.kind !== 'element') continue;
@@ -188,6 +188,8 @@ function stylesOf(nodes: Node[], used = new Set<Style>(), content: Content = 'fl
   return used;
 }
 
+const shownText = (nodes: Node[]): string => nodes.map((node) => node.kind === 'text' ? node.text : node.kind === 'element' && node.name !== 'svg' ? shownText(node.children) : '').join('');
+
 const elementsOf = (nodes: Node[]): Element[] => nodes.flatMap((node) => node.kind === 'element' ? [node, ...elementsOf(node.children)] : []);
 
 /** Gives every h2 an id, keeping the one its author wrote, and lists them for a table of contents. Only a page that holds a <toc> takes the ids, so any other page serves as before. */
@@ -196,15 +198,14 @@ function anchorHeadings(nodes: Node[]): Heading[] {
   if (!all.some(({ name }) => name === 'toc')) return [];
   const taken = new Set(all.flatMap(({ attributes }) => attributes.filter(({ name }) => name === 'id').map(({ value }) => value)));
   return all.filter(({ name }) => name === 'h2').map((heading) => {
-    const text = textOf(heading.children).replace(/\s+/g, ' ').trim();
+    const text = shownText(heading.children).replace(/\s+/g, ' ').trim();
     const written = heading.attributes.find(({ name }) => name === 'id');
-    if (written && !globalAttributes.id!(written.value, contextOf([]), () => '')) return { id: written.value, text };
+    if (written) return { id: written.value, text };
     const base = slug(text);
     let id = base;
     for (let count = 2; taken.has(id); count++) id = `${base}-${count}`;
     taken.add(id);
-    if (written) written.value = id;
-    else heading.attributes.push({ name: 'id', value: id, at: heading.at });
+    heading.attributes.push({ name: 'id', value: id, at: heading.at });
     return { id, text };
   });
 }
@@ -219,7 +220,7 @@ function draw(snapshot: Pick<Snapshot, 'content' | 'files'>) {
 export const expandPage = (snapshot: Pick<Snapshot, 'content' | 'files'>) => draw(snapshot).html;
 
 /**
- * The whole document of a page: its source expanded into plain HTML with the design's stylesheet, its theme's colors, fonts and type, the code stylesheet when it holds a code block, and the images it names inlined, and no script.
+ * The whole document of a page: its source expanded into plain HTML with the design's stylesheet, its theme's colors, fonts and type, the CSS of the components it uses, and the images it names inlined, and no script.
  * A page that stored a direction renders with it as before themes existed; one with neither a theme nor a direction takes the default theme.
  * `theme` is the panel's theme and becomes `data-theme` on the root; without it the page follows the viewer's system appearance.
  */

@@ -1,5 +1,5 @@
 import { accents, grounds, pageThemes, shapes, type Direction, type Snapshot, type Theme } from '@yargote/artifacts-contracts';
-import { pagePaints } from '@yargote/artifacts-contracts/page';
+import { pageCalloutTones, pagePaints } from '@yargote/artifacts-contracts/page';
 import { sha256Hex } from '@yargote/artifacts-contracts/serialization';
 import { typeScale } from '@artifacts/palette';
 import { darkRule } from '../panel/theme.ts';
@@ -262,7 +262,7 @@ const everyCodeStyle = [
 ];
 const highlighted = renderCode({ code: 'const a = 1;', lang: 'ts', lines: true });
 
-const componentStyles = Object.values(components).filter((value) => typeof value === 'string');
+const componentStyles = [...Object.values(components).filter((value) => typeof value === 'string'), ...pageCalloutTones.map(components.calloutIcon), components.renderMeter(1, 3, 'a'), components.renderTree('a/\n  b  # c', []), components.renderToc([{ id: 'a', text: 'A' }], [])];
 
-/** Names the stylesheet, the palettes, type pairings, themes, shapes, code styles, the highlighter's markup, the component styles and the font faces every page renders with, so an export records which design baked it. */
+/** Names the stylesheet, the palettes, type pairings, themes, shapes, code styles, the highlighter's markup, the component styles and markup, and the font faces every page renders with, so an export records which design baked it. */
 export const designVersion = sha256Hex(JSON.stringify([pageDesign.stylesheet, everyCodeStyle, highlighted, componentStyles, everyDirectionStyle, everyThemeStyle, themeRules, bandRule('.band'), pairings, everyDirectionShape, themeLooks, pageDesign.faces.map(({ family, style, weight, sha256 }) => [family, style, weight, sha256])])).slice(0, 12);
