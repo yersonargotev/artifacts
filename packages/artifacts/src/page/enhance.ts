@@ -1,5 +1,7 @@
 // The platform's enhancement of a page, built into ./enhancement.ts by pnpm page:enhancement. It runs only on the Chrome path, after the server drew the page in full, and it only adds behavior to that markup: a page without it reads the same.
 
+import { figure, sortOrder } from './sort.ts';
+
 const css = [
   '.table-filter{display:block;width:min(100%,320px);box-sizing:border-box;margin-bottom:8px;padding:8px 12px;font:14px/1.4 var(--f-body);color:var(--fg);background:var(--page);border:1px solid var(--line-strong);border-radius:min(var(--radius),8px)}',
   '.table-filter::placeholder{color:var(--muted);opacity:1}',
@@ -16,6 +18,10 @@ const css = [
   '.code-copy:hover{color:var(--fg)}',
   '@media (hover:hover) and (pointer:fine){.code:not(:hover,:focus-within) .code-copy{opacity:0}}',
   '.chart-tip{position:absolute;z-index:1;pointer-events:none;transform:translate(-50%,calc(-100% - 12px));padding:6px 8px;font:500 12px/1.35 var(--f-body);white-space:nowrap;color:var(--page);background:var(--fg);border-radius:min(var(--radius),6px)}',
+  '.chart-points{position:absolute;inset:0;pointer-events:none}',
+  '.chart-point{position:absolute;border-radius:50%}',
+  '.chart.bar .chart-point{border-radius:min(var(--radius),4px)}',
+  '.chart-point:focus-visible{outline:2px solid var(--accent);outline-offset:2px}',
   '.tabs[data-enhanced]>.tab{border-top:0}',
   '.tabs[data-enhanced]>.tab[hidden],.tabs[data-enhanced] .tab-label{display:none}',
   '.tab-list{display:flex;gap:4px;overflow-x:auto;padding:0 calc(var(--box-pad) - 12px);border-bottom:1px solid var(--line);scrollbar-width:none}',
@@ -52,29 +58,6 @@ function freshId(prefix: string) {
 }
 
 const folded = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-const collator = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
-
-/**
- * The first figure in a cell, in Spanish (1.234,5) or English (1,234.5) notation. A lone mark before exactly three digits groups them, as in 120.000, and a space groups only three digits.
- * A run that is not a figure, such as the version 1.2.10, reads as no number, so the cell sorts as text.
- */
-function figure(text: string): number {
-  const match = /[-−]?\d+(?:[.,]\d+|\s\d{3}(?!\d))*/.exec(text);
-  if (!match) return Number.NaN;
-  const token = match[0].replace(/\s/g, '').replace('−', '-');
-  const marks = new Set(token.match(/[.,]/g));
-  const last = token.search(/[.,]\d*$/);
-  const single = token.indexOf(token[last]!) === last;
-  const decimal = last !== -1 && (marks.size === 2 || (single && token.length - last - 1 !== 3)) ? last : -1;
-  const groups = (decimal === -1 ? token : token.slice(0, decimal)).split(/[.,]/);
-  if (groups.slice(1).some((group) => group.length !== 3)) return Number.NaN;
-  return Number(groups.join('') + (decimal === -1 ? '' : '.' + token.slice(decimal + 1)));
-}
-
-function compareCells(left: string, right: string) {
-  const [a, b] = [figure(left), figure(right)];
-  return (Number.isFinite(a) && Number.isFinite(b) ? a - b : 0) || collator.compare(left, right);
-}
 
 function enhanceTable(table: HTMLTableElement) {
   const head = table.tHead?.rows;
@@ -84,8 +67,6 @@ function enhanceTable(table: HTMLTableElement) {
   const rows = [...body.rows];
   const plain = (cell: HTMLTableCellElement) => cell.colSpan === 1 && cell.rowSpan === 1;
   if (!headers.every((cell) => cell.tagName === 'TH' && plain(cell)) || !rows.every((row) => row.cells.length === headers.length && [...row.cells].every(plain))) return;
-  const original = new Map(rows.map((row, index) => [row, index]));
-
   for (const header of headers) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -101,10 +82,8 @@ function enhanceTable(table: HTMLTableElement) {
       const direction = header.getAttribute('aria-sort') === 'ascending' ? 'descending' : 'ascending';
       for (const other of headers) other.removeAttribute('aria-sort');
       header.setAttribute('aria-sort', direction);
-      const column = header.cellIndex;
-      const sign = direction === 'ascending' ? 1 : -1;
-      const text = (row: HTMLTableRowElement) => row.cells[column]!.textContent!.trim();
-      body.append(...[...body.rows].sort((a, b) => sign * compareCells(text(a), text(b)) || original.get(a)! - original.get(b)!));
+      const cells = rows.map((row) => row.cells[header.cellIndex]!.textContent!.trim());
+      body.append(...sortOrder(cells, direction === 'ascending' ? 1 : -1).map((index) => rows[index]!));
       announce('Ordenada por ' + button.textContent!.trim() + ', ' + (direction === 'ascending' ? 'ascendente' : 'descendente'));
     });
   }
@@ -151,9 +130,11 @@ function enhanceCode(block: HTMLElement) {
   button.type = 'button';
   button.className = 'code-copy';
   button.textContent = 'Copiar';
+  // A diff block copies the code it results in: its context and added lines, without the removed lines.
+  const source = () => block.classList.contains('diff') ? [...code.querySelectorAll('.th-line:not(.th-line--deleted)')].map((line) => line.textContent).join('\n') : code.textContent!;
   let reset: ReturnType<typeof setTimeout> | undefined;
   button.addEventListener('click', () => {
-    const copied = copy(code.textContent!);
+    const copied = copy(source());
     button.textContent = copied ? 'Copiado' : 'No se pudo copiar';
     announce(copied ? 'Código copiado' : 'No se pudo copiar el código');
     clearTimeout(reset);
@@ -173,11 +154,19 @@ function enhanceChart(chart: HTMLElement) {
   chart.append(tip);
   const values = rows.map((row) => Math.max(0, figure(row[1] ?? '') || 0));
   const total = values.reduce((sum, value) => sum + value, 0);
+  const kind = chart.classList.contains('bar') ? 'bar' : chart.classList.contains('donut') ? 'donut' : 'line';
+  const describe = (row: string[]) => row[0] + ': ' + row.slice(1).join(' · ');
+  const show = (index: number, x: number, y: number) => {
+    tip.textContent = describe(rows[index]!);
+    tip.style.left = x + 'px';
+    tip.style.top = y + 'px';
+    tip.hidden = false;
+  };
 
   // A bar chart stacks its rows from the top, a donut runs clockwise from twelve o'clock, and any other chart spreads its points over equal columns.
   function pointAt(x: number, y: number, box: DOMRect): number | undefined {
-    if (chart.classList.contains('bar')) return Math.floor((y / box.height) * rows.length);
-    if (!chart.classList.contains('donut')) return Math.floor((x / box.width) * rows.length);
+    if (kind === 'bar') return Math.floor((y / box.height) * rows.length);
+    if (kind === 'line') return Math.floor((x / box.width) * rows.length);
     const [dx, dy] = [x - box.width / 2, y - box.height / 2];
     const distance = Math.hypot(dx, dy) / box.width;
     if (!total || distance < 0.28 || distance > 0.5) return undefined;
@@ -187,18 +176,65 @@ function enhanceChart(chart: HTMLElement) {
     return index === -1 ? values.length - 1 : index;
   }
 
+  /** Where a point sits in the marks, in pixels from their top left corner: a bar's whole row, or a small square around a line point or the middle of a donut slice. */
+  function pointBox(index: number, box: DOMRect) {
+    if (kind === 'bar') {
+      const track = marks!.querySelectorAll('.chart-track')[index]!.getBoundingClientRect();
+      return { x: track.left - box.left, y: track.top - box.top, width: track.width, height: track.height };
+    }
+    let [x, y] = [0, 0];
+    if (kind === 'line') {
+      const point = marks!.querySelector<SVGPolylineElement>('.chart-line')!.points.getItem(index);
+      const view = marks!.viewBox.baseVal;
+      [x, y] = [(point.x / view.width) * box.width, (point.y / view.height) * box.height];
+    } else {
+      const turn = 2 * Math.PI * (values.slice(0, index).reduce((sum, value) => sum + value, 0) + values[index]! / 2) / (total || 1);
+      const radius = (box.width * 46) / 120;
+      [x, y] = [box.width / 2 + radius * Math.sin(turn), box.height / 2 - radius * Math.cos(turn)];
+    }
+    return { x: x - 8, y: y - 8, width: 16, height: 16 };
+  }
+
   marks.addEventListener('pointermove', (event) => {
     const box = marks.getBoundingClientRect();
     const index = pointAt(event.clientX - box.left, event.clientY - box.top, box);
-    const row = index === undefined ? undefined : rows[Math.min(rows.length - 1, Math.max(0, index))];
-    if (!row) { tip.hidden = true; return; }
-    tip.textContent = row[0] + ': ' + row.slice(1).join(' · ');
+    if (index === undefined) { tip.hidden = true; return; }
     const frame = chart.getBoundingClientRect();
-    tip.style.left = event.clientX - frame.left + 'px';
-    tip.style.top = event.clientY - frame.top + 'px';
-    tip.hidden = false;
+    show(Math.min(rows.length - 1, Math.max(0, index)), event.clientX - frame.left, event.clientY - frame.top);
   });
   marks.addEventListener('pointerleave', () => { tip.hidden = true; });
+
+  const layer = document.createElement('div');
+  layer.className = 'chart-points';
+  layer.setAttribute('role', 'group');
+  layer.setAttribute('aria-label', marks.getAttribute('aria-label') ?? '');
+  const points = rows.map((row, index) => {
+    const point = document.createElement('span');
+    point.className = 'chart-point';
+    point.tabIndex = index ? -1 : 0;
+    point.setAttribute('role', 'img');
+    point.setAttribute('aria-label', describe(row));
+    point.addEventListener('focus', () => {
+      for (const other of points) other.tabIndex = other === point ? 0 : -1;
+      const frame = chart.getBoundingClientRect();
+      const box = marks.getBoundingClientRect();
+      const { x, y, width, height } = pointBox(index, box);
+      const [left, top] = [box.left - frame.left + x, box.top - frame.top + y];
+      Object.assign(point.style, { left: left + 'px', top: top + 'px', width: width + 'px', height: height + 'px' });
+      show(index, left + width / 2, top + height / 2);
+    });
+    point.addEventListener('blur', () => { tip.hidden = true; });
+    point.addEventListener('keydown', (event) => {
+      const last = points.length - 1;
+      const target = { ArrowRight: index + 1, ArrowDown: index + 1, ArrowLeft: index - 1, ArrowUp: index - 1, Home: 0, End: last }[event.key];
+      if (target === undefined) return;
+      event.preventDefault();
+      points[Math.min(last, Math.max(0, target))]!.focus();
+    });
+    return point;
+  });
+  layer.append(...points);
+  chart.append(layer);
 }
 
 function enhanceTabs(tabs: HTMLElement) {

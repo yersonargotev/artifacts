@@ -276,6 +276,7 @@ test('the common attributes take only their values, and each component rejects o
 test('a page carries the CSS of a component only when it uses it, so a page without the new components serves as before', async () => {
   const plain = document('<panel><p>Uno</p></panel>');
   for (const style of [componentStyles.cardStyle, componentStyles.toneStyle, componentStyles.variantStyle, componentStyles.spanStyle, componentStyles.tocStyle]) assert.equal(plain.includes(style), false);
+  assert.equal(plain.includes('position:sticky'), false, 'only a page with a toc carries the sticky toc rule');
   const used = document('<toc></toc><h2>A</h2><grid><card title="B" variant="subtle">C</card><card title="D">E</card></grid>');
   for (const style of [componentStyles.tocStyle, componentStyles.toneStyle, componentStyles.cardStyle, componentStyles.variantStyle]) assert.equal(used.split(style).length, 2, 'each style once');
   assert.equal(used.includes(componentStyles.spanStyle), false);
