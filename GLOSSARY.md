@@ -13,7 +13,7 @@ An artifact whose content is the value and whose look comes from the platform, s
 _Avoid_: Wiki entry, note
 
 **Theme**:
-The named look of a page or Markdown, `catppuccin` by default, with an accent and a shape that it validates. The platform turns it into colors, fonts and shapes in both appearances.
+The named look of a page or Markdown, `catppuccin` by default or one of the alternative themes `editorial`, `technical`, `modern`, `bold` and `elegant` when the user asks for one, with an accent and a shape that it validates. The platform turns it into colors, fonts and shapes in both appearances.
 _Avoid_: Direction, style, skin
 
 **Enhancement**:
