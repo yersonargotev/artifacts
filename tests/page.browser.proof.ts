@@ -6,8 +6,8 @@ import { pathToFileURL } from 'node:url';
 import { eq } from 'drizzle-orm';
 import { strFromU8, unzipSync } from 'fflate';
 import { chromium, type BrowserContext, type Frame, type Page } from 'playwright';
-import { markdownPolicy, markdownPreviewSandbox, supportsInteractiveHtml } from '../apps/publication/src/document.ts';
-import { defaultTheme, palette, themePalette } from '../packages/artifacts/src/page/index.ts';
+import { enhancedPagePolicy, enhancedPageSandbox, markdownPolicy, markdownPreviewSandbox, supportsInteractiveHtml } from '../apps/publication/src/document.ts';
+import { defaultTheme, enhancementScript, enhancementSource, palette, themePalette } from '../packages/artifacts/src/page/index.ts';
 import { revisionMetadata } from '../packages/artifacts/src/revision.ts';
 import type { Direction, Snapshot } from '../packages/contracts/src/index.ts';
 import { canonicalJson, sha256 } from '../packages/contracts/src/serialization.ts';
@@ -37,7 +37,8 @@ const page: Snapshot = {
 <toc></toc>
 <section><h2>Resumen</h2><p>El recorrido salió de <strong>Medellín</strong> el sábado. La <code>represa</code> cierra a las seis.</p>
 <note><p><strong>Nota.</strong> Reservar la lancha con un día de anticipación.</p></note><note tone="warn"><p><strong>Cuidado.</strong> El parqueadero se llena antes de las diez.</p></note></section>
-<section id="gastos"><h2>Gastos</h2><table><caption>Gastos por persona</caption><thead><tr><th scope="col">Día</th><th scope="col">Concepto</th><th scope="col">Total</th></tr></thead><tbody><tr><td>Sábado</td><td>Transporte y almuerzo en la plaza principal</td><td>120 000</td></tr><tr><td>Domingo</td><td>Lancha y entrada a la piedra</td><td>85 000</td></tr></tbody></table></section>
+<section id="gastos"><h2>Gastos</h2><table><caption>Gastos por persona</caption><thead><tr><th scope="col">Día</th><th scope="col">Concepto</th><th scope="col">Total</th></tr></thead><tbody><tr><td>Sábado</td><td>Transporte y almuerzo en la plaza principal</td><td>120 000</td></tr><tr><td>Domingo</td><td>Lancha y entrada a la piedra</td><td>85 000</td></tr><tr><td>Lunes</td><td>Desayuno en el pueblo</td><td>18 500</td></tr><tr><td>Martes</td><td>Museo de la represa</td><td>30 000</td></tr><tr><td>Miércoles</td><td>Café y postres</td><td>9 000</td></tr><tr><td>Jueves</td><td>Taxi a la terminal</td><td>12 000</td></tr></tbody></table>
+<chart type="bar" label="Gasto por día" unit="COP"><data value="120000">Sábado</data><data value="85000">Domingo</data><data value="18500">Lunes</data></chart></section>
 <figure><img src="images/chart.svg" alt="Gasto por día" width="640" height="240"><figcaption>Figura 1. Gasto por día.</figcaption></figure>
 <code lang="ts" filename="gastos.ts" lines highlight="2">const total: number = 120000 + 85000;
 const porPersona = total / 4;</code>
@@ -74,7 +75,7 @@ function inspect() {
     return rgba(getComputedStyle(document.documentElement).backgroundColor);
   };
   const contrast: Record<string, number> = {};
-  for (const selector of ['header p', 'h1', 'h2', 'p', 'strong', 'code', '.note p', '.note.warn p', 'caption', 'th', 'td', 'figcaption', 'li', 'summary', 'a', 'footer p', '.code figcaption', '.code .th-token', '.card h3', '.card-eyebrow', '.card-meta', '.card .pill', '.callout-title', '.callout p', '.tab-label', '.toc a']) {
+  for (const selector of ['header p', 'h1', 'h2', 'p', 'strong', 'code', '.note p', '.note.warn p', 'caption', 'th', 'td', 'figcaption', 'li', 'summary', 'a', 'footer p', '.code figcaption', '.code .th-token', '.card h3', '.card-eyebrow', '.card-meta', '.card .pill', '.callout-title', '.callout p', '.tab-label', '.toc a', '[role=tab]', '[role=tab][aria-selected=true]', '.sort', '.table-filter', '.code-copy']) {
     const ratios = Array.from(document.querySelectorAll(selector), (element) => {
       const [a, b] = [luminance(rgba(getComputedStyle(element).color)), luminance(surface(element))].sort((x, y) => y - x);
       return (a! + 0.05) / (b! + 0.05);
@@ -101,24 +102,28 @@ function inspect() {
       return Math.round(content.getBoundingClientRect().top - label.getBoundingClientRect().bottom);
     }),
     shown: ['.card', '.callout', '.tabs > .tab'].map((selector) => Array.from(document.querySelectorAll(selector)).filter((element) => element.getClientRects().length).map((element) => element.querySelector('h3, .callout-title')?.textContent)),
+    enhancement: { tabs: Array.from(document.querySelectorAll('[role=tab]'), (tab) => tab.textContent), sortable: document.querySelectorAll('th[data-sortable]').length, filters: document.querySelectorAll('.table-filter').length, copy: document.querySelectorAll('.code-copy').length, tips: document.querySelectorAll('.chart-tip').length },
     contrast,
   };
 }
 type Seen = ReturnType<typeof inspect>;
 
-function assertReadable(seen: Seen, theme: typeof themes[number], label: string) {
+const enhancement = { tabs: ['Ida', 'Regreso', 'Pago'], sortable: 3, filters: 1, copy: 1, tips: 1 };
+const noEnhancement = { tabs: [], sortable: 0, filters: 0, copy: 0, tips: 0 };
+
+function assertReadable(seen: Seen, theme: typeof themes[number], label: string, enhanced: boolean) {
   assert.equal(seen.background, backgrounds[theme], `${label} paints the ${theme} background`);
   assert.match(seen.heading, /^"?Inter"?/, `${label} sets headings in the theme's display face`);
   for (const face of ['Inter normal', 'JetBrains Mono normal']) assert(seen.fonts.includes(`${face} loaded`), `${label} loads ${face}`);
   assert.deepEqual(seen.fonts.filter((face) => face.endsWith(' error')), [], `${label} loads every face it embeds without error`);
   assert.deepEqual(seen.images, [640], `${label} shows the attached image`);
   assert.deepEqual(seen.code, { language: 'ts', tokens: 6, marked: 1, numbered: '"1"' }, `${label} shows the TypeScript block highlighted, numbered and with its second line marked`);
-  assert.equal(seen.scripts, 0, `${label} runs no script`);
   assert(seen.overflow <= 0, `${label} has no horizontal overflow (${seen.overflow}px)`);
   assert.deepEqual(seen.links, [['#resumen', '', ''], ['#gastos-2', '', ''], ['#plan', '', ''], ['https://example.com/guatape', '_blank', 'noopener noreferrer'], ['#gastos', '', '']], `${label} opens a web link in a new tab and keeps a fragment in the page`);
   assert.deepEqual(seen.toc, [['Resumen', '#resumen', true], ['Gastos', '#gastos-2', true], ['Plan', '#plan', true]], `${label} lists every h2 in the table of contents, linked to its heading`);
-  assert.deepEqual(seen.shown, [['Lancha'], ['Lluvia'], ['Ida', 'Regreso', 'Pago']], `${label} shows the card, the callout and every tab as a titled section without a script`);
-  for (const gap of seen.tabGaps) assert(gap >= 12 && gap <= 16, `${label} puts each tab label on its own line, 12 px above its block, text or inline content (gaps ${seen.tabGaps.join(', ')})`);
+  assert.deepEqual(seen.shown, [['Lancha'], ['Lluvia'], enhanced ? ['Ida'] : ['Ida', 'Regreso', 'Pago']], enhanced ? `${label} shows the card, the callout and the first tab` : `${label} shows the card, the callout and every tab as a titled section without a script`);
+  if (!enhanced) for (const gap of seen.tabGaps) assert(gap >= 12 && gap <= 16, `${label} puts each tab label on its own line, 12 px above its block, text or inline content (gaps ${seen.tabGaps.join(', ')})`);
+  assert.deepEqual(seen.enhancement, enhanced ? enhancement : noEnhancement, `${label} ${enhanced ? 'is enhanced' : 'is the static page'}`);
   for (const [selector, ratio] of Object.entries(seen.contrast)) assert(ratio >= 4.5, `${label} ${selector} contrast ${ratio} is below 4.5`);
 }
 
@@ -132,6 +137,77 @@ async function framed(page: Page, selector: string): Promise<Frame> {
   await frame.evaluate(keepNames);
   await frame.evaluate(() => document.fonts.ready.then(() => undefined));
   return frame;
+}
+
+const staticOf = (html: string) => html.replace(`<meta http-equiv="Content-Security-Policy" content="script-src ${enhancementSource}">`, '').replace(`<script>${enhancementScript}</script>`, '');
+
+/** Uses every behavior the enhancement adds, by pointer and by keyboard, and reads the ARIA state a screen reader gets. */
+async function exercise(page: Page, selector: string, label: string, shot: string) {
+  const frame = await framed(page, selector);
+  const table = frame.getByRole('table', { name: 'Gastos por persona' });
+  const header = (name: string) => table.getByRole('columnheader', { name });
+  const column = (index: number) => table.locator(`tbody tr:not([hidden]) td:nth-child(${index})`).allTextContents();
+  await header('Total').getByRole('button').click();
+  assert.equal(await header('Total').getAttribute('aria-sort'), 'ascending', `${label}: a click sorts by Total ascending`);
+  assert.deepEqual(await column(3), ['9 000', '12 000', '18 500', '30 000', '85 000', '120 000'], `${label}: Total sorts by value`);
+  await header('Total').getByRole('button').press('Enter');
+  assert.equal(await header('Total').getAttribute('aria-sort'), 'descending', `${label}: Enter on the sorted header reverses it`);
+  assert.deepEqual(await column(3), ['120 000', '85 000', '30 000', '18 500', '12 000', '9 000']);
+  await header('Día').getByRole('button').press('Space');
+  assert.deepEqual([await header('Día').getAttribute('aria-sort'), await header('Total').getAttribute('aria-sort')], ['ascending', null], `${label}: Space sorts by another column and clears the first`);
+  assert.deepEqual(await column(1), ['Domingo', 'Jueves', 'Lunes', 'Martes', 'Miércoles', 'Sábado']);
+  const filter = frame.getByRole('searchbox', { name: 'Filtrar Gastos por persona' });
+  await filter.fill('lancha');
+  assert.deepEqual(await column(1), ['Domingo'], `${label}: the filter keeps the rows that hold its text`);
+  assert.equal(await frame.getByRole('status').textContent(), '1 de 6 filas', `${label}: the filter says how many rows it shows`);
+  await filter.fill('miercoles');
+  assert.deepEqual(await column(1), ['Miércoles'], `${label}: the filter ignores accents`);
+  await filter.fill('');
+  assert.equal((await column(1)).length, 6);
+
+  await frame.locator('figure.code').hover();
+  const copy = frame.getByRole('button', { name: 'Copiar' });
+  await copy.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'const total: number = 120000 + 85000;\nconst porPersona = total / 4;', `${label}: the copy button copies the code without its line numbers`);
+  assert.equal(await frame.locator('.code-copy').textContent(), 'Copiado');
+
+  const tabs = frame.getByRole('tablist').getByRole('tab');
+  assert.deepEqual(await tabs.allTextContents(), ['Ida', 'Regreso', 'Pago']);
+  assert.equal(await frame.locator('.tab-label:visible').count(), 0, `${label}: the enhanced tabs hide the static tab labels`);
+  assert.equal(await frame.getByRole('tab', { selected: true }).textContent(), 'Ida', `${label}: the first tab starts selected`);
+  assert(await frame.getByRole('tabpanel', { name: 'Ida' }).getByText('Bus de las seis.').isVisible());
+  assert(!await frame.getByText('Bus de las cuatro.').isVisible(), `${label}: only the selected panel shows`);
+  await tabs.first().focus();
+  await page.keyboard.press('ArrowRight');
+  assert.deepEqual(await frame.evaluate(() => [document.activeElement?.textContent, document.activeElement?.getAttribute('aria-selected')]), ['Regreso', 'true'], `${label}: ArrowRight moves focus and selection to the next tab`);
+  assert(await frame.getByRole('tabpanel', { name: 'Regreso' }).getByText('Bus de las cuatro.').isVisible());
+  await page.keyboard.press('Home');
+  assert.equal(await frame.getByRole('tab', { selected: true }).textContent(), 'Ida', `${label}: Home selects the first tab`);
+  await tabs.nth(1).click();
+  assert.equal(await frame.getByRole('tab', { selected: true }).textContent(), 'Regreso', `${label}: a click selects a tab`);
+
+  const marks = frame.locator('.chart.bar svg.chart-marks');
+  await marks.scrollIntoViewIfNeeded();
+  const box = (await marks.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const tip = frame.locator('.chart.bar .chart-tip');
+  await tip.waitFor({ state: 'visible' });
+  assert.equal(await tip.textContent(), 'Domingo: 85.000 COP', `${label}: hovering the middle bar shows its value`);
+  await (await page.locator(selector).elementHandle())!.screenshot({ path: shot.replace('.png', '-tooltip.png') });
+  await page.mouse.move(0, 0);
+
+  const toc = frame.getByRole('navigation', { name: 'Contenido' });
+  const current = () => frame.evaluate(() => Array.from(document.querySelectorAll('nav.toc a[aria-current]'), (link) => link.textContent));
+  await frame.evaluate(() => document.getElementById('gastos-2')!.scrollIntoView());
+  await frame.waitForFunction(() => document.querySelector('nav.toc a[aria-current]')?.textContent === 'Gastos');
+  assert.deepEqual(await current(), ['Gastos'], `${label}: the table of contents marks the section in view`);
+  await frame.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await frame.waitForFunction(() => document.querySelector('nav.toc a[aria-current]')?.textContent === 'Plan');
+  assert.deepEqual(await current(), ['Plan'], `${label}: at the end of the page the last section is current`);
+  assert.equal(await toc.getByRole('link', { name: 'Plan' }).getAttribute('aria-current'), 'location');
+  await (await page.locator(selector).elementHandle())!.screenshot({ path: shot });
+  await frame.evaluate(() => scrollTo(0, 0));
 }
 
 function watch(page: Page, errors: string[]) {
@@ -167,41 +243,47 @@ try {
   for (const [agent, userAgent] of Object.entries(agents)) {
     for (const theme of themes) {
       for (const width of widths) {
-        context = await browser.newContext({ storageState: state, viewport: { width, height: 900 }, colorScheme: theme, ...(userAgent ? { userAgent } : {}) });
+        const enhanced = agent === 'chrome';
+        context = await browser.newContext({ storageState: state, viewport: { width, height: 900 }, colorScheme: theme, permissions: ['clipboard-read', 'clipboard-write'], ...(userAgent ? { userAgent } : {}) });
         await context.addCookies([{ name: 'panel_theme', value: theme, url: app.dashboard }]);
         const errors: string[] = [];
         const view = await context.newPage();
         const documents = watch(view, errors);
 
         await view.goto(`${app.dashboard}/artifacts/${created.artifactId}`);
-        assert.equal(await view.locator('iframe.preview').getAttribute('sandbox'), markdownPreviewSandbox, 'the panel frames a page with the Markdown sandbox');
+        assert.equal(await view.locator('iframe.preview').getAttribute('sandbox'), enhanced ? enhancedPageSandbox : markdownPreviewSandbox, `the panel frames a page with the Markdown sandbox${enhanced ? ' plus allow-scripts' : ''}`);
         const panel = await framed(view, 'iframe.preview');
         const panelSeen = await panel.evaluate(inspect);
         assert.equal(panelSeen.theme, theme, 'the panel renders the page in its own theme');
-        assertReadable(panelSeen, theme, `panel ${agent} ${theme} ${width}`);
+        assertReadable(panelSeen, theme, `panel ${agent} ${theme} ${width}`, enhanced);
+        assert.equal(panelSeen.scripts, enhanced ? 1 : 0);
         const panelDocument = documents.find(({ url }) => url.includes('/preview'))!;
-        assert.equal(panelDocument.headers['content-security-policy'], markdownPolicy);
+        assert.equal(panelDocument.headers['content-security-policy'], enhanced ? enhancedPagePolicy : markdownPolicy);
         assert.equal(panelDocument.headers['connection-allowlist'], undefined);
         served[`panel ${agent} ${theme}`] = await panelDocument.body;
         await view.screenshot({ path: join(evidence, `panel-${agent}-${theme}-${width}.png`) });
         await (await view.locator('iframe.preview').elementHandle())!.screenshot({ path: join(evidence, `panel-frame-${agent}-${theme}-${width}.png`) });
         observations[`panel ${agent} ${theme} ${width}`] = panelSeen;
+        if (enhanced) await exercise(view, 'iframe.preview', `panel ${theme} ${width}`, join(evidence, `enhanced-panel-${theme}-${width}.png`));
 
         documents.length = 0;
         await view.goto(publicationUrl);
-        assert.equal(await view.locator('main > iframe').getAttribute('sandbox'), markdownPreviewSandbox, 'the publication frames a page with the Markdown sandbox');
+        assert.equal(await view.locator('main > iframe').getAttribute('sandbox'), enhanced ? enhancedPageSandbox : markdownPreviewSandbox, `the publication frames a page with the Markdown sandbox${enhanced ? ' plus allow-scripts' : ''}`);
         assert.equal(await view.getByRole('link', { name: 'Código' }).count(), 0, 'a page offers no source view');
         const publication = await framed(view, 'main > iframe');
         const publicationSeen = await publication.evaluate(inspect);
         assert.equal(publicationSeen.theme, null, 'outside the panel the page follows the system appearance');
-        assertReadable(publicationSeen, theme, `publication ${agent} ${theme} ${width}`);
+        assertReadable(publicationSeen, theme, `publication ${agent} ${theme} ${width}`, enhanced);
+        assert.equal(publicationSeen.scripts, enhanced ? 1 : 0);
         const publicationDocument = documents.find(({ url }) => url.endsWith('/content'))!;
-        assert.equal(publicationDocument.headers['content-security-policy'], markdownPolicy);
+        assert.equal(publicationDocument.headers['content-security-policy'], enhanced ? enhancedPagePolicy : markdownPolicy);
         assert.equal(publicationDocument.headers['connection-allowlist'], undefined);
         served[`publication ${agent}`] = await publicationDocument.body;
         await view.screenshot({ path: join(evidence, `publication-${agent}-${theme}-${width}.png`) });
-        await (await view.locator('main > iframe').elementHandle())!.screenshot({ path: join(evidence, `publication-frame-${agent}-${theme}-${width}.png`) });
         observations[`publication ${agent} ${theme} ${width}`] = publicationSeen;
+        // A screenshot of this out-of-process frame leaves headless Chromium routing later clicks in it below their target, so the frame is captured after the clicks.
+        if (enhanced) await exercise(view, 'main > iframe', `publication ${theme} ${width}`, join(evidence, `enhanced-publication-${theme}-${width}.png`));
+        await (await view.locator('main > iframe').elementHandle())!.screenshot({ path: join(evidence, `publication-frame-${agent}-${theme}-${width}.png`) });
 
         assert.deepEqual(errors, [], `${agent} ${theme} ${width} logs no error`);
         await context.close();
@@ -209,12 +291,16 @@ try {
       }
     }
   }
-  for (const theme of themes) assert.equal(served[`panel inert ${theme}`], served[`panel chrome ${theme}`], `the panel serves the same ${theme} page to Chrome and to an inert browser`);
-  assert.equal(served['publication inert'], served['publication chrome'], 'the publication serves the same page to Chrome and to an inert browser');
-  checks.push('the panel detail and the publication render the page with its display and body faces loaded, its image shown, its TypeScript code block highlighted on the server with numbered and marked lines, its table of contents, card, callout and stacked tabs with each label on its own line above block, text or inline content, no script, no horizontal overflow, and text contrast of at least 4.5, in light and dark, at 375 and 1280 px, in Chrome and inert');
+  for (const theme of themes) {
+    assert.equal(served[`panel inert ${theme}`], staticOf(served[`panel chrome ${theme}`]!), `the panel serves an inert browser the ${theme} page Chrome gets, without the enhancement`);
+    assert.notEqual(served[`panel inert ${theme}`], served[`panel chrome ${theme}`]);
+  }
+  assert.equal(served['publication inert'], staticOf(served['publication chrome']!), 'the publication serves an inert browser the page Chrome gets, without the enhancement');
+  checks.push('the panel detail and the publication render the page with its display and body faces loaded, its image shown, its TypeScript code block highlighted on the server with numbered and marked lines, its table of contents, card, callout and tabs, no horizontal overflow, and text and control contrast of at least 4.5, in light and dark, at 375 and 1280 px; an inert browser gets the static page with stacked tabs, each label on its own line above block, text or inline content, no script and the Markdown sandbox, and Chrome gets the same page plus only the platform script, pinned by hash, with allow-scripts');
+  checks.push('in Chrome, in the panel and the publication, in light and dark at 375 and 1280 px: a click, Enter and Space sort the table with aria-sort, the filter narrows rows ignoring accents and announces the count, the copy button copies the code by keyboard, ArrowRight, Home and a click switch tabs with tab roles and aria-selected while the static tab labels stay hidden, hovering a bar shows its value, and the table of contents marks the section in view');
 
   // Following a fragment link makes Playwright re-inject its scripts into the sandboxed frame, which logs errors the page did not cause, so this context listens for none.
-  context = await browser.newContext({ storageState: state, viewport: { width: 1280, height: 900 } });
+  context = await browser.newContext({ storageState: state, viewport: { width: 1280, height: 900 }, userAgent: agents.inert });
   const reader = await context.newPage();
   await reader.goto(`${app.dashboard}/artifacts/${created.artifactId}`);
   const contents = await framed(reader, 'iframe.preview');
@@ -237,21 +323,27 @@ try {
     await mkdir(join(offlineDirectory, path, '..'), { recursive: true });
     await writeFile(join(offlineDirectory, path), bytes);
   }
-  for (const theme of themes) {
-    context = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: theme, offline: true });
+  for (const [theme, scripts] of [['light', true], ['dark', true], ['light', false]] as const) {
+    context = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: theme, offline: true, javaScriptEnabled: scripts });
     const requests: string[] = [];
     context.on('request', (request) => { if (!request.url().startsWith('file:') && !request.url().startsWith('data:')) requests.push(request.url()); });
     const offline = await context.newPage();
     await offline.goto(pathToFileURL(join(offlineDirectory, 'index.html')).href);
     await offline.evaluate(keepNames);
     await offline.evaluate(() => document.fonts.ready.then(() => undefined));
-    assertReadable(await offline.evaluate(inspect), theme, `offline export ${theme}`);
+    const label = `offline export ${theme}${scripts ? '' : ' without scripts'}`;
+    assertReadable(await offline.evaluate(inspect), theme, label, scripts);
+    if (scripts) {
+      await offline.getByRole('tab', { name: 'Regreso' }).click();
+      assert(await offline.getByText('Bus de las cuatro.').isVisible() && !await offline.getByText('Bus de las seis.').isVisible(), `${label} switches tabs`);
+      await offline.getByRole('tab', { name: 'Ida' }).click();
+    }
     assert.deepEqual(requests, [], 'the exported page loads nothing from the network');
-    await offline.screenshot({ path: join(evidence, `export-${theme}-1280.png`), fullPage: true });
+    await offline.screenshot({ path: join(evidence, `export-${theme}${scripts ? '' : '-no-scripts'}-1280.png`), fullPage: true });
     await context.close();
     context = undefined;
   }
-  checks.push(`the exported ZIP's index.html equals the publication's document byte for byte, opens offline from file:// with no request, and renders readable in light and dark (designVersion ${manifest.rendered.designVersion})`);
+  checks.push(`the exported ZIP's index.html equals the document the publication serves Chrome byte for byte, opens offline from file:// with no request, renders readable and enhanced in light and dark, and with scripts off renders the complete static page with stacked tabs (designVersion ${manifest.rendered.designVersion})`);
 
   const contrasting: Direction = { ground: 'band', accent: 'magenta', type: 'literary', shape: 'soft' };
   // A write can no longer set a direction, so the page that kept one from before themes is stored as its head directly.
