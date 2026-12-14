@@ -3,6 +3,7 @@ import { pagePaints } from '@yargote/artifacts-contracts/page';
 import { sha256Hex } from '@yargote/artifacts-contracts/serialization';
 import { typeScale } from '@artifacts/palette';
 import { darkRule } from '../panel/theme.ts';
+import { codeStyle, renderCode } from './code.ts';
 import { fontFaces } from './fonts.ts';
 import { palette, paletteTokens, themePalette, type PageTheme, type Palette } from './palette.ts';
 import { themeLooks } from './themes.ts';
@@ -91,25 +92,25 @@ export const themeRules = [
   '.pill{font-size:var(--text-2xs)}',
 ].join('\n');
 
+const colorsOf = (theme: Theme) => (appearance: PageTheme) => themePalette(theme.name, theme.accent ?? pageThemes.find(({ name }) => name === theme.name)!.accent, appearance);
+
 /** The CSS custom properties a theme sets, in light by default and in dark under the dark rule, with the panel's type scale, and the font families it uses. */
 export function themeStyle(theme: Theme): { css: string; families: ReadonlySet<string> } {
-  const entry = pageThemes.find(({ name }) => name === theme.name)!;
-  const accent = theme.accent ?? entry.accent;
-  const shape = theme.shape ?? entry.shape;
+  const shape = theme.shape ?? pageThemes.find(({ name }) => name === theme.name)!.shape;
   const look = themeLooks[theme.name];
   const { display, body, mono, weight, tracking } = look.type;
   const type = `--f-display:${families[display]};--f-body:${families[body]};--f-mono:${families[mono]};--display-weight:${weight};--display-tracking:${tracking};--display-scale:1;${textSizes};--body-size:var(--text-md)`;
-  const themeColors = (appearance: PageTheme) => declarations(themePalette(theme.name, accent, appearance), appearance);
+  const themeColors = (appearance: PageTheme) => declarations(colorsOf(theme)(appearance), appearance);
   return { css: `:root{${themeColors('light')};${type};${shapeTokens[shape](look.shapes[shape])}}\n${darkRule(themeColors('dark'))}`, families: new Set([display, body, mono]) };
 }
-
 /**
  * The look of a page or Markdown: a stored direction renders exactly as it did before themes, with the band rule at `bandSelector` for the band ground, and anything else renders its theme, or the default theme, with the theme's type rules.
- * `rules` follows the renderer's stylesheet.
+ * `rules` follows the renderer's stylesheet, and `code` builds the stylesheet of code blocks, which a document carries only when it holds one.
  */
-export function contentLook({ theme, direction }: Pick<Snapshot['content'], 'theme' | 'direction'>, bandSelector: string): { css: string; families: ReadonlySet<string>; rules: string } {
-  if (direction) return { ...directionStyle(direction), rules: direction.ground === 'band' ? bandRule(bandSelector) : '' };
-  return { ...themeStyle(theme ?? defaultTheme), rules: themeRules };
+export function contentLook({ theme, direction }: Pick<Snapshot['content'], 'theme' | 'direction'>, bandSelector: string): { css: string; families: ReadonlySet<string>; rules: string; code: () => string } {
+  if (direction) return { ...directionStyle(direction), rules: direction.ground === 'band' ? bandRule(bandSelector) : '', code: () => codeStyle((appearance) => palette(direction, appearance)) };
+  const look = theme ?? defaultTheme;
+  return { ...themeStyle(look), rules: themeRules, code: () => codeStyle(colorsOf(look), themeLooks[look.name].syntax) };
 }
 
 export const fontFaceRules = (faces: readonly FontFace[]) => faces.map(({ family, style, weight, woff2 }) => `@font-face{font-family:"${family}";font-style:${style};font-weight:${weight};font-display:swap;src:url(data:font/woff2;base64,${woff2}) format("woff2")}`).join('\n');
@@ -254,6 +255,11 @@ const everyThemeStyle = pageThemes.flatMap(({ name, accents: themeAccents, shape
   ...themeShapes.map((shape) => themeStyle({ name, shape }).css),
 ]);
 const everyDirectionShape = shapes.map((shape) => shapeTokens[shape](directionShapes[shape]));
+const everyCodeStyle = [
+  ...grounds.flatMap((ground) => accents.map((accent) => contentLook({ direction: { ground, accent, type: 'grotesque', shape: 'bordered' } }, '').code())),
+  ...pageThemes.flatMap(({ name, accents: themeAccents }) => themeAccents.map((accent) => contentLook({ theme: { name, accent } }, '').code())),
+];
+const highlighted = renderCode({ code: 'const a = 1;', lang: 'ts', lines: true });
 
-/** Names the stylesheet, the palettes, type pairings, themes, shapes and font faces every page renders with, so an export records which design baked it. */
-export const designVersion = sha256Hex(JSON.stringify([pageDesign.stylesheet, everyDirectionStyle, everyThemeStyle, themeRules, bandRule('.band'), pairings, everyDirectionShape, themeLooks, pageDesign.faces.map(({ family, style, weight, sha256 }) => [family, style, weight, sha256])])).slice(0, 12);
+/** Names the stylesheet, the palettes, type pairings, themes, shapes, code styles, the highlighter's markup and the font faces every page renders with, so an export records which design baked it. */
+export const designVersion = sha256Hex(JSON.stringify([pageDesign.stylesheet, everyCodeStyle, highlighted, everyDirectionStyle, everyThemeStyle, themeRules, bandRule('.band'), pairings, everyDirectionShape, themeLooks, pageDesign.faces.map(({ family, style, weight, sha256 }) => [family, style, weight, sha256])])).slice(0, 12);

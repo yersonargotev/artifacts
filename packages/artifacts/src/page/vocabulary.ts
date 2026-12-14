@@ -1,11 +1,12 @@
 import type { Snapshot } from '@yargote/artifacts-contracts';
 import { pageComponents, pagePaints, type PageChartType, type PageComponent, type PageComponentName } from '@yargote/artifacts-contracts/page';
 import { renderChart } from './chart.ts';
+import { codeSource, lineRanges, renderCode } from './code.ts';
 import { escapeText, tag } from './html.ts';
 
 export type PageContext = { readonly files: ReadonlyMap<string, Snapshot['files'][number]> };
-/** Returns why a value fails, worded to follow "Attribute NAME of <ELEMENT> at LINE:COLUMN", or nothing when it passes. */
-type Rule = (value: string, context: PageContext) => string | undefined;
+/** Returns why a value fails, worded to follow "Attribute NAME of <ELEMENT> at LINE:COLUMN", or nothing when it passes. `text` reads the element's text. */
+type Rule = (value: string, context: PageContext, text: () => string) => string | undefined;
 /** `text` admits text and no element. */
 type Content = 'flow' | 'phrasing' | 'text' | readonly string[];
 /** A child element with the attributes the vocabulary admits and its text, for a component that draws from its children. */
@@ -26,6 +27,8 @@ export type PageElement = {
   readonly attributes?: Readonly<Record<string, Rule>>;
   readonly required?: readonly string[];
   readonly expand?: (element: Expansion) => string;
+  /** The element's form when it carries any attribute `when` names, such as a code block for a <code> with lang. */
+  readonly block?: PageElement & { readonly when: readonly string[] };
 };
 
 const any: Rule = () => undefined;
@@ -97,7 +100,7 @@ const html: Readonly<Record<string, PageElement>> = {
     // A page frame cannot navigate the panel, so a web link opens a new tab, as in a Markdown page.
     expand: ({ attributes, inner }) => tag('a', /^https?:/i.test(attributes.get('href') ?? '') ? [...attributes, ['target', '_blank'], ['rel', 'noopener noreferrer']] : attributes, inner),
   },
-  abbr: inline, b: inline, cite: inline, code: inline, del: inline, em: inline, i: inline, ins: inline, kbd: inline,
+  abbr: inline, b: inline, cite: inline, del: inline, em: inline, i: inline, ins: inline, kbd: inline,
   mark: inline, q: inline, s: inline, small: inline, span: inline, strong: inline, sub: inline, sup: inline, u: inline,
   time: { ...inline, attributes: { datetime: any } },
   br: { phrasing: true, void: true },
@@ -153,9 +156,19 @@ const svg: Readonly<Record<string, PageElement>> = {
   desc: { children: 'text', within: svgParents },
 };
 
-type ComponentEntry<Name extends PageComponentName> = Omit<PageElement, 'attributes' | 'required'> & {
+const lineRangeRule: Rule = (value, _context, text) => {
+  const ranges = lineRanges(value);
+  if (typeof ranges === 'string') return ranges;
+  const count = codeSource(text()).split('\n').length;
+  const past = ranges.find(([, end]) => end > count);
+  return past && `holds ${past[0] === past[1] ? past[0] : past.join('-')}, but the code has ${count} ${count === 1 ? 'line' : 'lines'}`;
+};
+
+type ComponentEntry<Name extends PageComponentName> = Omit<PageElement, 'attributes' | 'required' | 'block'> & {
   /** Rules for the attributes whose contract lists no fixed values. */
   readonly rules?: { readonly [Attribute in keyof (typeof pageComponents)[Name]['attributes']]?: Rule };
+  /** The form the element takes when it carries any of its own attributes. */
+  readonly block?: Omit<PageElement, 'attributes' | 'required' | 'block'>;
 };
 
 const components: { readonly [Name in PageComponentName]: ComponentEntry<Name> } = {
@@ -173,6 +186,17 @@ const components: { readonly [Name in PageComponentName]: ComponentEntry<Name> }
   details: { children: 'flow' },
   rows: { children: ['details'], expand: ({ attributes, inner }) => classed('div', 'rows', attributes, inner) },
   table: { children: ['caption', 'thead', 'tbody', 'tfoot', 'tr'], expand: ({ attributes, inner }) => `<div class="table">${tag('table', attributes, inner)}</div>` },
+  code: {
+    ...inline,
+    rules: { highlight: lineRangeRule },
+    block: {
+      children: 'text',
+      expand: ({ attributes, text }) => renderCode(
+        { code: text, lang: attributes.get('lang'), filename: attributes.get('filename'), lines: attributes.has('lines'), highlight: attributes.get('highlight'), diff: attributes.has('diff') },
+        globalsOf(attributes).filter(([name]) => name !== 'lang'),
+      ),
+    },
+  },
   footer: { children: 'flow' },
   columns: { children: 'flow', expand: ({ attributes, inner }) => classed('div', 'columns', attributes, inner) },
   sidebar: { children: 'flow', expand: ({ attributes, inner }) => classed('div', 'sidebar', attributes, inner) },
@@ -205,11 +229,12 @@ const components: { readonly [Name in PageComponentName]: ComponentEntry<Name> }
 };
 
 function fromContract(name: PageComponentName): PageElement {
-  const { rules, ...entry } = components[name] as ComponentEntry<PageComponentName> & { rules?: Readonly<Record<string, Rule>> };
+  const { rules, block, ...entry } = components[name] as ComponentEntry<PageComponentName> & { rules?: Readonly<Record<string, Rule>> };
   const spec: PageComponent = pageComponents[name];
   const attributes = Object.fromEntries(Object.entries(spec.attributes).map(([attribute, { values }]) => [attribute, values ? oneOf(...values) : rules?.[attribute] ?? any]));
   const required = Object.entries(spec.attributes).filter(([, attribute]) => attribute.required).map(([attribute]) => attribute);
-  return { ...entry, attributes, ...(required.length ? { required } : {}) };
+  const admits = { attributes, ...(required.length ? { required } : {}) };
+  return { ...entry, ...admits, ...(block ? { block: { ...block, ...admits, when: Object.keys(spec.attributes) } } : {}) };
 }
 
 export const vocabulary: Readonly<Record<string, PageElement>> = {
