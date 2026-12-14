@@ -17,7 +17,7 @@ If tools or authentication are unavailable, report the missing connection or log
 
 ## Prepare the snapshot
 
-Read [the tool contract](references/tool-contract.md) before constructing tool arguments. A revision contains the complete `metadata`, `content`, and `files` snapshot.
+Read [the tool contract](references/tool-contract.md) before constructing tool arguments. A revision contains the complete `metadata`, `content`, and `files` snapshot. Reads, history, and write results are lean by default: large `data:` URIs appear as `elided:sha256:<hex>:<bytes>` markers and attachments as their digest and size.
 
 Choose HTML for a visual or interactive artifact. For several HTML boards in one canvas, choose `design` and read `artifacts-design/references/canvas.md` from the design skill. Choose Markdown or text when those formats match the request. Markdown renders as a document without scripts, and viewers can switch to its source. Choose HTML when the page needs custom layout or interactivity.
 
@@ -41,7 +41,7 @@ For a new artifact, call `artifacts_create` with a unique `requestId` and the co
 
 For an existing artifact, resolve the exact artifact before a write. Use the supplied ID or an observed publication URL. Otherwise, use `artifacts_list` and its cursors to find the intended artifact. When the user names a project, pass it as the `project` filter. If several artifacts match, ask which one the user means.
 
-Call `artifacts_read` without `revisionId` to obtain the current head. Apply the requested change to that complete snapshot. Preserve the metadata, content, and attachments the user did not ask to change. Call `artifacts_update` with the observed `headRevisionId` as `expectedRevisionId` and a new `requestId`.
+Call `artifacts_read` without `revisionId` to obtain the current head. Apply the requested change to that lean snapshot. Preserve the metadata, content, attachments, and markers the user did not ask to change; the server restores each marker and elided attachment from the head. An `unresolved_elision` result means a marker or attachment digest was changed or invented: read again and keep them as returned. Call `artifacts_update` with the observed `headRevisionId` as `expectedRevisionId` and a new `requestId`.
 
 An update creates a revision. It does not change the published revision. If the user asks to change the live artifact, publish the returned revision as part of that request.
 

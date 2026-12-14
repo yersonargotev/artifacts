@@ -126,20 +126,20 @@ artifacts login [--no-browser]
 artifacts logout
 artifacts whoami
 artifacts create --snapshot FILE [--project NAME] [--slug SLUG] [--request-id ID]
-                 [--response full|compact]
+                 [--response lean|full|compact]
 artifacts create --command FILE
 artifacts list [--limit N] [--cursor CURSOR] [--project NAME]
 artifacts projects
 artifacts search QUERY [--project NAME] [--limit N] [--cursor CURSOR]
 artifacts batch --command FILE
-artifacts read ID [--revision REV] [--response full|compact] [--out FILE [--quiet]]
-artifacts read --slug SLUG [--project NAME] [--revision REV] [--response full|compact]
+artifacts read ID [--revision REV] [--response lean|full|compact] [--out FILE [--quiet]]
+artifacts read --slug SLUG [--project NAME] [--revision REV] [--response lean|full|compact]
                [--out FILE [--quiet]]
 artifacts update ID --snapshot FILE --expected-revision REV [--request-id ID]
-                 [--response full|compact]
+                 [--response lean|full|compact]
 artifacts update [ID] --command FILE
 artifacts edit ID --changes FILE [--request-id ID]
-artifacts history ID [--limit N] [--before-sequence N] [--summary]
+artifacts history ID [--limit N] [--before-sequence N] [--summary | --full]
 artifacts publish ID --revision REV --expected-version N [--request-id ID]
 artifacts publish [ID] --command FILE
 artifacts export ID --revision REV --out FILE
@@ -184,7 +184,7 @@ The discovery file instructs the agent to run `artifacts skills get artifacts-cl
 
 ## Artifact input and output
 
-Create and update snapshot files contain the complete domain snapshot.
+Create and update snapshot files contain a domain snapshot. An update snapshot can also be the lean snapshot of a read, described below.
 
 ```json
 {
@@ -198,9 +198,15 @@ Create and update snapshot files contain the complete domain snapshot.
 
 Check installed help for `--quiet` support. Version `0.1.0-beta.1` predates this option. With that version, `artifacts read ARTIFACT_ID --out saved.json > /dev/null` suppresses stdout while preserving stderr and the exit status.
 
-A default full read contains the complete snapshot under `revision.snapshot`. `export --out FILE` saves the exact ZIP and prints its filename, local path, media type, SHA-256, and byte count. Output files use exclusive creation and never overwrite an existing path.
+`read --response full` contains the complete snapshot under `revision.snapshot`. `export --out FILE` saves the exact ZIP and prints its filename, local path, media type, SHA-256, and byte count. Output files use exclusive creation and never overwrite an existing path.
 
-History defaults to complete revisions. `--summary` returns revision metadata and attachment summaries. `--before-sequence` continues a page. `list` prints artifacts newest first by creation time, then by artifact ID, and `list --cursor` continues the list from the previous `nextCursor`, an opaque string to pass back unchanged.
+History defaults to lean revisions. `--full` returns complete revisions and `--summary` returns revision metadata and attachment summaries. The two options cannot be combined. `--before-sequence` continues a page. `list` prints artifacts newest first by creation time, then by artifact ID, and `list --cursor` continues the list from the previous `nextCursor`, an opaque string to pass back unchanged.
+
+## Lean responses
+
+Create, read, update, and history print lean revisions by default. Each `data:` URI longer than 1024 bytes in the content, or in the HTML of a design board, becomes `elided:sha256:<hex>:<bytes>`, where `<hex>` is the SHA-256 of the exact URI text and `<bytes>` its UTF-8 length. Each attachment outside the design boards becomes `{ "path", "mediaType", "encoding", "sha256", "size" }` without `data`, where `sha256` and `size` describe the decoded bytes. `--response full` and `history --full` print the stored bytes. `--response compact` prints sizes and digests only.
+
+`update` and `edit` accept a lean snapshot. The server restores each marker and elided file from the previous revision before it saves, so changing only the text keeps every image and attachment byte for byte. A marker or file that matches nothing in that revision fails with `unresolved_elision` and saves nothing. `create` has no previous revision, so a lean create fails the same way. A `batch` update is restored from the head before that operation.
 
 ## Projects
 

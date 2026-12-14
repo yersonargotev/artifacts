@@ -29,7 +29,7 @@ Before writing or restyling HTML or design boards, run `artifacts skills get art
 
 Create a draft when the user asks to save new content. Use a complete snapshot file and retain the CLI's request ID and operation record until its outcome is known.
 
-Resolve an existing artifact by its supplied ID, an observed publication URL, or a paginated list. If several results match, ask which one the user means. Read its current full snapshot before editing. Preserve metadata, custom JSON, content fields, and attachments the user did not ask to change.
+Resolve an existing artifact by its supplied ID, an observed publication URL, or a paginated list. If several results match, ask which one the user means. Read its current snapshot before editing. Reads are lean: large `data:` URIs appear as `elided:sha256:<hex>:<bytes>` markers and attachments as their digest and size. Keep those markers and attachments as printed in an update, and the server restores their bytes. Preserve metadata, custom JSON, content fields, and attachments the user did not ask to change. Use `read --response full` only when you need the bytes themselves.
 
 Use `edit` for partial changes that preserve omitted fields. Use `update` for a complete next snapshot with the observed `headRevisionId` as its expected revision. Changing the attachment list replaces that inventory; an empty list removes all attachments. An update creates a retained revision and does not change the published revision.
 

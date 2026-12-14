@@ -44,16 +44,16 @@ The names below omit host-specific prefixes. Mutation `requestId` values contain
 | Tool | Input | Successful result |
 | --- | --- | --- |
 | `whoami` | `{}` | Verified account, central session, OAuth client, and scopes |
-| `artifacts_create` | `requestId`, `snapshot`, optional `project`, optional `slug` | Artifact with `artifactId`, `headRevisionId`, `project`, `slug`, `publication`, and `revision` |
-| `artifacts_read` | Exactly one of `artifactId` or `slug` with optional `project`, optional `revisionId` | Artifact and selected complete revision |
-| `artifacts_update` | `requestId`, `artifactId`, `expectedRevisionId`, `snapshot` | Artifact and new complete revision |
+| `artifacts_create` | `requestId`, complete `snapshot`, optional `project`, optional `slug`, optional `response` | Artifact with `artifactId`, `headRevisionId`, `project`, `slug`, `publication`, and lean `revision` |
+| `artifacts_read` | Exactly one of `artifactId` or `slug` with optional `project`, optional `revisionId`, optional `response` | Artifact and selected lean revision |
+| `artifacts_update` | `requestId`, `artifactId`, `expectedRevisionId`, complete or lean `snapshot`, optional `response` | Artifact and new lean revision |
 | `artifacts_publish` | `requestId`, `artifactId`, `revisionId`, `expectedPublicationVersion` | `artifactId`, `revisionId`, `version`, and `url` |
 | `artifacts_list` | Optional `limit`, optional `cursor`, optional `project` | `items` and `nextCursor` |
 | `artifacts_move` | `requestId`, `artifactId`, and at least one of `project` (name or null) and `slug` (slug or null) | `artifactId` and stored `project` |
 | `artifacts_search` | `query`, optional `project`, optional `limit`, optional `cursor` | `items` with `artifactId`, `project`, `slug`, `title`, `snippet`, and `rank`, and `nextCursor` |
 | `artifacts_batch` | `requestId`, 1 to 25 `operations` of `create`, `update`, or `move` | `results` with `index`, `artifactId`, and `revisionId` per operation |
 | `projects_list` | `{}` | `items` with `name` and `artifactCount` |
-| `artifacts_history` | `artifactId`, optional `limit`, optional `beforeSequence` | `items` and `nextBeforeSequence` |
+| `artifacts_history` | `artifactId`, optional `limit`, optional `beforeSequence`, optional `response` | Lean `items` and `nextBeforeSequence` |
 | `artifacts_export` | `artifactId`, `revisionId` | `filename`, `mediaType`, `base64`, and `sha256` |
 | `artifacts_share` | `requestId`, `artifactId`, `email` | Share with `shareId`, `artifactId`, `kind`, `value`, and `createdAt` |
 | `artifacts_unshare` | `requestId`, `artifactId`, `shareId` | `artifactId` and `shareId` |
@@ -78,6 +78,15 @@ Mutations return their original result for a retry with the same owner-scoped `r
 A create, update, or batch that would take the owner's revisions past 256 MiB fails with `storage_quota`, `used`, `requested`, and `limit`, and commits nothing. Each user has 120 artifact tool calls a minute across MCP and REST, at most 30 of them writes. A call past either limit fails with `rate_limited`, `kind`, `limit`, `windowSeconds`, and `retryAfter` in seconds, and changes nothing.
 
 Export returns a ZIP, not a download URL. It contains `artifact.json`, a content document (`content.json` for `design`), and sorted `files/<path>` entries. Its SHA-256 covers the decoded archive bytes.
+
+## Lean responses
+
+`response` on create, read, and update is `lean`, `full`, or `compact`, and on history `lean`, `full`, or `summary`. Omitted means `lean`. A lean revision is the snapshot with two replacements:
+
+- Each `data:` URI longer than 1024 bytes in `content.text`, or in the HTML of a design board, becomes `elided:sha256:<hex>:<bytes>`. `<hex>` is the lowercase SHA-256 of the exact URI text and `<bytes>` is its UTF-8 length.
+- Each file that is not a design board becomes `{ "path", "mediaType", "encoding", "sha256", "size" }` without `data`. `sha256` and `size` describe the decoded bytes.
+
+Send a lean snapshot back to `artifacts_update` or a batch `update` unchanged except for what the user asked to change. The server takes each marker's URI and each elided file's bytes from the previous revision before it saves, so the new revision keeps them byte for byte. Keep each marker whole: a marker or file that matches nothing in the previous revision fails with `unresolved_elision`, names the `path` and the `marker` or `sha256`, and saves nothing. To add or replace an image or a file, send its complete `data:` URI or file `data`. `artifacts_create` has no previous revision and needs a complete snapshot. `response: "full"` returns the stored bytes. `compact` and `summary` return sizes and digests without content.
 
 ## Shares
 

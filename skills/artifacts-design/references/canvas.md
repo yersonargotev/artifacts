@@ -80,7 +80,7 @@ For MCP, send one complete snapshot to `artifacts_create` or `artifacts_update`:
 }
 ```
 
-Here `index`, `boardPaths`, and `boardHtml` come from your completed source files. Read the saved revision back through `artifacts_read` before reporting persistence.
+Here `index`, `boardPaths`, and `boardHtml` come from your completed source files. Read the saved revision back through `artifacts_read` before reporting persistence. A default read keeps each board's HTML but shows every embedded font or image larger than 1024 bytes as an `elided:sha256:<hex>:<bytes>` marker. An update can send those boards back as they are, and the server restores the markers. Pass `response: "full"` to compare the saved bytes.
 
 For the CLI, keep `canvas.json` and `boards/*.html` in one directory. Run the bundled preparer:
 

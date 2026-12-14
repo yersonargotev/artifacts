@@ -74,7 +74,7 @@ artifacts read ARTIFACT_ID --out saved.json --quiet
 
 Keep the request ID printed for the mutation. Successful JSON goes to stdout; diagnostics and recovery instructions go to stderr. Exit zero indicates command success. A nonzero exit must be inspected before claiming completion.
 
-For `read`, `--out FILE --quiet` saves the returned response without printing successful JSON. It requires a nonempty output path. It preserves the selected response mode, so use the default full response for snapshot verification. Errors still go to stderr and exit nonzero. Without `--quiet`, `read --out FILE` also prints the response to stdout.
+For `read`, `--out FILE --quiet` saves the returned response without printing successful JSON. It requires a nonempty output path. It preserves the selected response mode, so add `--response full` for snapshot verification. Errors still go to stderr and exit nonzero. Without `--quiet`, `read --out FILE` also prints the response to stdout.
 
 Check installed help for `--quiet` support before running these examples. Older versions, including `0.1.0-beta.1`, can suppress stdout with `artifacts read ARTIFACT_ID --out saved.json > /dev/null`. This redirection preserves stderr and the command's exit status. Use the same fallback for the revision reads below.
 
@@ -159,7 +159,7 @@ artifacts edit ARTIFACT_ID --changes changes.json
 artifacts read ARTIFACT_ID --out current.json --quiet
 ```
 
-For a complete replacement, read the current head, preserve untouched data in `next-snapshot.json`, and use that observed revision.
+For a replacement, read the current head, preserve untouched data in `next-snapshot.json`, and use that observed revision. The default read is lean. Keep its `elided:sha256:<hex>:<bytes>` markers and its attachments without `data` exactly as printed, and the server restores their bytes from that revision. Send a complete `data:` URI or file `data` only for an image or file you add or replace. A changed or invented marker or digest fails with `unresolved_elision` and saves nothing.
 
 ```sh
 artifacts update ARTIFACT_ID --snapshot next-snapshot.json --expected-revision REVISION_ID
@@ -175,7 +175,7 @@ Command files contain the command itself, without the CLI's retained-operation w
 | `update` | `requestId`, `artifactId`, `expectedRevisionId`, `snapshot` |
 | `publish` | `requestId`, `artifactId`, `revisionId`, `expectedPublicationVersion` |
 
-`requestId` is a caller-chosen string of 8 to 128 characters. Create and update also accept optional `response` with value `full` or `compact`. Create also accepts an optional `project` name and an optional `slug`. This complete update example replaces a snapshot. Substitute the observed IDs and preserve all required content and attachments in its `snapshot`.
+`requestId` is a caller-chosen string of 8 to 128 characters. Create and update also accept optional `response` with value `lean`, `full`, or `compact`, and omitted means `lean`. Create also accepts an optional `project` name and an optional `slug`. This complete update example replaces a snapshot. Substitute the observed IDs and preserve all required content and attachments in its `snapshot`.
 
 ```json
 {
@@ -211,7 +211,7 @@ artifacts publish ARTIFACT_ID --revision REVISION_ID --expected-version 0
 
 The publication example applies only to an unpublished artifact. For an existing publication, replace zero with the `publication.version` observed in a current read.
 
-History returns `nextBeforeSequence`; pass it as `--before-sequence N` to continue. List returns `nextCursor`; pass it as `--cursor CURSOR`. Do not substitute an offset or assume that one page contains everything.
+History prints lean revisions by default, `--summary` prints sizes and digests only, and `--full` prints every byte. History returns `nextBeforeSequence`; pass it as `--before-sequence N` to continue. List returns `nextCursor`; pass it as `--cursor CURSOR`. Do not substitute an offset or assume that one page contains everything.
 
 ## Share publication access
 
