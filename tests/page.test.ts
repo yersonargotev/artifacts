@@ -134,12 +134,13 @@ test('create, update, edit and batch reject an invalid page and write nothing', 
   } finally { await app.close(); }
 });
 
-test('search finds a page by its visible text and not by its markup', async () => {
+test('search finds a page by the text its components show and not by its markup', async () => {
   const app = await storeFixture();
   try {
-    const created = await app.store.create(app.actor, { requestId: randomUUID(), snapshot: { ...page, content: { kind: 'page', text: '<h1>Embalse</h1><p title="contraseña">La represa de Guatapé</p><note>Llevar efectivo</note>' } } });
-    for (const query of ['guatape', 'efectivo', 'embalse']) assert.deepEqual((await app.store.search(app.actor, { query })).items.map(({ artifactId }) => artifactId), [created.artifactId], query);
-    for (const query of ['contraseña', 'note', 'title']) assert.deepEqual((await app.store.search(app.actor, { query })).items, [], query);
+    const text = '<h1>Embalse</h1><p title="contraseña">La represa de Guatapé</p><note>Llevar efectivo</note><stats><stat value="4815">Visitantes</stat></stats><chart id="oculto" type="bar" label="Llegadas por mes" unit="lanchas"><data value="12">Enero</data></chart>';
+    const created = await app.store.create(app.actor, { requestId: randomUUID(), snapshot: { ...page, content: { kind: 'page', text } } });
+    for (const query of ['guatape', 'efectivo', 'embalse', '4815', 'llegadas', 'lanchas']) assert.deepEqual((await app.store.search(app.actor, { query })).items.map(({ artifactId }) => artifactId), [created.artifactId], query);
+    for (const query of ['contraseña', 'note', 'title', 'oculto', 'stat', 'chart']) assert.deepEqual((await app.store.search(app.actor, { query })).items, [], query);
   } finally { await app.close(); }
 });
 

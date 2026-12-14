@@ -15,7 +15,7 @@ import { planBatch } from './batch.ts';
 import { needsHead, restoreSnapshot } from './restore.ts';
 import { projectKey } from './panel/model.ts';
 import { editSnapshot, revision, revisionMetadata } from './revision.ts';
-import { designVersion, renderPage } from './page/index.ts';
+import { designVersion, expandPage, renderPage } from './page/index.ts';
 import { displayName, invitation, type InvitationSender } from './invitation.ts';
 import { createThrottle, requireStorage, storageGuard } from './limits.ts';
 
@@ -36,15 +36,15 @@ function htmlText(html: string): string {
 }
 
 // The canvas JSON of a design is layout, not prose, so a design is found by its metadata alone.
-const searchBody: Record<Snapshot['content']['kind'], (text: string) => string> = {
-  markdown: (text) => text,
-  text: (text) => text,
-  html: htmlText,
+const searchBody: Record<Snapshot['content']['kind'], (snapshot: Snapshot) => string> = {
+  markdown: ({ content }) => content.text,
+  text: ({ content }) => content.text,
+  html: ({ content }) => htmlText(content.text),
   design: () => '',
-  page: htmlText,
+  page: (snapshot) => htmlText(expandPage(snapshot)),
 };
 
-const searchRow = (artifactId: string, snapshot: Snapshot) => ({ artifactId, title: snapshot.metadata.title, description: snapshot.metadata.description, body: searchBody[snapshot.content.kind](snapshot.content.text) });
+const searchRow = (artifactId: string, snapshot: Snapshot) => ({ artifactId, title: snapshot.metadata.title, description: snapshot.metadata.description, body: searchBody[snapshot.content.kind](snapshot) });
 
 async function indexHead(connection: Connection, artifactId: string, snapshot: Snapshot) {
   await connection.delete(artifactSearch).where(eq(artifactSearch.artifactId, artifactId));

@@ -157,6 +157,9 @@ function render(nodes: Node[], context: PageContext): string {
   }).join('');
 }
 
+/** A page's body expanded into plain HTML, without the design's stylesheet or fonts. */
+export const expandPage = (snapshot: Pick<Snapshot, 'content' | 'files'>) => render(parse(snapshot.content.text), { files: new Map(snapshot.files.map((file) => [file.path, file])) });
+
 /**
  * The whole document of a page: its source expanded into plain HTML with the design's stylesheet, its direction's colors and fonts, and the images it names inlined, and no script.
  * A page written before directions existed takes the default direction.
@@ -167,6 +170,5 @@ export function renderPage(snapshot: Pick<Snapshot, 'metadata' | 'content' | 'fi
   const look = directionStyle(direction);
   const faces = fontFaceRules(design.faces.filter(({ family }) => look.families.has(family)));
   const band = direction.ground === 'band' ? `\n${bandRule('.page>header:first-child')}` : '';
-  const body = render(parse(snapshot.content.text), { files: new Map(snapshot.files.map((file) => [file.path, file])) });
-  return `<!doctype html><html lang="es"${theme === undefined ? '' : ` data-theme="${theme}"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>${escapeText(snapshot.metadata.title)}</title><style>\n${faces}\n${look.css}\n${design.stylesheet}${band}\n</style></head><body><main class="page">${body}</main></body></html>`;
+  return `<!doctype html><html lang="es"${theme === undefined ? '' : ` data-theme="${theme}"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>${escapeText(snapshot.metadata.title)}</title><style>\n${faces}\n${look.css}\n${design.stylesheet}${band}\n</style></head><body><main class="page">${expandPage(snapshot)}</main></body></html>`;
 }
