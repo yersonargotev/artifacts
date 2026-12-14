@@ -12,3 +12,9 @@ const { page, query } = Astro.props;
     return <a href={readerHref(query, { status: tab.value })} aria-current={page.status === tab.value ? 'page' : undefined} aria-label={`${label} (${page.counts[tab.value]})`} title={label === tab.label ? undefined : tab.label}>{label}<span>{page.counts[tab.value]}</span></a>;
   })}
 </nav>
+<script>
+  // The strip scrolls sideways, and Chrome leaves a tab that is partly outside it where it is, so a focused tab scrolls fully into the strip.
+  for (const strip of document.querySelectorAll('.status-tabs')) strip.addEventListener('focusin', (event) => {
+    if (event.target instanceof Element) event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
+</script>

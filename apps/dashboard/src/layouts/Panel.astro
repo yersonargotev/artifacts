@@ -42,7 +42,7 @@ const palette: PaletteData = { artifacts, projects: (workspace?.projects ?? []).
       {Astro.slots.has('actions') && <div class="top-bar-actions"><slot name="actions" /></div>}
       <GlobalControls identity={identity} authUrl={authUrl} theme={theme} />
     </header> : <header class="panel-header"><a class="wordmark" href="/">Artifacts</a></header>}
-    <main class="panel-main" id="main-content" data-flush={flush ? '' : undefined}><slot /></main>
+    <main class="panel-main" id="main-content" tabindex="-1" data-flush={flush ? '' : undefined}><slot /></main>
     {identity && <><Palette data={JSON.stringify(palette)} client:load /><dialog class="publish-dialog" aria-labelledby="publish-dialog-title" data-publish-dialog></dialog></>}
     {share && <ShareDialog client:load />}
     {move && workspace && <MoveDialog projects={JSON.stringify(workspace.projects.map(({ name, count }) => ({ name, count, tone: tone(name) })))} client:load />}

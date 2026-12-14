@@ -15,7 +15,23 @@ if (reader?.querySelector('[data-reader-pane]')) {
   const byId = (artifactId: string | null | undefined) => artifactId ? items.find((item) => item.dataset.artifactId === artifactId) : undefined;
   // Pantalla completa shows only where the browser can put the frame in fullscreen.
   if (document.fullscreenEnabled) document.body.dataset.fullscreen = '';
-  const fullscreen = () => { if (!document.fullscreenEnabled) return false; void frame().requestFullscreen().catch(() => {}); };
+  // The frame takes the focus in fullscreen, so the keyboard works in the document instead of on the hidden page behind it.
+  // Leaving returns the focus to the control that opened it, or to the bar's own fullscreen button or title menu when a menu item opened it.
+  const fullscreen = () => {
+    if (!document.fullscreenEnabled) return false;
+    const target = frame();
+    const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+    void target.requestFullscreen().then(() => {
+      target.focus();
+      const exit = () => {
+        if (document.fullscreenElement) return;
+        document.removeEventListener('fullscreenchange', exit);
+        const back = [opener, part('actions').querySelector<HTMLElement>('[data-menu-action="fullscreen"]'), part('title').querySelector<HTMLElement>('button')].find((element) => element?.isConnected && element.checkVisibility());
+        back?.focus();
+      };
+      document.addEventListener('fullscreenchange', exit);
+    }, () => {});
+  };
 
   // The server renders each row's bar parts and pane into a template, so the page after a client-side move matches the page a link would load.
   const show = (item: HTMLAnchorElement, hash = '') => {
