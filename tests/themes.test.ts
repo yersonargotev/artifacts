@@ -11,6 +11,8 @@ import { strFromU8, unzipSync } from 'fflate';
 import { createArtifactStore } from '../packages/artifacts/src/index.ts';
 import { composite } from '../packages/artifacts/src/page/palette.ts';
 import { palette, renderPage, specimenDirections, themePalette } from '../packages/artifacts/src/page/index.ts';
+import { scaledHeadingRules } from '../packages/artifacts/src/page/design.ts';
+import { pairings } from '../packages/artifacts/src/page/themes.ts';
 import { markdownDocument } from '../packages/artifacts/src/panel/markdown.ts';
 import { createArtifactHttpClient } from '../packages/client/src/index.ts';
 import { accents, catppuccinAccents, pageThemes, shapes, snapshotSchema, themeNames, themeSchema, type Actor, type Direction, type Snapshot } from '../packages/contracts/src/index.ts';
@@ -108,18 +110,19 @@ test('a page or Markdown without a theme or a direction renders Catppuccin, and 
   const plain = renderPage(page('<h1>Uno</h1>'));
   const styled = renderPage({ ...page('<h1>Uno</h1>'), content: { kind: 'page', text: '<h1>Uno</h1>', theme: { name: 'catppuccin', accent: 'mauve', shape: 'soft' } } });
   assert.ok(styled.includes('--accent:#8839ef;') && styled.includes('--radius:12px;') && plain.includes('--radius:8px;'), 'mauve takes the Latte mauve and soft the large radius');
-  assert.ok(plain.includes('h1{font-size:var(--text-2xl)'), 'headings follow the panel scale');
+  assert.ok(plain.includes('h1{font-size:var(--text-2xl)') && !plain.includes(scaledHeadingRules), 'headings follow the panel scale');
 });
 
 test('each alternative theme renders its ground and accent, its type pairing on the panel scale and its shape, in a page and in Markdown', () => {
-  const starts = { editorial: ['warm', 'Fraunces', 'Literata', '18px'], technical: ['white', 'Geist Mono', 'Geist', '0px'], modern: ['tinted', 'Space Grotesk', 'Inter', '10px'], bold: ['band', 'Newsreader', 'Public Sans', '6px'], elegant: ['white', 'Instrument Serif', 'Inter', '18px'] } as const;
+  const starts = { editorial: ['warm', 'literary', 'Fraunces', 'Literata', '18px'], technical: ['white', 'technical', 'Geist Mono', 'Geist', '0px'], modern: ['tinted', 'modern', 'Space Grotesk', 'Inter', '10px'], bold: ['band', 'editorial', 'Newsreader', 'Public Sans', '6px'], elegant: ['white', 'elegant', 'Instrument Serif', 'Inter', '18px'] } as const;
   for (const { name, accent } of pageThemes.filter((entry) => entry.name !== 'catppuccin')) {
-    const [ground, display, body, radius] = starts[name as keyof typeof starts];
+    const [ground, pairing, display, body, radius] = starts[name as keyof typeof starts];
     const colors = { light: palette({ ground, accent }, 'light'), dark: palette({ ground, accent }, 'dark') };
     for (const document of [renderPage({ ...page('<header><h1>Uno</h1></header>'), content: { kind: 'page', text: '<header><h1>Uno</h1></header>', theme: { name } } }), markdownDocument({ text: '# Uno', theme: { name } }, [])]) {
       for (const value of [`--page:${colors.light.page};`, `--accent:${colors.light.accent};`, `--page:${colors.dark.page};`, `--accent-ink:${colors.dark['accent-ink']};`, `--radius:${radius};`, '--text-md:14px', 'h1{font-size:var(--text-2xl)']) assert.ok(document.includes(value), `${name} carries ${value}`);
       assert.ok(facesIn(document).has(display) && facesIn(document).has(body), `${name} inlines ${display} and ${body}`);
       assert.equal(document.includes('border-image:conic-gradient(var(--band)'), name === 'bold', `only bold draws the band behind the opening element`);
+      assert.ok(document.includes(`--display-scale:${pairings[pairing].scale};`) && document.includes(scaledHeadingRules), `${name} scales its headings as its pairing does`);
     }
   }
 });

@@ -20,7 +20,7 @@ export type SyntaxColors = Record<Exclude<HighlightThemeToken, 'token'>, string>
 export type ThemeLook<T extends Entry> = {
   colors: Record<'light' | 'dark', ThemeColors<T['accents'][number]>> | { ground: Direction['ground'] };
   syntax?: Record<'light' | 'dark', SyntaxColors>;
-  type: { display: Family; body: Family; mono: Family; weight: number; tracking: string };
+  type: { display: Family; body: Family; mono: Family; weight: number; tracking: string; scale: number };
   shapes: Record<T['shapes'][number], { radius: number; pad: number }>;
 };
 
@@ -54,10 +54,10 @@ export const pairings: Record<Direction['type'], Pairing> = {
 /** The radius and padding of each shape of the legacy directions. */
 export const directionShapes: Record<typeof shapes[number], { radius: number; pad: number }> = { hairline: { radius: 0, pad: 16 }, bordered: { radius: 6, pad: 16 }, filled: { radius: 10, pad: 18 }, soft: { radius: 18, pad: 22 }, block: { radius: 0, pad: 16 } };
 
-// An alternative theme starts from a ground and a type pairing of the directions, and sets that pairing's faces on the panel's type scale.
+// An alternative theme starts from a ground and a type pairing of the directions, and sets that pairing's faces on the panel's type scale, with headings scaled as the pairing scales them.
 const fromDirection = (ground: Direction['ground'], pairing: Direction['type']) => {
-  const { display, body, mono, weight, tracking } = pairings[pairing];
-  return { colors: { ground }, type: { display, body, mono, weight, tracking }, shapes: directionShapes };
+  const { display, body, mono, weight, tracking, scale } = pairings[pairing];
+  return { colors: { ground }, type: { display, body, mono, weight, tracking, scale }, shapes: directionShapes };
 };
 
 /** One row per theme of the contract, so a new theme is a new row. */
@@ -68,7 +68,7 @@ export const themeLooks: { [T in Entry as T['name']]: ThemeLook<T> } = {
       dark: flavor(catppuccin.mocha, catppuccin.mocha.mantle, catppuccin.mocha.crust, catppuccin.mocha.crust),
     },
     syntax: { light: flavorSyntax(catppuccin.latte), dark: flavorSyntax(catppuccin.mocha) },
-    type: { display: fonts.sans, body: fonts.sans, mono: fonts.mono, weight: 600, tracking: '-.01em' },
+    type: { display: fonts.sans, body: fonts.sans, mono: fonts.mono, weight: 600, tracking: '-.01em', scale: 1 },
     shapes: {
       hairline: { radius: 0, pad: spacing[4] },
       bordered: { radius: radii.md, pad: spacing[4] },
