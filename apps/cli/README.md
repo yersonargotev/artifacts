@@ -138,7 +138,11 @@ artifacts read --slug SLUG [--project NAME] [--revision REV] [--response lean|fu
 artifacts update ID --snapshot FILE --expected-revision REV [--request-id ID]
                  [--response lean|full|compact]
 artifacts update [ID] --command FILE
-artifacts edit ID --changes FILE [--request-id ID]
+artifacts edit ID --edits FILE --expected-revision REV [--request-id ID]
+               [--response lean|full|compact]
+artifacts edit --slug SLUG [--project NAME] --edits FILE --expected-revision REV
+               [--request-id ID] [--response lean|full|compact]
+artifacts edit [ID] --command FILE
 artifacts history ID [--limit N] [--before-sequence N] [--summary | --full]
 artifacts publish ID --revision REV --expected-version N [--request-id ID]
 artifacts publish [ID] --command FILE
@@ -268,7 +272,7 @@ The query is plain text of 1 to 256 characters. Every whitespace-separated term 
 }
 ```
 
-Each operation is `{ op: 'create', snapshot, project?, slug? }`, `{ op: 'update', snapshot, expectedRevisionId? }` addressed by exactly one of `artifactId` or `slug`, with `project` only alongside `slug`, or `{ op: 'move', project?, slug? }` addressed by exactly one of `artifactId` or `from: { project?, slug }`. A move takes the `move` fields: it needs `project`, `slug`, or both, an absent field keeps its value, and `null` clears it. A slug may name a page created earlier in the same batch, and later operations address a moved page by its new slug. `expectedRevisionId` must equal the head at that point in the batch, and it may be omitted only for a page that an earlier operation in the batch created or updated, whose revision ID the caller cannot know. Operations run in order, and the first failure commits nothing: its error, such as `conflict` with `currentRevisionId`, `slug_conflict`, or `not_found`, carries `index`, the 0-based position of the failing operation. Each snapshot keeps the 1 MiB and 32-file limits, and the whole batch has a 4 MiB ceiling of decoded content and metadata. The result is `{ results: [{ index, artifactId, revisionId }] }`, one entry per operation. A move creates no revision, so its `revisionId` is the head it left in place. The batch writes one receipt: the same `requestId` returns it, and a changed batch fails with `request_conflict`. Search reflects the batch when it commits. A batch never publishes. Batch requires `artifacts:write`.
+Each operation is `{ op: 'create', snapshot, project?, slug? }`, `{ op: 'update', snapshot, expectedRevisionId? }` addressed by exactly one of `artifactId` or `slug`, with `project` only alongside `slug`, `{ op: 'edit', edits, metadata?, expectedRevisionId? }` with the same address and the fields of an edit, or `{ op: 'move', project?, slug? }` addressed by exactly one of `artifactId` or `from: { project?, slug }`. A move takes the `move` fields: it needs `project`, `slug`, or both, an absent field keeps its value, and `null` clears it. A slug may name a page created earlier in the same batch, and later operations address a moved page by its new slug. `expectedRevisionId` must equal the head at that point in the batch, and it may be omitted only for a page that an earlier operation in the batch created or updated, whose revision ID the caller cannot know. An edit applies its replacements on the server to the head at that point in the batch, including a page that an earlier operation created or updated. Operations run in order, and the first failure commits nothing: its error, such as `conflict` with `currentRevisionId`, `edit_mismatch` with `editIndex`, `slug_conflict`, or `not_found`, carries `index`, the 0-based position of the failing operation. Each snapshot, an edited one included, keeps the 1 MiB and 32-file limits, and the snapshots the batch writes have a 4 MiB ceiling of decoded content and metadata. The result is `{ results: [{ index, artifactId, revisionId }] }`, one entry per operation. A move creates no revision, so its `revisionId` is the head it left in place. The batch writes one receipt: the same `requestId` returns it, and a changed batch fails with `request_conflict`. Search reflects the batch when it commits. A batch never publishes. Batch requires `artifacts:write`.
 
 ## Share publication access
 
@@ -293,7 +297,7 @@ Owners can reserve 100 invitations per UTC day. Revoke, deletion, and failed del
 
 ## Complete commands and edits
 
-`--command FILE` accepts a complete create, update, or publish command. It cannot be combined with other mutation options. For update and publish, an optional positional artifact ID must equal the command's `artifactId`. Every field, including the omission of `response`, is retained.
+`--command FILE` accepts a complete create, update, edit, or publish command. It cannot be combined with other mutation options. For update, edit, and publish, an optional positional artifact ID must equal the command's `artifactId`. Every field, including the omission of `response`, is retained.
 
 A complete update command has this shape.
 
@@ -310,11 +314,19 @@ A complete update command has this shape.
 }
 ```
 
-`edit ID --changes FILE` reads the current snapshot, merges partial `metadata` and `content` changes, and retains the resulting complete update. An explicit `files` array replaces the attachments. Omitted fields and attachments are preserved.
+`edit` is the normal way to revise an artifact. It sends exact replacements, and the server applies them to the head named by `--expected-revision`, so the CLI never sends or rewrites the snapshot, its embedded fonts, or its attachments. Address the artifact by ID, or by `--slug` with an optional `--project`. The `--edits` file holds `edits` and optional `metadata`:
 
 ```json
-{ "metadata": { "title": "Changed title" }, "content": { "text": "Changed text" } }
+{
+	"edits": [
+		{ "old": "<h1>Draft</h1>", "new": "<h1>Final</h1>" },
+		{ "old": "2025", "new": "2026", "all": true }
+	],
+	"metadata": { "title": "Changed title" }
+}
 ```
+
+Each `old` is nonempty and must appear exactly once in the text at that point, or at least once with `"all": true`, which replaces every occurrence. `new` must differ from `old`. Matching is literal, case-sensitive, and whitespace-sensitive, and the replacements apply in order, each to the result of the ones before it. They see the lean text that a default `read` prints, so `old` and `new` may include its `elided:sha256:<hex>:<bytes>` markers exactly as printed: a kept marker keeps its bytes, and one that matches no `data:` URI in the head fails with `unresolved_elision`, status 422, and writes nothing. The result is lean unless `--response` says otherwise. `metadata` changes `title`, `description`, or `custom` and keeps the fields it leaves out. Give at least one edit or a metadata change. If a replacement fails, nothing is written and the command fails with `edit_mismatch`, status 409, and `details` with `editIndex`, `reason` `not_found` or `ambiguous`, and `count`. A stale `--expected-revision` fails with `conflict` and `currentRevisionId`. Use `update` to change the attachments or the content kind. The CLI retains the edit command, not a prepared snapshot, so `retry` sends the same replacements. Versions `0.1.0-beta.12` and earlier prepared `edit --changes` on the client and do not accept `--edits`.
 
 Publish always selects an immutable revision. `--expected-version 0` expects no existing publication. Later publication commands require the current publication version.
 

@@ -146,16 +146,45 @@ export const locator = { artifactId: identifier.optional(), project: projectName
 export const locatorRule = [(input: { artifactId?: string; project?: string; slug?: string }) => (input.artifactId === undefined) !== (input.slug === undefined) && (input.project === undefined || input.slug !== undefined), 'Specify exactly one of artifactId or slug; project applies only with slug'] as const;
 export const readSchema = z.strictObject({ ...locator, revisionId: identifier.optional(), response }).refine(...locatorRule);
 export const updateSchema = z.strictObject({ requestId, artifactId: identifier, expectedRevisionId: identifier, snapshot: leanSnapshotSchema, response });
+// Claude Code's Edit tool rejects a replacement that changes nothing, and so does this one.
+export const replacementSchema = z.strictObject({
+  old: z.string().min(1, 'old must not be empty').max(1_048_576),
+  new: z.string().max(1_048_576),
+  all: z.boolean().optional(),
+}).refine((replacement) => replacement.old !== replacement.new, { path: ['new'], message: 'new must differ from old' });
+const editChange = { edits: z.array(replacementSchema).max(100).default([]), metadata: snapshotSchema.shape.metadata.partial().optional() };
+export const editChangeSchema = z.strictObject(editChange);
+export type EditChange = z.infer<typeof editChangeSchema>;
+const editRule = [(input: { edits: unknown[]; metadata?: object }) => input.edits.length > 0 || input.metadata !== undefined, 'Specify at least one edit or a metadata change'] as const;
+export const editSchema = z.strictObject({ requestId, ...locator, expectedRevisionId: identifier, ...editChange, response }).refine(...locatorRule).refine(...editRule);
+export type Replacement = z.infer<typeof replacementSchema>;
+export type EditInput = z.input<typeof editSchema>;
+export type EditFailure = { index: number; reason: 'not_found' | 'ambiguous'; count: number };
+
+// Each old matches the running text left to right without overlaps, so an earlier replacement can create or remove a later match.
+export function applyEdits(text: string, edits: readonly Replacement[]): { ok: true; text: string } | ({ ok: false } & EditFailure) {
+  let result = text;
+  for (const [index, edit] of edits.entries()) {
+    const parts = result.split(edit.old);
+    const count = parts.length - 1;
+    if (count === 0 || (count > 1 && !edit.all)) return { ok: false, index, reason: count === 0 ? 'not_found' : 'ambiguous', count };
+    result = parts.join(edit.new);
+  }
+  return { ok: true, text: result };
+}
+
 export const batchOperationSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('create'), snapshot: leanSnapshotSchema, project: createSchema.shape.project, slug: createSchema.shape.slug }),
   z.strictObject({ op: z.literal('update'), ...locator, expectedRevisionId: identifier.optional(), snapshot: leanSnapshotSchema }).refine(...locatorRule),
+  z.strictObject({ op: z.literal('edit'), ...locator, expectedRevisionId: identifier.optional(), ...editChange }).refine(...locatorRule).refine(...editRule),
   z.strictObject({ op: z.literal('move'), artifactId: identifier.optional(), from: z.strictObject({ project: projectNameSchema.optional(), slug: slugSchema }).optional(), project: projectNameSchema.nullable().optional(), slug: slugSchema.nullable().optional() })
     .refine((input) => (input.artifactId === undefined) !== (input.from === undefined), 'Specify exactly one of artifactId or from')
     .refine((input) => input.project !== undefined || input.slug !== undefined, 'Specify project, slug, or both; null clears either'),
 ]);
-const batchCeiling = 4_194_304;
+export const batchCeiling = { bytes: 4_194_304, message: 'A batch must fit within the 4 MiB ceiling of decoded content and metadata across its operations' } as const;
+// An edit's snapshot exists only once the server applies it, so the server checks the ceiling again over the snapshots it writes.
 export const batchSchema = z.strictObject({ requestId, operations: z.array(batchOperationSchema).min(1).max(25) }).superRefine((batch, context) => {
-  if (batch.operations.reduce((total, operation) => total + (operation.op === 'move' ? 0 : snapshotBytes(operation.snapshot)), 0) > batchCeiling) context.addIssue({ code: 'custom', path: ['operations'], message: 'A batch must fit within the 4 MiB ceiling of decoded content and metadata across its operations' });
+  if (batch.operations.reduce((total, operation) => total + (operation.op === 'create' || operation.op === 'update' ? snapshotBytes(operation.snapshot) : 0), 0) > batchCeiling.bytes) context.addIssue({ code: 'custom', path: ['operations'], message: batchCeiling.message });
 });
 export const batchResultSchema = z.strictObject({ results: z.array(z.strictObject({ index: z.number().int().nonnegative(), artifactId: identifier, revisionId: identifier })) });
 export type BatchOperation = z.infer<typeof batchOperationSchema>;
@@ -263,7 +292,7 @@ export type ProjectSummary = { name: string; artifactCount: number };
 export type ArtifactLibraryQuery = z.input<typeof libraryQuerySchema>;
 export type ArtifactLibraryPage = z.infer<typeof libraryResultSchema>;
 export type Archive = { filename: string; mediaType: 'application/zip'; base64: string; sha256: string };
-export type ArtifactErrorCode = 'forbidden' | 'not_found' | 'conflict' | 'request_conflict' | 'slug_conflict' | 'invalid_grant' | 'storage_quota' | 'rate_limited' | 'unresolved_elision';
+export type ArtifactErrorCode = 'forbidden' | 'not_found' | 'conflict' | 'edit_mismatch' | 'request_conflict' | 'slug_conflict' | 'invalid_grant' | 'storage_quota' | 'rate_limited' | 'unresolved_elision';
 export class ArtifactError extends Error {
   readonly code: ArtifactErrorCode;
   readonly details: Record<string, unknown>;

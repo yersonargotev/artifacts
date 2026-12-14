@@ -227,9 +227,9 @@ try {
   const updated = artifactReadSchema.parse(await cli(['update', created.artifactId, '--snapshot', snapshotFile, '--expected-revision', created.revision.id, '--request-id', requests.update, '--response', 'full']));
   assert.equal(updated.revision.sequence, 2);
   assert.deepEqual(updated.revision.snapshot, updatedSnapshot);
-  const changesFile = join(directory, 'changes.json');
-  await writeFile(changesFile, JSON.stringify({ content: { text: '<h1>CLI npm beta edited</h1>' } }), { mode: 0o600 });
-  const edited = leanArtifactReadSchema.parse(await cli(['edit', created.artifactId, '--changes', changesFile, '--request-id', requests.edit]));
+  const editsFile = join(directory, 'edits.json');
+  await writeFile(editsFile, JSON.stringify({ edits: [{ old: 'CLI npm beta updated', new: 'CLI npm beta edited' }] }), { mode: 0o600 });
+  const edited = leanArtifactReadSchema.parse(await cli(['edit', created.artifactId, '--edits', editsFile, '--expected-revision', updated.revision.id, '--request-id', requests.edit]));
   assert.equal(edited.revision.sequence, 3);
   assert.equal(edited.revision.snapshot.content.text, '<h1>CLI npm beta edited</h1>');
   assert.deepEqual(edited.revision.snapshot.files, leanSnapshot(snapshot).files);

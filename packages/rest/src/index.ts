@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { scopes } from '@artifacts/config';
-import { ArtifactError, type ArtifactErrorCode, batchSchema, createSchema, exportSchema, historySchema, libraryQuerySchema, listSchema, listSharesSchema, moveSchema, previewSchema, publishSchema, readByIdSchema, readSchema, searchSchema, shareSchema, unshareSchema, updateSchema } from '@yargote/artifacts-contracts';
+import { ArtifactError, type ArtifactErrorCode, batchSchema, createSchema, editSchema, exportSchema, historySchema, libraryQuerySchema, listSchema, listSharesSchema, moveSchema, previewSchema, publishSchema, readByIdSchema, readSchema, searchSchema, shareSchema, unshareSchema, updateSchema } from '@yargote/artifacts-contracts';
 import { canonicalResource, protectedResourceMetadataUrl, restBase } from '@yargote/artifacts-contracts/http';
 import { artifactResponse, historyResponse } from '@yargote/artifacts-contracts/workflow';
 import type { ArtifactStore } from '@artifacts/artifacts';
@@ -22,6 +22,7 @@ export const routePolicies = {
   search: { GET: 'artifacts:read' },
   shared: { GET: 'artifacts:read' },
   batch: { POST: 'artifacts:write' },
+  edit: { POST: 'artifacts:write' },
   collection: { GET: 'artifacts:read', POST: 'artifacts:write' },
   artifact: { GET: 'artifacts:read', PUT: 'artifacts:write' },
   history: { GET: 'artifacts:read' },
@@ -33,7 +34,7 @@ export const routePolicies = {
   share: { DELETE: 'artifacts:publish' },
 } as const satisfies Record<string, Partial<Record<HttpMethod, Scope>>>;
 type RouteName = keyof typeof routePolicies;
-const errorStatus: Record<ArtifactErrorCode, number> = { forbidden: 403, not_found: 404, invalid_grant: 400, conflict: 409, request_conflict: 409, slug_conflict: 409, storage_quota: 413, rate_limited: 429, unresolved_elision: 422 };
+const errorStatus: Record<ArtifactErrorCode, number> = { forbidden: 403, not_found: 404, invalid_grant: 400, conflict: 409, edit_mismatch: 409, request_conflict: 409, slug_conflict: 409, storage_quota: 413, rate_limited: 429, unresolved_elision: 422 };
 class HttpFailure extends Error {
   constructor(readonly status: number, readonly code: string, message: string, readonly details: Record<string, unknown> = {}) { super(message); }
 }
@@ -113,6 +114,7 @@ export function createArtifactRestApp(config: BearerConfig, artifacts: ArtifactS
         : collection === 'search' && segments.length === 1 ? 'search'
         : collection === 'shared' && segments.length === 1 ? 'shared'
         : collection === 'batch' && segments.length === 1 ? 'batch'
+        : collection === 'edit' && segments.length === 1 ? 'edit'
         : collection !== 'artifacts' ? null
         : segments.length === 1 ? 'collection'
         : segments.length === 2 && artifactId ? 'artifact'
@@ -164,6 +166,11 @@ export function createArtifactRestApp(config: BearerConfig, artifacts: ArtifactS
         return new Response(Buffer.from(result.base64, 'base64'), { headers: { 'cache-control': 'no-store', 'content-type': result.mediaType, 'content-disposition': `attachment; filename="${result.filename}"`, 'x-artifact-sha256': result.sha256, 'x-content-type-options': 'nosniff' } });
       }
       if (route === 'batch') return json(await artifacts.batch(actor, batchSchema.parse(await body(request))));
+      if (route === 'edit') {
+        const input = editSchema.parse(await body(request));
+        const result = await artifacts.edit(actor, input);
+        return json(await artifactResponse(result, input.response));
+      }
       if (route === 'collection') {
         const input = createSchema.parse(await body(request));
         const result = await artifacts.create(actor, input);

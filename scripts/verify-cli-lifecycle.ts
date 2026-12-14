@@ -525,20 +525,22 @@ try {
   ]);
   await checked(active);
   active = 'edit-preservation';
-  const changes = join(directory, 'changes.json');
+  const edits = join(directory, 'edits.json');
   const changedText = snapshot.content.text.replace(
     'Lifecycle original',
     'Lifecycle edited',
   );
-  await writeFile(changes, JSON.stringify({ content: { text: changedText } }), {
+  await writeFile(edits, JSON.stringify({ edits: [{ old: 'Lifecycle original', new: 'Lifecycle edited' }] }), {
     mode: 0o600,
   });
   const edited = leanArtifactReadSchema.parse(
     await cli([
       'edit',
       created.artifactId,
-      '--changes',
-      changes,
+      '--edits',
+      edits,
+      '--expected-revision',
+      created.revision.id,
       '--request-id',
       'lifecycle-edit',
     ]),

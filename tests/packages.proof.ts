@@ -209,12 +209,13 @@ console.log('Packed store and REST map store errors, real notify, quota, immutab
 
   await writeFile(join(serverDirectory, 'server.ts'), `import { openDatabase } from '@artifacts/db';
 import { createArtifactStore, type ArtifactStore } from '@artifacts/artifacts';
-import { prepareArtifactEdit } from '@yargote/artifacts-contracts/workflow';
+import { applyEdits } from '@yargote/artifacts-contracts';
+import { compareRevisions } from '@yargote/artifacts-contracts/workflow';
 import { createArtifactRestApp } from '@artifacts/rest';
 const {db} = await openDatabase({url:'file:example.db'});
 const store: ArtifactStore = createArtifactStore(db,{ access: { ownerEmail: 'owner@example.test', allowGuests: false },publishOrigin:'https://published.example.test'});
 const app: (request: Request) => Promise<Response> = createArtifactRestApp({issuer:'https://auth.example/api/auth',resource:'https://example.test/mcp',clientId:'resource',clientSecret:'secret'},store);
-console.log(app, prepareArtifactEdit);
+console.log(app, applyEdits, compareRevisions);
 `);
   await run(process.execPath, [join(root, 'node_modules/typescript/bin/tsc'), '--noEmit', '--strict', '--skipLibCheck', '--module', 'NodeNext', '--moduleResolution', 'NodeNext', '--target', 'ES2024', 'server.ts'], serverDirectory);
   const binary = join(serverDirectory, 'node_modules/.bin/artifacts');

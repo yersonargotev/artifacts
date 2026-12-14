@@ -1,14 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { artifactCommand, session } from '../packages/db/src/schema.ts';
 import { createArtifactStore } from '../packages/artifacts/src/index.ts';
-import { createSchema, historySchema, readSchema, updateSchema, type Actor, type ArtifactRead, type Revision, type Snapshot, type UpdateInput } from '../packages/contracts/src/index.ts';
-import { BatchOperationError, compactArtifactRead, compareRevisions, leanSnapshot, prepareArtifactEdit, prepareBatch, summarizeRevision, type CompactArtifactRead, type LeanArtifactRead, type LeanRevision, type RevisionSummary } from '../packages/contracts/src/workflow.ts';
+import { createSchema, historySchema, readSchema, updateSchema, type Actor, type ArtifactRead, type Revision, type Snapshot } from '../packages/contracts/src/index.ts';
+import { compactArtifactRead, compareRevisions, leanSnapshot, summarizeRevision, type CompactArtifactRead, type LeanArtifactRead, type LeanRevision, type RevisionSummary } from '../packages/contracts/src/workflow.ts';
 import { compactArtifactReadSchema, summaryHistoryResultSchema } from '../packages/contracts/src/http.ts';
 import { designSnapshot, fixture, grant } from './helpers.ts';
 
@@ -121,110 +118,6 @@ test('moving one design board reports a text change and keeps the kind', async (
     assert.deepEqual(comparison.metadata, []);
     assert.deepEqual(comparison.files, []);
   } finally { await app.close(); }
-});
-
-test('prepared edits preserve omitted values, isolate callers and freeze every nested value', async () => {
-  const source = structuredClone(document);
-  const changes = { metadata: { title: 'New title', custom: { values: ['original'] } }, content: { text: 'New text' }, files: structuredClone(snapshot.files) };
-  let resolveRead!: (value: ArtifactRead) => void;
-  const prepared = prepareArtifactEdit({ read: () => new Promise((resolve) => { resolveRead = resolve; }) }, { artifactId: document.artifactId, requestId: 'prepared-request', changes });
-  changes.metadata.custom.values.push('caller mutation');
-  changes.files[0].data = 'caller mutation';
-  changes.content.text = 'caller mutation';
-  resolveRead(source);
-  const command = await prepared;
-  source.revision.snapshot.files[0].data = 'source mutation';
-  source.revision.snapshot.metadata.description = 'source mutation';
-  assert.deepEqual(command, {
-    artifactId: 'artifact-one', requestId: 'prepared-request', expectedRevisionId: 'revision-one',
-    snapshot: { metadata: { title: 'New title', description: 'Saved description', custom: { values: ['original'] } }, content: { kind: 'html', text: 'New text' }, files: snapshot.files },
-  });
-  assert.throws(() => Object.assign(command, { requestId: 'different-request' }), TypeError);
-  assert.throws(() => Object.assign(command.snapshot.metadata, { description: 'changed' }), TypeError);
-  assert.throws(() => Object.assign(command.snapshot.files[0], { data: 'changed' }), TypeError);
-  assert.throws(() => Object.assign(command.snapshot.metadata.custom!, { values: [] }), TypeError);
-  assert.throws(() => Object.assign((command.snapshot.metadata.custom as { values: readonly string[] }).values, { 0: 'changed' }), TypeError);
-  assert.equal(Object.isFrozen(source), false);
-  const preserved = await prepareArtifactEdit({ read: async () => document }, { artifactId: 'artifact-one', requestId: 'preserved-request', changes: { content: { text: 'Only text' } } });
-  assert.deepEqual(preserved.snapshot, { ...snapshot, content: { kind: 'html', text: 'Only text' } });
-  const nullCustom = await prepareArtifactEdit({ read: async () => document }, { artifactId: 'artifact-one', requestId: 'null-custom-request', changes: { metadata: { custom: null }, files: [] } });
-  assert.deepEqual(nullCustom.snapshot, { ...snapshot, metadata: { ...snapshot.metadata, custom: null }, files: [] });
-  const removedCustom = await prepareArtifactEdit({ read: async () => document }, { artifactId: 'artifact-one', requestId: 'remove-custom-request', changes: { metadata: { custom: undefined } } });
-  assert.deepEqual(removedCustom.snapshot.metadata, { title: 'Saved title', description: 'Saved description' });
-  assert.deepEqual(JSON.parse(JSON.stringify(removedCustom)).snapshot.metadata, { title: 'Saved title', description: 'Saved description' });
-});
-
-test('preparation rejects a returned non-head, another artifact and invalid snapshots', async () => {
-  const input = { artifactId: document.artifactId, requestId: 'prepare-validation', changes: {} };
-  await assert.rejects(prepareArtifactEdit({ read: async () => ({ ...document, headRevisionId: 'newer-revision' }) }, input), { code: 'conflict' });
-  await assert.rejects(prepareArtifactEdit({ read: async () => ({ ...document, artifactId: 'another-artifact' }) }, input), /different artifact/);
-  await assert.rejects(prepareArtifactEdit({ read: async () => ({ ...document, revision: { ...revision, snapshot: { ...snapshot, files: [{ ...snapshot.files[0], path: '../escape' }] } } }) }, input), /normalized relative file path/);
-  await assert.rejects(prepareArtifactEdit({ read: async () => document }, { ...input, changes: { content: { text: '\ud800' } } }), /well-formed Unicode/);
-  await assert.rejects(prepareArtifactEdit({ read: async () => document }, { ...input, changes: { content: { text: 'x'.repeat(1_048_576) } } }), /1 MiB/);
-});
-
-test('prepared batches turn edits into updates against each read head and keep other operations', async () => {
-  const reads: unknown[] = [];
-  const move = { op: 'move' as const, artifactId: 'artifact-two', slug: 'archive/old' };
-  const create = { op: 'create' as const, slug: 'new', snapshot };
-  const prepared = await prepareBatch({ read: async (input) => { reads.push(input); return document; } }, { requestId: 'prepared-batch', operations: [
-    create,
-    { op: 'edit', project: 'Wiki', slug: 'log', changes: { content: { text: 'Appended' } } },
-    move,
-    { op: 'edit', artifactId: document.artifactId, changes: { metadata: { custom: undefined } } },
-  ] });
-  assert.deepEqual(reads, [{ project: 'Wiki', slug: 'log' }, { artifactId: document.artifactId }]);
-  assert.deepEqual(prepared, { requestId: 'prepared-batch', operations: [
-    create,
-    { op: 'update', project: 'Wiki', slug: 'log', expectedRevisionId: revision.id, snapshot: { ...snapshot, content: { kind: 'html', text: 'Appended' } } },
-    move,
-    { op: 'update', artifactId: document.artifactId, expectedRevisionId: revision.id, snapshot: { ...snapshot, metadata: { title: 'Saved title', description: 'Saved description' } } },
-  ] });
-  assert.throws(() => Object.assign(prepared.operations[1]!, { op: 'create' }), TypeError);
-});
-
-test('prepared batches name the first operation that cannot be prepared', async () => {
-  const missing = Object.assign(new Error('Artifact not found'), { code: 'not_found' });
-  const reader = { read: async (input: { artifactId: string } | { slug: string }) => {
-    if ('slug' in input) throw missing;
-    return input.artifactId === document.artifactId ? document : { ...document, artifactId: 'another-artifact' };
-  } };
-  const edit = (target: { artifactId: string } | { slug: string }) => ({ op: 'edit' as const, ...target, changes: {} });
-  await assert.rejects(prepareBatch(reader, { requestId: 'unprepared-batch', operations: [edit({ artifactId: document.artifactId }), edit({ slug: 'later' }), edit({ artifactId: 'wrong' })] }), (error: unknown) => error instanceof BatchOperationError && error.index === 1 && error.cause === missing);
-  await assert.rejects(prepareBatch(reader, { requestId: 'unprepared-batch', operations: [edit({ artifactId: 'wrong' }), edit({ slug: 'later' })] }), (error: unknown) => error instanceof BatchOperationError && error.index === 0 && /different artifact/.test(error.message));
-  await assert.rejects(prepareBatch(reader, { requestId: 'unprepared-batch', operations: [{ op: 'edit', changes: {} }] }), { name: 'ZodError' });
-  await assert.rejects(prepareBatch(reader, { requestId: 'unprepared-batch', operations: [{ op: 'edit', artifactId: document.artifactId, project: 'Wiki', changes: {} }] }), { name: 'ZodError' });
-  await assert.rejects(prepareBatch(reader, { requestId: 'unprepared-batch', operations: Array.from({ length: 5 }, () => edit({ artifactId: document.artifactId })).map((operation) => ({ ...operation, changes: { content: { text: 'x'.repeat(900_000) } } })) }), /4 MiB ceiling/);
-});
-
-test('persisted prepared edits replay an uncertain committed write and reject a stale head', async () => {
-  const app = await workflowFixture();
-  const directory = await mkdtemp(join(tmpdir(), 'prepared-artifact-'));
-  try {
-    const first = await app.store.create(app.actor, { requestId: randomUUID(), snapshot });
-    const client = { read: (input: { artifactId: string }) => app.store.read(app.actor, input) };
-    const command = await prepareArtifactEdit(client, { artifactId: first.artifactId, requestId: randomUUID(), changes: { metadata: { title: 'Prepared title' }, content: { text: 'Prepared content' } } });
-    const path = join(directory, 'command.json');
-    await writeFile(path, JSON.stringify(command));
-    await assert.rejects((async () => {
-      await app.store.update(app.actor, command);
-      throw new Error('Connection lost after commit');
-    })(), /Connection lost after commit/);
-    const restored: UpdateInput = JSON.parse(await readFile(path, 'utf8'));
-    const replayed = await app.store.update(app.actor, restored);
-    assert.equal(replayed.revision.sequence, 2);
-    assert.deepEqual(replayed.revision.snapshot, { ...snapshot, metadata: { ...snapshot.metadata, title: 'Prepared title' }, content: { kind: 'html', text: 'Prepared content' } });
-    assert.deepEqual((await app.store.history(app.actor, { artifactId: first.artifactId })).items.map((item) => item.sequence), [2, 1]);
-    const stale = await prepareArtifactEdit(client, { artifactId: first.artifactId, requestId: randomUUID(), changes: { content: { text: 'Stale content' } } });
-    const winner = await app.store.update(app.actor, { requestId: randomUUID(), artifactId: first.artifactId, expectedRevisionId: replayed.revision.id, snapshot: { ...snapshot, content: { kind: 'text', text: 'Concurrent content' } } });
-    await assert.rejects(app.store.update(app.actor, stale), { code: 'conflict', details: { currentRevisionId: winner.revision.id } });
-    assert.equal((await app.store.read(app.actor, { artifactId: first.artifactId })).revision.snapshot.content.text, 'Concurrent content');
-    assert.deepEqual((await app.store.history(app.actor, { artifactId: first.artifactId })).items.map((item) => item.sequence), [3, 2, 1]);
-    assert.deepEqual(await app.store.update(app.actor, restored), replayed);
-  } finally {
-    await app.close();
-    await rm(directory, { recursive: true, force: true });
-  }
 });
 
 test('optional response schemas preserve absent fields and accept only their operation modes', () => {

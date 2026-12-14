@@ -6,8 +6,8 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
-import { createSchema, listSharesSchema, moveSchema, publishSchema, shareSchema, unshareSchema, updateSchema } from '@yargote/artifacts-contracts';
-import { BatchOperationError, createArtifactHttpClient, HttpError, prepareArtifactEdit, prepareBatch } from '@yargote/artifacts-client';
+import { batchSchema, createSchema, editChangeSchema, editSchema, listSharesSchema, moveSchema, publishSchema, shareSchema, unshareSchema, updateSchema } from '@yargote/artifacts-contracts';
+import { createArtifactHttpClient, HttpError } from '@yargote/artifacts-client';
 import { accessToken, login, logout, serverResource } from './auth.ts';
 import { CredentialStore } from './credentials.ts';
 import { loadOperation, retainOperation, submitOperation, type Mutation } from './operations.ts';
@@ -44,7 +44,11 @@ Commands:
   update ID --snapshot FILE --expected-revision REV [--request-id ID]
          [--response lean|full|compact]
   update [ID] --command FILE
-  edit ID --changes FILE [--request-id ID]
+  edit ID --edits FILE --expected-revision REV [--request-id ID]
+         [--response lean|full|compact]
+  edit --slug SLUG [--project NAME] --edits FILE --expected-revision REV
+         [--request-id ID] [--response lean|full|compact]
+  edit [ID] --command FILE
   batch --command FILE
   history ID [--limit N] [--before-sequence N] [--summary | --full]
   publish ID --revision REV --expected-version N [--request-id ID]
@@ -57,8 +61,18 @@ Commands:
   unshare ID SHARE_ID [--request-id ID]
   retry REQUEST_ID
 
-Mutation command files contain the complete create, update, publish, or batch
-JSON.
+Mutation command files contain the complete create, update, edit, publish, or
+batch JSON.
+Edit is the normal way to revise an artifact. The server applies exact
+replacements to the head content, so the CLI never sends the whole snapshot.
+The --edits file holds { "edits": [{ "old", "new", "all"? }], "metadata"? }.
+Each old must appear exactly once in the text at that point, or at least once
+with all: true, which replaces every occurrence. Replacements apply in order,
+and if one fails nothing is written: the error is edit_mismatch with editIndex,
+reason not_found or ambiguous, and count. Replacements see the text a lean read
+shows, so old and new may carry its markers. Metadata changes title, description,
+or custom and keeps the fields it leaves out. Use update to change files or
+the content kind.
 Mutation request IDs default to a random UUID. Commands are retained before
 submission. Retry sends the exact retained command for the same server and owner.
 Projects group artifacts by name without regard to letter case. A project
@@ -76,16 +90,14 @@ of HTML, and the title and description of every kind. Quote a QUERY with
 spaces. Results are ordered by relevance with a **bold** snippet.
 Batch applies 1 to 25 create, update, edit, and move operations from one command
 file with a requestId and operations. All succeed or none do. A failure names the
-0-based index of its operation. An update addresses its artifact by artifactId or
-by project and slug, including a page created earlier in the batch, and omits
-expectedRevisionId only for such a page. An edit takes the same address and the
-changes of edit --changes for a page that exists before the batch. The CLI reads
-its head and sends an update with that expectedRevisionId, so a page changed
-meanwhile, or written earlier in the batch, fails with conflict; use update for
-such a page. Retry sends the prepared batch. A move addresses its artifact by
+0-based index of its operation. An update or an edit addresses its artifact by
+artifactId or by project and slug, including a page created earlier in the
+batch, and omits expectedRevisionId only for such a page. An edit takes the
+edits and metadata of an edit command and applies them on the server to the head
+at that point in the batch. A move addresses its artifact by
 artifactId or by from { project, slug } and takes the move project and slug.
 Later operations address a moved page by its new slug. A batch never publishes.
-Create, read, update, and history responses are lean by default. Each data: URI
+Create, read, update, edit, and history responses are lean by default. Each data: URI
 above 1 KB in content and design boards becomes a marker
 elided:sha256:HEX:BYTES, and every other attachment arrives as { path,
 mediaType, encoding, sha256, size } without data. Update accepts that lean
@@ -124,7 +136,7 @@ export const commandOptions: Record<string, readonly string[]> = {
   create: ['snapshot', 'project', 'slug', 'request-id', 'response', 'command'],
   list: ['limit', 'cursor', 'project'], projects: [], search: ['project', 'limit', 'cursor'], read: ['slug', 'project', 'revision', 'response', 'out', 'quiet'],
   update: ['snapshot', 'expected-revision', 'request-id', 'response', 'command'],
-  edit: ['changes', 'request-id'], batch: ['command'], history: ['limit', 'before-sequence', 'summary', 'full'],
+  edit: ['edits', 'slug', 'project', 'expected-revision', 'request-id', 'response', 'command'], batch: ['command'], history: ['limit', 'before-sequence', 'summary', 'full'],
   publish: ['revision', 'expected-version', 'request-id', 'command'],
   share: ['email', 'notify', 'request-id'], shares: [], unshare: ['request-id'],
   export: ['revision', 'out'], move: ['project', 'no-project', 'slug', 'no-slug', 'request-id'], retry: [],
@@ -158,7 +170,7 @@ async function main(): Promise<unknown> {
     options: {
       server: { type: 'string' }, 'state-dir': { type: 'string' }, help: { type: 'boolean' }, version: { type: 'boolean' },
       'no-browser': { type: 'boolean' }, command: { type: 'string' }, snapshot: { type: 'string' },
-      changes: { type: 'string' }, 'request-id': { type: 'string' }, response: { type: 'string' },
+      edits: { type: 'string' }, 'request-id': { type: 'string' }, response: { type: 'string' },
       revision: { type: 'string' }, 'expected-revision': { type: 'string' }, 'expected-version': { type: 'string' },
       limit: { type: 'string' }, cursor: { type: 'string' }, 'before-sequence': { type: 'string' },
       summary: { type: 'boolean' }, out: { type: 'string' }, quiet: { type: 'boolean' },
@@ -229,15 +241,15 @@ async function main(): Promise<unknown> {
     process.stderr.write(`Retained operation ${operation.command.requestId}. Recover with artifacts retry ${operation.command.requestId} using the same server and state directory.\n`);
     return submitOperation(client, operation);
   }
-  async function commandFile(kind: 'create' | 'update' | 'publish' | 'batch'): Promise<Mutation> {
+  async function commandFile(kind: 'create' | 'update' | 'edit' | 'publish' | 'batch'): Promise<Mutation> {
     const extra = [...seen].filter((option) => !['server', 'state-dir', 'command'].includes(option));
     if (extra.length) throw new UsageError('--command cannot be combined with mutation options');
     const value = await jsonFile(required('command'));
     if (kind === 'create' || kind === 'batch') {
       none();
-      return kind === 'create' ? { kind, command: createSchema.parse(value) } : { kind, command: await prepareBatch(client, value as Parameters<typeof prepareBatch>[1]) };
+      return kind === 'create' ? { kind, command: createSchema.parse(value) } : { kind, command: batchSchema.parse(value) };
     }
-    const mutation: Mutation = kind === 'update' ? { kind, command: updateSchema.parse(value) } : { kind, command: publishSchema.parse(value) };
+    const mutation: Mutation = kind === 'update' ? { kind, command: updateSchema.parse(value) } : kind === 'edit' ? { kind, command: editSchema.parse(value) } : { kind, command: publishSchema.parse(value) };
     const id = argument(false);
     if (id !== undefined && id !== mutation.command.artifactId) throw new UsageError('The positional artifact ID must match the command file');
     return mutation;
@@ -273,10 +285,12 @@ async function main(): Promise<unknown> {
       return mutate({ kind: 'update', command: updateSchema.parse({ artifactId: argument()!, requestId: values['request-id'] ?? randomUUID(), expectedRevisionId: required('expected-revision'), snapshot: await jsonFile(required('snapshot')), ...(response === undefined ? {} : { response }) }) });
     }
     case 'edit': {
-      const artifactId = argument()!;
-      const changes = await jsonFile(required('changes'));
-      const input = await prepareArtifactEdit(client, { artifactId, requestId: values['request-id'] ?? randomUUID(), changes: changes as Parameters<typeof prepareArtifactEdit>[1]['changes'] });
-      return mutate({ kind: 'update', command: updateSchema.parse(input) });
+      if (values.command) return mutate(await commandFile('edit'));
+      if (values.slug === undefined && values.project !== undefined) throw new UsageError('edit --project requires --slug');
+      if ((values.slug === undefined) !== (arguments_.length === 1) || arguments_.length > 1) throw new UsageError('edit requires exactly one of an artifact ID or --slug SLUG');
+      const target = values.slug === undefined ? { artifactId: arguments_[0]! } : { slug: values.slug, ...(values.project === undefined ? {} : { project: values.project }) };
+      const change = editChangeSchema.parse(await jsonFile(required('edits')));
+      return mutate({ kind: 'edit', command: editSchema.parse({ ...target, ...change, requestId: values['request-id'] ?? randomUUID(), expectedRevisionId: required('expected-revision'), ...(response === undefined ? {} : { response }) }) });
     }
     case 'batch': return mutate(await commandFile('batch'));
     case 'history': {
@@ -318,10 +332,6 @@ async function main(): Promise<unknown> {
 }
 
 function errorBody(error: unknown): { code: string; message: string; status?: number; details: Record<string, unknown> } {
-  if (error instanceof BatchOperationError) {
-    const body = errorBody(error.cause);
-    return { ...body, details: { ...body.details, index: error.index } };
-  }
   return error instanceof HttpError
     ? { code: error.code, message: error.message, status: error.status, details: error.details }
     : error instanceof z.ZodError

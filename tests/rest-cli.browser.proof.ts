@@ -56,9 +56,9 @@ try {
   await writeFile(file, JSON.stringify(snapshot));
   const created = await cli(['create', '--snapshot', file, '--request-id', 'browser-cli-create']) as ArtifactRead;
   assert.deepEqual(created.revision.snapshot, snapshot);
-  const changes = join(directory, 'changes.json');
-  await writeFile(changes, JSON.stringify({ content: { text: '<h1>CLI second revision</h1>' } }));
-  const updated = await cli(['edit', created.artifactId, '--changes', changes, '--request-id', 'browser-cli-edit']) as ArtifactRead;
+  const edits = join(directory, 'edits.json');
+  await writeFile(edits, JSON.stringify({ edits: [{ old: 'CLI original revision', new: 'CLI second revision' }] }));
+  const updated = await cli(['edit', created.artifactId, '--edits', edits, '--expected-revision', created.headRevisionId, '--request-id', 'browser-cli-edit']) as ArtifactRead;
   assert.equal(updated.revision.sequence, 2);
   const publication = await cli(['publish', created.artifactId, '--revision', created.revision.id, '--expected-version', '0', '--request-id', 'browser-cli-publish']);
   assert.equal(publication.version, 1);

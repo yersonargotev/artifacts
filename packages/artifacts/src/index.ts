@@ -7,14 +7,14 @@ import type { AccessPolicy } from '@artifacts/config';
 import { createAdmission } from '@artifacts/db/admission';
 import type { Database } from '@artifacts/db';
 import { artifact, artifactCommand, artifactInvitationBudget, artifactPublication, artifactRevision, artifactShare, oauthAccessToken, oauthConsent, oauthRefreshToken, publicationGrant, session, user } from '@artifacts/db/schema';
-import { ArtifactError, snapshotBytes, snapshotSchema, artifactReadSchema, batchResultSchema, batchSchema, consumeGrantSchema, consumePreviewSchema, createSchema, decodeFile, deleteSchema, deleteResultSchema, exportSchema, historySchema, issueGrantSchema, libraryQuerySchema, listSchema, listSharesSchema, moveResultSchema, moveSchema, previewSchema, previewViewerSchema, publishResultSchema, publishSchema, readByIdSchema, readSchema, searchSchema, shareCommandResultSchema, shareSchema, unshareResultSchema, unshareSchema, updateSchema, viewerSchema, type Actor, type Archive, type ArtifactLibraryPage, type ArtifactLibraryQuery, type ArtifactRead, type ArtifactSummary, type BatchResult, type MoveResult, type PreviewGrant, type PreviewViewer, type ProjectSummary, type Publication, type Revision, type SearchResult, type Share, type ShareResult, type SharedRead, type Snapshot, type UnshareResult, type UpdateInput, type Viewer, type SharedArtifactSummary } from '@yargote/artifacts-contracts';
+import { ArtifactError, snapshotBytes, snapshotSchema, artifactReadSchema, batchCeiling, batchResultSchema, batchSchema, consumeGrantSchema, consumePreviewSchema, createSchema, decodeFile, deleteSchema, deleteResultSchema, editSchema, exportSchema, historySchema, issueGrantSchema, libraryQuerySchema, listSchema, listSharesSchema, moveResultSchema, moveSchema, previewSchema, previewViewerSchema, publishResultSchema, publishSchema, readByIdSchema, readSchema, searchSchema, shareCommandResultSchema, shareSchema, unshareResultSchema, unshareSchema, updateSchema, viewerSchema, type Actor, type Archive, type ArtifactLibraryPage, type ArtifactLibraryQuery, type ArtifactRead, type ArtifactSummary, type BatchResult, type LeanSnapshot, type MoveResult, type PreviewGrant, type PreviewViewer, type ProjectSummary, type Publication, type Revision, type SearchResult, type Share, type ShareResult, type SharedRead, type Snapshot, type UnshareResult, type UpdateInput, type Viewer, type SharedArtifactSummary } from '@yargote/artifacts-contracts';
 import { canonicalJson, sha256, sha256Hex } from '@yargote/artifacts-contracts/serialization';
 import { createAccess, isBusy, isConstraint, retryBusy, writeTransaction, type Connection } from './access.ts';
 import { createPanel } from './panel/index.ts';
 import { planBatch } from './batch.ts';
 import { isLean, restoreSnapshot } from './restore.ts';
 import { projectKey } from './panel/model.ts';
-import { revision, revisionMetadata } from './revision.ts';
+import { editSnapshot, revision, revisionMetadata } from './revision.ts';
 import { displayName, invitation, type InvitationSender } from './invitation.ts';
 import { createThrottle, requireStorage, storageGuard } from './limits.ts';
 
@@ -152,6 +152,28 @@ export function createArtifactStore(db: Database, options: { publishOrigin: stri
     return readArtifact(connection, await owned(connection, ownerId, artifactId), revisionId);
   }
 
+  async function located(connection: Connection, ownerId: string, target: { artifactId?: string; project?: string; slug?: string }) {
+    if (target.artifactId !== undefined) return owned(connection, ownerId, target.artifactId);
+    const project = target.project === undefined ? null : await projectSpelling(connection, ownerId, target.project);
+    const found = await bySlug(connection, ownerId, project, target.slug!);
+    if (!found) throw new ArtifactError('not_found', 'Artifact not found');
+    return found;
+  }
+
+  // update and edit both commit here, so they share the head guard, the storage check, and the search row.
+  async function commitHead(connection: Connection, actor: Actor, current: ArtifactRead, expectedRevisionId: string, next: (head: Snapshot) => LeanSnapshot): Promise<ArtifactRead> {
+    if (current.headRevisionId !== expectedRevisionId) throw new ArtifactError('conflict', 'Artifact head changed', { currentRevisionId: current.headRevisionId });
+    const snapshot = restoreSnapshot(next(current.revision.snapshot), current.revision);
+    const text = canonicalJson(snapshot);
+    await requireStorage(connection, actor.userId, snapshotBytes(snapshot));
+    const revisionId = crypto.randomUUID();
+    await connection.insert(artifactRevision).values({ id: revisionId, artifactId: current.artifactId, parentRevisionId: current.headRevisionId, sequence: current.revision.sequence + 1, authorUserId: actor.userId, authorClientId: actor.clientId, createdAt: new Date(), sha256: await sha256(text), ...revisionMetadata(snapshot), snapshot: text });
+    const changed = await connection.update(artifact).set({ headRevisionId: revisionId }).where(and(eq(artifact.id, current.artifactId), eq(artifact.ownerId, actor.userId), eq(artifact.headRevisionId, expectedRevisionId))).returning({ id: artifact.id });
+    if (changed.length !== 1) throw new ArtifactError('conflict', 'Artifact head changed');
+    await indexHead(connection, current.artifactId, snapshot);
+    return readOwned(connection, actor.userId, current.artifactId);
+  }
+
   // A grant reads in one batch outside any transaction and writes in a second. A row that vanishes in between fails a foreign key, and the second attempt's reads report why.
   async function grant(actor: Actor, artifactId: string, requestedRevisionId: string | undefined, revisionFor: (found: typeof artifact.$inferSelect, published: Publication | null) => string, binding: (revisionId: string) => { state: string; callback: string }) {
     requireScope(actor, 'artifacts:read');
@@ -244,39 +266,28 @@ export function createArtifactStore(db: Database, options: { publishOrigin: stri
       const input = readSchema.parse(value);
       return read(async (connection) => {
         await authorize(connection, actor, 'artifacts:read');
-        if (input.artifactId !== undefined) return readOwned(connection, actor.userId, input.artifactId, input.revisionId);
-        const project = input.project === undefined ? null : await projectSpelling(connection, actor.userId, input.project);
-        const found = await bySlug(connection, actor.userId, project, input.slug!);
-        if (!found) throw new ArtifactError('not_found', 'Artifact not found');
-        return readArtifact(connection, found, input.revisionId);
+        return readArtifact(connection, await located(connection, actor.userId, input), input.revisionId);
       });
     },
 
     async update(actor: Actor, value: UpdateInput): Promise<ArtifactRead> {
       const input = updateSchema.parse(value);
-      return command(actor, 'artifacts:write', 'update', input, artifactReceiptSchema, async (connection) => {
-        const current = await readOwned(connection, actor.userId, input.artifactId);
-        if (current.headRevisionId !== input.expectedRevisionId) throw new ArtifactError('conflict', 'Artifact head changed', { currentRevisionId: current.headRevisionId });
-        const restored = restoreSnapshot(input.snapshot, current.revision);
-        const snapshot = canonicalJson(restored);
-        const digest = await sha256(snapshot);
-        await requireStorage(connection, actor.userId, snapshotBytes(restored));
-        const revisionId = crypto.randomUUID();
-        await connection.insert(artifactRevision).values({ id: revisionId, artifactId: input.artifactId, parentRevisionId: current.headRevisionId, sequence: current.revision.sequence + 1, authorUserId: actor.userId, authorClientId: actor.clientId, createdAt: new Date(), sha256: digest, ...revisionMetadata(restored), snapshot });
-        const changed = await connection.update(artifact).set({ headRevisionId: revisionId }).where(and(eq(artifact.id, input.artifactId), eq(artifact.ownerId, actor.userId), eq(artifact.headRevisionId, input.expectedRevisionId))).returning({ id: artifact.id });
-        if (changed.length !== 1) throw new ArtifactError('conflict', 'Artifact head changed');
-        await indexHead(connection, input.artifactId, restored);
-        return readOwned(connection, actor.userId, input.artifactId);
-      });
+      return command(actor, 'artifacts:write', 'update', input, artifactReceiptSchema, async (connection) =>
+        commitHead(connection, actor, await readOwned(connection, actor.userId, input.artifactId), input.expectedRevisionId, () => input.snapshot));
+    },
+
+    async edit(actor: Actor, value: z.input<typeof editSchema>): Promise<ArtifactRead> {
+      const input = editSchema.parse(value);
+      return command(actor, 'artifacts:write', 'edit', input, artifactReceiptSchema, async (connection) =>
+        commitHead(connection, actor, await readArtifact(connection, await located(connection, actor.userId, input)), input.expectedRevisionId, (head) => editSnapshot(head, input)));
     },
 
     async batch(actor: Actor, value: z.input<typeof batchSchema>): Promise<BatchResult> {
       const input = batchSchema.parse(value);
       const payloadHash = await sha256(canonicalJson({ kind: 'batch', input }));
-      const restoring = input.operations.some((operation) => operation.op === 'update' && isLean(operation.snapshot));
+      const heads = input.operations.some((operation) => operation.op === 'edit' || (operation.op === 'update' && isLean(operation.snapshot)));
       const ids = input.operations.flatMap((operation) => operation.op !== 'create' && operation.artifactId !== undefined ? [operation.artifactId] : []);
       const slugs = input.operations.flatMap((operation) => [operation.slug, operation.op === 'move' ? operation.from?.slug : undefined].filter((slug) => typeof slug === 'string'));
-      const requested = input.operations.reduce((total, operation) => total + (operation.op === 'move' ? 0 : snapshotBytes(operation.snapshot)), 0);
       // The writes travel as one batch request instead of an interactive transaction, so every read is repeated after a write that a stale read let through.
       for (let conflicts = 0, busy = 0; ;) {
         await authorize(db, actor, 'artifacts:write');
@@ -284,14 +295,20 @@ export function createArtifactStore(db: Database, options: { publishOrigin: stri
           replay(db, actor.userId, input.requestId, payloadHash, batchResultSchema),
           ownedProjects(db, actor.userId),
           ids.length || slugs.length
-            ? db.select({ artifactId: artifact.id, project: artifact.project, slug: artifact.slug, headRevisionId: artifact.headRevisionId, sequence: artifactRevision.sequence, snapshot: restoring ? artifactRevision.snapshot : sql<null>`null` }).from(artifact)
+            // Only an edit or an update with markers or elided files needs the head snapshot, so any other batch leaves the column unread.
+            ? db.select({ artifactId: artifact.id, project: artifact.project, slug: artifact.slug, headRevisionId: artifact.headRevisionId, sequence: artifactRevision.sequence, snapshot: heads ? artifactRevision.snapshot : sql<string>`''` }).from(artifact)
               .innerJoin(artifactRevision, and(eq(artifactRevision.artifactId, artifact.id), eq(artifactRevision.id, artifact.headRevisionId)))
               // A move that keeps its slug checks the destination under the slug that its artifact already holds.
               .where(and(eq(artifact.ownerId, actor.userId), or(ids.length ? inArray(artifact.id, ids) : undefined, slugs.length ? inArray(artifact.slug, slugs) : undefined, ids.length ? inArray(artifact.slug, db.select({ slug: held.slug }).from(held).where(and(eq(held.ownerId, actor.userId), inArray(held.id, ids)))) : undefined)))
             : [],
         ]);
         if (stored) return stored.result;
-        const { results, writes } = planBatch(input.operations, projects.map(({ name }) => name), pages.map(({ snapshot, ...page }) => snapshot === null ? page : { ...page, snapshot: snapshotSchema.parse(JSON.parse(snapshot)) }), () => crypto.randomUUID());
+        const { results, writes } = planBatch(input.operations, projects.map(({ name }) => name), pages.map((page) => {
+          let head: Snapshot | undefined;
+          return { ...page, snapshot: () => head ??= snapshotSchema.parse(JSON.parse(page.snapshot)) };
+        }), () => crypto.randomUUID());
+        const requested = writes.reduce((total, write) => total + (write.op === 'move' ? 0 : snapshotBytes(write.snapshot)), 0);
+        if (requested > batchCeiling.bytes) throw new z.ZodError([{ code: 'custom', path: ['operations'], message: batchCeiling.message }]);
         if (requested) await requireStorage(db, actor.userId, requested);
         const createdAt = new Date();
         const author = { authorUserId: actor.userId, authorClientId: actor.clientId, createdAt };

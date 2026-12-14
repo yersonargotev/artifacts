@@ -1,13 +1,12 @@
 import { z } from 'zod';
-import { artifactReadSchema, batchResultSchema, batchSchema, createSchema, exportSchema, historySchema, libraryQuerySchema, libraryResultSchema, listSchema, listSharesSchema, moveResultSchema, moveSchema, previewGrantSchema, previewSchema, publishResultSchema, publishSchema, readSchema, searchResultSchema, searchSchema, shareCommandResultSchema, shareResultSchema, shareSchema, unshareSchema, updateSchema, type ArtifactLibraryPage, type ArtifactLibraryQuery, type ArtifactRead, type BatchResult, type PreviewGrant, type SearchResult, type Share, type ShareResult, type UpdateInput } from '@yargote/artifacts-contracts';
+import { artifactReadSchema, batchResultSchema, batchSchema, createSchema, editSchema, exportSchema, historySchema, libraryQuerySchema, libraryResultSchema, listSchema, listSharesSchema, moveResultSchema, moveSchema, previewGrantSchema, previewSchema, publishResultSchema, publishSchema, readSchema, searchResultSchema, searchSchema, shareCommandResultSchema, shareResultSchema, shareSchema, unshareSchema, updateSchema, type ArtifactLibraryPage, type ArtifactLibraryQuery, type ArtifactRead, type BatchResult, type EditInput, type PreviewGrant, type SearchResult, type Share, type ShareResult, type UpdateInput } from '@yargote/artifacts-contracts';
 import { compactArtifactReadSchema, historyResultSchema, httpErrorSchema, identitySchema, leanArtifactReadSchema, leanHistoryResultSchema, listResultSchema, projectsResultSchema, restBase, sharedWithMeResultSchema, summaryHistoryResultSchema, type Identity } from '@yargote/artifacts-contracts/http';
 import { sha256 } from '@yargote/artifacts-contracts/serialization';
 import type { CompactArtifactRead, LeanArtifactRead } from '@yargote/artifacts-contracts/workflow';
 
-export type { ArtifactRead, LeanSnapshot, Share, SharedArtifactSummary, Snapshot, UpdateInput } from '@yargote/artifacts-contracts';
+export type { ArtifactRead, EditInput, LeanSnapshot, Replacement, Share, SharedArtifactSummary, Snapshot, UpdateInput } from '@yargote/artifacts-contracts';
 export type { Identity } from '@yargote/artifacts-contracts/http';
 export type { CompactArtifactRead, LeanArtifactRead, LeanRevision, RevisionSummary } from '@yargote/artifacts-contracts/workflow';
-export { BatchOperationError, prepareArtifactEdit, prepareBatch, type BatchCommandInput } from '@yargote/artifacts-contracts/workflow';
 
 export type CreateInput = z.input<typeof createSchema>;
 export type BatchInput = z.input<typeof batchSchema>;
@@ -68,6 +67,10 @@ export interface ArtifactHttpClient {
   update(input: UpdateInput & { response: 'full' }): Promise<ArtifactRead>;
   update(input: UpdateInput & { response?: 'lean' }): Promise<LeanArtifactRead>;
   update(input: UpdateInput): Promise<ArtifactRead | LeanArtifactRead | CompactArtifactRead>;
+  edit(input: EditInput & { response: 'compact' }): Promise<CompactArtifactRead>;
+  edit(input: EditInput & { response: 'full' }): Promise<ArtifactRead>;
+  edit(input: EditInput & { response?: 'lean' }): Promise<LeanArtifactRead>;
+  edit(input: EditInput): Promise<ArtifactRead | LeanArtifactRead | CompactArtifactRead>;
   batch(input: BatchInput): Promise<BatchResult>;
   history(input: HistoryInput & { response: 'summary' }): Promise<SummaryHistoryResult>;
   history(input: HistoryInput & { response: 'full' }): Promise<HistoryResult>;
@@ -216,6 +219,10 @@ export function createArtifactHttpClient(options: {
     update(value: UpdateInput) {
       const input = updateSchema.parse(value);
       return json(`/artifacts/${encodeURIComponent(input.artifactId)}`, 'PUT', readSchemas[input.response ?? 'lean'], input);
+    },
+    edit(value: EditInput) {
+      const input = editSchema.parse(value);
+      return json('/edit', 'POST', readSchemas[input.response ?? 'lean'], input, 200);
     },
     batch(value: BatchInput) {
       return json('/batch', 'POST', batchResultSchema, batchSchema.parse(value), 200);

@@ -144,28 +144,34 @@ Check that installed help lists `batch` before using it.
 artifacts batch --command ingest.json
 ```
 
-The file holds `{ requestId, operations }`. Each operation is `{ op: 'create', snapshot, project?, slug? }`, `{ op: 'update', snapshot, expectedRevisionId? }` addressed by exactly one of `artifactId` or `slug`, with `project` only alongside `slug`, `{ op: 'edit', changes }` with the same address as `update`, or `{ op: 'move', project?, slug? }` addressed by exactly one of `artifactId` or `from: { project?, slug }`. An edit takes the `changes` of `edit --changes`: metadata and content fields merge into the head snapshot, and an explicit `files` array replaces the attachments. The CLI reads the head of each edited page before submission and sends the edit as an `update` with that head as `expectedRevisionId`. An edit therefore addresses a page that exists before the batch: an edit of a page that does not exist yet fails with `not_found` and its `index` before anything is retained or sent. If the page changed after the CLI read it, or an earlier operation in the same batch writes it, the batch fails with `conflict` at the edit's `index`. Use `update` for a page that the batch already creates or writes. A move takes the `move` fields: it needs `project`, `slug`, or both, an absent field keeps its value, and `null` clears it. A slug may name a page created earlier in the same batch, and later operations address a moved page by its new slug. `expectedRevisionId` must equal the head at that point in the batch, and it may be omitted only for a page that an earlier operation in the batch created or updated, whose revision ID the caller cannot know. Operations run in order, and the first failure commits nothing: its error, such as `conflict` with `currentRevisionId`, `slug_conflict`, or `not_found`, carries `index`, the 0-based position of the failing operation. Each snapshot keeps the 1 MiB and 32-file limits, and the whole batch has a 4 MiB ceiling of decoded content and metadata. The result is `{ results: [{ index, artifactId, revisionId }] }`, one entry per operation. A move creates no revision, so its `revisionId` is the head it left in place. The batch writes one receipt: the same `requestId` returns it, and a changed batch fails with `request_conflict`. Search reflects the batch when it commits. A batch never publishes. The CLI retains the prepared command, with each edit already turned into its `update`, before submission, so `artifacts retry REQUEST_ID` replays a lost batch exactly as it was prepared.
+The file holds `{ requestId, operations }`. Each operation is `{ op: 'create', snapshot, project?, slug? }`, `{ op: 'update', snapshot, expectedRevisionId? }` addressed by exactly one of `artifactId` or `slug`, with `project` only alongside `slug`, `{ op: 'edit', edits, metadata?, expectedRevisionId? }` with the same address and the fields of an `edit` file, or `{ op: 'move', project?, slug? }` addressed by exactly one of `artifactId` or `from: { project?, slug }`. The server applies an edit's replacements to the head at that point in the batch, including a page that an earlier operation created or updated. A move takes the `move` fields: it needs `project`, `slug`, or both, an absent field keeps its value, and `null` clears it. A slug may name a page created earlier in the same batch, and later operations address a moved page by its new slug. `expectedRevisionId` must equal the head at that point in the batch, and it may be omitted only for a page that an earlier operation in the batch created or updated, whose revision ID the caller cannot know. Operations run in order, and the first failure commits nothing: its error, such as `conflict` with `currentRevisionId`, `edit_mismatch` with `editIndex`, `slug_conflict`, or `not_found`, carries `index`, the 0-based position of the failing operation. Each snapshot, an edited one included, keeps the 1 MiB and 32-file limits, and the snapshots the batch writes have a 4 MiB ceiling of decoded content and metadata. The result is `{ results: [{ index, artifactId, revisionId }] }`, one entry per operation. A move creates no revision, so its `revisionId` is the head it left in place. The batch writes one receipt: the same `requestId` returns it, and a changed batch fails with `request_conflict`. Search reflects the batch when it commits. A batch never publishes. The CLI retains the command file before submission, so `artifacts retry REQUEST_ID` replays a lost batch exactly as it was written.
 
 ## Edit without losing retained data
 
-For a title change, save `changes.json` with only the requested field.
+`edit` is the normal way to revise an artifact. Read the head, copy the exact text to change into `edits.json`, and pass the observed revision. The server applies the replacements, so the command never sends the snapshot, its embedded fonts, or its attachments.
 
 ```json
-{ "metadata": { "title": "Reviewed project note" } }
+{
+	"edits": [{ "old": "<h2>Draft findings</h2>", "new": "<h2>Findings</h2>" }],
+	"metadata": { "title": "Reviewed project note" }
+}
 ```
 
 ```sh
-artifacts edit ARTIFACT_ID --changes changes.json
 artifacts read ARTIFACT_ID --out current.json --quiet
+artifacts edit ARTIFACT_ID --edits edits.json --expected-revision REVISION_ID
+artifacts edit --project "Mi wiki" --slug log --edits edits.json --expected-revision REVISION_ID
 ```
 
-For a replacement, read the current head, preserve untouched data in `next-snapshot.json`, and use that observed revision. The default read is lean. Keep its `elided:sha256:<hex>:<bytes>` markers and its attachments without `data` exactly as printed, and the server restores their bytes from that revision. Send a complete `data:` URI or file `data` only for an image or file you add or replace. A changed or invented marker or digest fails with `unresolved_elision` and saves nothing.
+Each `old` must appear exactly once in the text at that point; add surrounding text to make it unique, or set `"all": true` to replace every occurrence. `new` must differ from `old`. Replacements see the lean text a default read prints, so `old` and `new` may include its `elided:sha256:<hex>:<bytes>` markers exactly as printed; a marker kept in the result keeps its bytes, and a changed or invented one fails with `unresolved_elision` and saves nothing. Replacements apply in order, each to the result of the ones before it. `metadata` changes `title`, `description`, or `custom` and keeps the fields it leaves out, and a metadata-only edit omits `edits`. If a replacement fails, nothing is written and the command fails with `edit_mismatch`, `editIndex`, `reason` `not_found` or `ambiguous`, and `count`. Read again, fix that replacement, and run a new command, because the CLI retained the failed one.
+
+To change the attachments or the content kind, or to rewrite most of the content, read the current head, preserve untouched data in `next-snapshot.json`, and use that observed revision. The default read is lean. Keep its `elided:sha256:<hex>:<bytes>` markers and its attachments without `data` exactly as printed, and the server restores their bytes from that revision. Send a complete `data:` URI or file `data` only for an image or file you add or replace. A changed or invented marker or digest fails with `unresolved_elision` and saves nothing.
 
 ```sh
 artifacts update ARTIFACT_ID --snapshot next-snapshot.json --expected-revision REVISION_ID
 ```
 
-A complete command file can preserve a caller-owned request ID, snapshot, and expected revision. Use `artifacts create --command create.json`, `artifacts update --command update.json`, or `artifacts publish --command publish.json`. Do not add `response: "full"` to an existing command that omitted it. Optional response modes affect exact mutation identity.
+A complete command file can preserve a caller-owned request ID, snapshot, and expected revision. Use `artifacts create --command create.json`, `artifacts update --command update.json`, `artifacts edit --command edit.json`, or `artifacts publish --command publish.json`. Do not add `response: "full"` to an existing command that omitted it. Optional response modes affect exact mutation identity.
 
 Command files contain the command itself, without the CLI's retained-operation wrapper.
 
@@ -175,7 +181,7 @@ Command files contain the command itself, without the CLI's retained-operation w
 | `update` | `requestId`, `artifactId`, `expectedRevisionId`, `snapshot` |
 | `publish` | `requestId`, `artifactId`, `revisionId`, `expectedPublicationVersion` |
 
-`requestId` is a caller-chosen string of 8 to 128 characters. Create and update also accept optional `response` with value `lean`, `full`, or `compact`, and omitted means `lean`. Create also accepts an optional `project` name and an optional `slug`. This complete update example replaces a snapshot. Substitute the observed IDs and preserve all required content and attachments in its `snapshot`.
+`requestId` is a caller-chosen string of 8 to 128 characters. Create, update, and edit also accept optional `response` with value `lean`, `full`, or `compact`, and omitted means `lean`. Create also accepts an optional `project` name and an optional `slug`. This complete update example replaces a snapshot. Substitute the observed IDs and preserve all required content and attachments in its `snapshot`.
 
 ```json
 {
