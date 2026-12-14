@@ -345,6 +345,88 @@ try {
   }
   checks.push(`the exported ZIP's index.html equals the document the publication serves Chrome byte for byte, opens offline from file:// with no request, renders readable and enhanced in light and dark, and with scripts off renders the complete static page with stacked tabs (designVersion ${manifest.rendered.designVersion})`);
 
+  const behaviors: Snapshot = {
+    metadata: { title: 'Fechas y gráficos', description: 'Orden por fecha, copia de un diff, gráficos por teclado e índice fijo' },
+    content: { kind: 'page', text: `<h1>Fechas y gráficos</h1>
+<table><caption>Cortes</caption><thead><tr><th>Censo</th><th>Corte</th><th>Trimestre</th><th>ISO</th><th>Monto</th><th>Mixta</th></tr></thead><tbody>
+<tr><td>15/03/2018</td><td>5 mar 2026</td><td>Q3 2024</td><td>2024-11-02</td><td>$ 1.234,50</td><td>abc</td></tr>
+<tr><td>01/12/2017</td><td>12 ene 2026</td><td>Q1 2025</td><td>2023-01-15</td><td>$ 980,00</td><td>12</td></tr>
+<tr><td>30/01/2019</td><td>3 abr 2026</td><td>Q1 2024</td><td>2025-06-30</td><td>$ 12.000,00</td><td>b2</td></tr>
+<tr><td>09/09/2018</td><td>15 dic 2025</td><td>Q2 2024</td><td>2024-02-29</td><td>−$ 50,00</td><td>a10</td></tr>
+<tr><td>02/11/2018</td><td>28 Feb 2026</td><td>Q4 2023</td><td>2022-12-31</td><td>$ 7,25</td><td>a9</td></tr>
+<tr><td>28/02/2018</td><td>20 Aug 2025</td><td>Q2 2025</td><td>2024-01-01</td><td>$ 300,00</td><td>Zeta</td></tr>
+</tbody></table>
+<code lang="ts" filename="cambio.ts" diff>-const a = 1;
++const a = 2;
+ const b = a * 2;</code>
+<chart type="bar" label="Barras" unit="COP"><data value="120000">Sábado</data><data value="85000">Domingo</data><data value="18500">Lunes</data></chart>
+<chart type="line" label="Línea"><data value="3">Ene</data><data value="7">Feb</data><data value="5">Mar</data><data value="9">Abr</data></chart>
+<chart type="donut" label="Dona" unit="%"><data value="50">Uno</data><data value="30">Dos</data><data value="20">Tres</data></chart>
+<sidebar><div>${Array.from({ length: 8 }, (_, index) => `<section><h2>Sección ${index + 1}</h2>${'<p>Texto que ocupa espacio para que el índice quede lejos al bajar.</p>'.repeat(8)}</section>`).join('')}</div><aside><toc></toc></aside></sidebar>` },
+    files: [],
+  };
+  const extra: { artifactId: string; headRevisionId: string } = await mcp('artifacts_create', { requestId: randomUUID(), snapshot: behaviors, project: 'Viajes' });
+  await mcp('artifacts_publish', { requestId: randomUUID(), artifactId: extra.artifactId, revisionId: extra.headRevisionId, expectedPublicationVersion: 0 });
+  context = await browser.newContext({ storageState: state, viewport: { width: 1280, height: 800 }, permissions: ['clipboard-read', 'clipboard-write'] });
+  const view = await context.newPage();
+  const errors: string[] = [];
+  watch(view, errors);
+  await view.goto((await mcp('artifacts_read', { artifactId: extra.artifactId, response: 'compact' })).publication.url);
+  const frame = await (await view.locator('main > iframe').elementHandle())!.contentFrame();
+  assert(frame);
+  await frame.getByRole('heading', { name: 'Fechas y gráficos', level: 1 }).waitFor();
+  const cuts = frame.getByRole('table', { name: 'Cortes' });
+  const sortedBy = async (name: string, index: number) => {
+    await cuts.getByRole('columnheader', { name }).getByRole('button').click();
+    return cuts.locator(`tbody td:nth-child(${index})`).allTextContents();
+  };
+  assert.deepEqual(await sortedBy('Censo', 1), ['01/12/2017', '28/02/2018', '15/03/2018', '09/09/2018', '02/11/2018', '30/01/2019'], 'dd/mm/yyyy dates sort by time');
+  assert.deepEqual(await sortedBy('Corte', 2), ['20 Aug 2025', '15 dic 2025', '12 ene 2026', '28 Feb 2026', '5 mar 2026', '3 abr 2026'], 'dates with Spanish and English month abbreviations sort by time');
+  assert.deepEqual(await sortedBy('Trimestre', 3), ['Q4 2023', 'Q1 2024', 'Q2 2024', 'Q3 2024', 'Q1 2025', 'Q2 2025'], 'quarters sort by time');
+  assert.deepEqual(await sortedBy('ISO', 4), ['2022-12-31', '2023-01-15', '2024-01-01', '2024-02-29', '2024-11-02', '2025-06-30'], 'ISO dates sort by time');
+  assert.deepEqual(await sortedBy('Monto', 5), ['−$ 50,00', '$ 7,25', '$ 300,00', '$ 980,00', '$ 1.234,50', '$ 12.000,00'], 'amounts with currency and Spanish separators sort by value');
+  assert.deepEqual(await sortedBy('Mixta', 6), ['12', 'a9', 'a10', 'abc', 'b2', 'Zeta'], 'a mixed column sorts as text with its numbers read as numbers');
+  checks.push('in Chrome, sorting a table orders dd/mm/yyyy dates, Spanish and English month abbreviations, quarters and ISO dates by time, amounts with currency by value, and a mixed column as text with numbers read as numbers');
+
+  const diff = frame.locator('figure.code.diff');
+  await diff.hover();
+  await diff.getByRole('button', { name: 'Copiar' }).click();
+  assert.equal(await view.evaluate(() => navigator.clipboard.readText()), 'const a = 2;\nconst b = a * 2;', 'the copy button of a diff copies the resulting code, without removed lines or markers');
+  checks.push('the copy button of a diff block copies the code it results in, read back from the clipboard');
+
+  const points: string[] = [];
+  await frame.locator('figure.code.diff').getByRole('button', { name: 'Copiar' }).focus();
+  for (const chart of ['Barras', 'Línea', 'Dona']) {
+    await view.keyboard.press('Tab');
+    const group = frame.getByRole('group', { name: chart });
+    const first = group.getByRole('img').first();
+    assert(await first.evaluate((point) => point === document.activeElement), `Tab reaches the first point of ${chart}`);
+    await view.keyboard.press('ArrowRight');
+    const focused: string | null = await frame.evaluate(() => document.activeElement!.getAttribute('aria-label'));
+    const tip = frame.locator('.chart-tip:not([hidden])');
+    assert.equal(await tip.textContent(), focused, `${chart}: the focused point shows the tooltip it names`);
+    points.push(focused!);
+    await (await view.locator('main > iframe').elementHandle())!.screenshot({ path: join(evidence, `chart-focus-${chart}.png`) });
+    await view.keyboard.press('End');
+  }
+  assert.deepEqual(points, ['Domingo: 85.000 COP', 'Feb: 7', 'Dos: 30 %'], 'ArrowRight moves to the second point of each chart, named by its label and value');
+  await view.keyboard.press('Tab');
+  assert.equal(await frame.locator('.chart-tip:not([hidden])').count(), 0, 'leaving a chart hides its tooltip');
+  checks.push('Tab reaches each bar, line and donut chart once, arrow keys move between its points, each point is named by its label and value, and focus shows the same tooltip as hovering');
+
+  const toc = frame.getByRole('navigation', { name: 'Contenido' });
+  await frame.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await frame.evaluate(() => document.querySelectorAll('h2')[5]!.scrollIntoView());
+  await frame.waitForFunction(() => document.querySelector('nav.toc a[aria-current]')?.textContent === 'Sección 6');
+  const active = await toc.getByRole('link', { name: 'Sección 6' }).boundingBox();
+  const viewport = await frame.evaluate(() => innerHeight);
+  assert(active && active.y >= 0 && active.y + active.height <= viewport, 'a toc in a sidebar stays in view with its current section while the page scrolls');
+  await (await view.locator('main > iframe').elementHandle())!.screenshot({ path: join(evidence, 'toc-sidebar-scrolled.png') });
+  checks.push('a toc in a sidebar sticks in view, so the current section stays visible after scrolling');
+  assert.deepEqual(errors, [], 'the behaviors page logs no error');
+  await context.close();
+  context = undefined;
+
   const contrasting: Direction = { ground: 'band', accent: 'magenta', type: 'literary', shape: 'soft' };
   // A write can no longer set a direction, so the page that kept one from before themes is stored as its head directly.
   const plain: { artifactId: string; headRevisionId: string } = await mcp('artifacts_create', { requestId: randomUUID(), snapshot: page, project: 'Viajes' });
