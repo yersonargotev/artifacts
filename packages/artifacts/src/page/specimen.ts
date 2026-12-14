@@ -6,6 +6,7 @@ export const specimen: Pick<Snapshot, 'metadata' | 'content' | 'files'> = {
   metadata: { title: 'Muestrario de componentes', description: 'Cada componente de una página con datos de ejemplo.' },
   content: { kind: 'page', text: `<header><p>Muestrario · diseño de páginas</p><h1>Componentes de una página</h1><p>Cada componente de la plataforma con datos de ejemplo, para revisar un rediseño antes de que llegue a todas las páginas.</p></header>
 <stats><stat value="34">Registros</stat><stat value="23">Abiertos</stat><stat value="4">Requieren atención</stat><stat value="98,6 %">Pruebas en verde</stat></stats>
+<toc></toc>
 <section><h2>Estados y notas</h2><p>Una pill marca el estado de algo: <pill>Borrador</pill> <pill tone="accent">En revisión</pill> <pill tone="ok">Aprobado</pill> <pill tone="warn">Pendiente</pill> <pill tone="bad">Fallido</pill></p>
 <note><p><strong>Nota.</strong> Una nota marca una sola afirmación con consecuencias, no un párrafo cualquiera.</p></note>
 <note tone="ok"><p><strong>Listo.</strong> La migración terminó sin errores.</p></note>
@@ -53,6 +54,49 @@ export function total(gastos: Gasto[], moneda = 'COP'): number {
 <code lang="shell">pnpm artifacts themes
 pnpm artifacts read --project viajes --slug guatape</code>
 <code lang="cobol">MOVE TOTAL-GASTOS TO SALDO.</code></section>
+<section><h2>Tarjetas</h2><grid>
+<card title="Viaje a Guatapé" eyebrow="Proyecto · Viajes" meta="12 al 14 de diciembre" status="Confirmado" tone="ok" href="https://example.com/guatape" image="portada.svg"><p>Transporte, lancha y hospedaje reservados para cuatro personas.</p></card>
+<card title="Revisar contrastes" eyebrow="#2087" meta="Equipo de diseño" status="En curso" tone="warn"><p>Los textos secundarios del tema oscuro.</p></card>
+<card title="Presupuesto aprobado" eyebrow="Finanzas" status="Listo" tone="accent" variant="subtle"><p>Una tarjeta suave toma el tinte de su tono.</p></card>
+<card title="Migración pendiente" eyebrow="Plataforma" status="Bloqueado" tone="bad" variant="outline" size="sm"><p>Una tarjeta con borde y menos aire.</p></card>
+<card title="Lanzamiento" eyebrow="Hito" meta="Enero de 2027" status="Próximo" tone="accent" variant="solid" size="lg"><p>Una tarjeta sólida destaca un solo elemento.</p></card>
+<card title="Resumen del trimestre" eyebrow="Ancho doble" span="2"><p>Con span, una tarjeta ocupa dos o tres columnas de la cuadrícula cuando caben.</p></card>
+</grid>
+<grid><panel variant="subtle"><h3>Panel suave</h3><p>Agrupa contenido sin estructura.</p></panel><panel variant="outline"><h3>Panel con borde</h3><p>Solo un borde en el tono neutro.</p></panel><panel variant="solid"><h3>Panel sólido</h3><p>Texto claro sobre el tono.</p></panel></grid></section>
+<section><h2>Pasos y línea de tiempo</h2><columns>
+<steps><step title="Reservar el transporte" tone="ok">Bus de las seis desde la terminal del norte.</step><step title="Comprar la entrada">La piedra abre a las ocho.</step><step title="Subir los 740 escalones" tone="neutral">Llevar agua y bloqueador.</step></steps>
+<timeline><event date="10 dic 2026" title="Propuesta" tone="neutral">El equipo eligió el destino.</event><event date="12 dic 2026" title="Reservas" tone="ok">Hotel y lancha confirmados.</event><event date="14 dic 2026" title="Regreso">Salida a las cuatro de la tarde.</event></timeline>
+</columns></section>
+<section><h2>Avisos</h2>
+<callout title="Información">El parqueadero del embalse cobra por hora.</callout>
+<callout tone="tip" title="Consejo">Sube a la piedra antes de las diez para evitar la fila.</callout>
+<callout tone="ok" title="Listo">Las reservas quedaron confirmadas.</callout>
+<callout tone="warn" title="Cuidado" variant="outline">La lancha no sale con lluvia fuerte.</callout>
+<callout tone="bad" title="Bloqueado" variant="solid">Falta la aprobación del presupuesto.</callout></section>
+<section><h2>Pestañas</h2><tabs>
+<tab label="pnpm"><code lang="shell">pnpm add @yargote/artifacts-cli</code></tab>
+<tab label="npm"><code lang="shell">npm install @yargote/artifacts-cli</code></tab>
+<tab label="Notas"><p>Sin scripts, cada pestaña se ve como una sección con su etiqueta como título.</p></tab>
+</tabs></section>
+<section><h2>Progreso</h2><grid>
+<meter value="72">Cobertura de pruebas</meter>
+<meter value="3" max="8" tone="warn" size="sm">Tareas del sprint</meter>
+<meter value="95" tone="ok" size="lg">Presupuesto ejecutado</meter>
+<meter value="18" tone="bad">Errores sin revisar</meter>
+<meter value="40" tone="neutral">Espacio usado</meter>
+</grid></section>
+<section><h2>Árbol y comparación</h2><columns>
+<tree>packages/
+  artifacts/
+    src/
+      page/
+        components.ts  # componentes nuevos
+        vocabulary.ts  # catálogo
+  contracts/
+    src/page.ts
+README.md</tree>
+<compare><side label="Antes" tone="bad"><p>Cada índice se escribía a mano y se desactualizaba.</p></side><side label="Después" tone="ok"><p>La plataforma arma el índice desde los títulos.</p></side></compare>
+</columns></section>
 <section><h2>Texto</h2><p>El texto corrido se queda cerca de 70 caracteres por línea. Usa <code>código</code> para identificadores, <kbd>⌘K</kbd> para teclas, <mark>resaltado</mark> para lo que importa y <a href="#tabla">enlaces</a> para ir a otra parte.</p>
 <blockquote><p>Una cita se aparta del texto con una línea a la izquierda.</p></blockquote>
 <ul><li>Llevar efectivo.</li><li>Subir temprano a la piedra.</li></ul>
@@ -60,7 +104,7 @@ pnpm artifacts read --project viajes --slug guatape</code>
 <pre><code>pnpm dev
 open http://127.0.0.1:4321/specimen</code></pre></section>
 <footer><p>Fuente: datos de ejemplo del muestrario. Diciembre de 2026.</p></footer>` },
-  files: [],
+  files: [{ path: 'portada.svg', mediaType: 'image/svg+xml', encoding: 'utf8', data: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><rect width="320" height="180" fill="#1e66f5"/><circle cx="250" cy="40" r="90" fill="#7287fd"/><circle cx="60" cy="170" r="110" fill="#04a5e5"/><path d="M0 130 C80 90 160 170 320 110 V180 H0Z" fill="#179299"/></svg>' }],
 };
 
 /** The specimen in the default theme, named by the theme, and then in each of the legacy specimen directions, named by its axes, such as cool-blue-grotesque-bordered. */
