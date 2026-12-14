@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
+import { execFile as execFileCallback } from 'node:child_process';
 import { test } from 'node:test';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { eq } from 'drizzle-orm';
 import { artifactCommand } from '../packages/db/src/schema.ts';
 import { createArtifactStore } from '../packages/artifacts/src/index.ts';
@@ -11,6 +17,7 @@ import { leanSnapshot } from '../packages/contracts/src/workflow.ts';
 import { createArtifactHttpClient } from '../packages/client/src/index.ts';
 import { fixture, grant } from './helpers.ts';
 
+const execFile = promisify(execFileCallback);
 const fullScope = 'openid profile artifacts:read artifacts:write artifacts:publish';
 const report: Snapshot = {
   metadata: { title: 'Informe', description: 'Primer borrador', custom: { tags: ['q4'] } },
@@ -127,16 +134,77 @@ test('an edit changes a Document with embedded fonts without sending their bytes
 
 type ToolResult<T> = { structuredContent: T; isError?: boolean };
 
+const mcpTool = (resource: string, token: string) => async <T>(name: string, input: unknown): Promise<ToolResult<T>> => {
+  const response = await fetch(resource, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${token}`, 'mcp-protocol-version': '2025-11-25' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: input } }) });
+  assert.equal(response.status, 200);
+  const body = await response.text();
+  return JSON.parse(body.startsWith('event:') ? body.split('\n').find((line) => line.startsWith('data:'))!.slice(5) : body).result;
+};
+
+type Written = { artifactId: string; headRevisionId: string; revision: { id: string; parentRevisionId: string | null } };
+type Surface = { create(): Promise<Written>; edit(artifactId: string, head: string): Promise<Written>; update(artifactId: string, head: string): Promise<Written>; head(artifactId: string): Promise<string> };
+
+test('a compact edit or update answers with the new head revision and no content over MCP, the REST client and the CLI', async () => {
+  const edits = [{ old: 'Envigado', new: 'Sabaneta' }];
+  const replaced: Snapshot = { ...report, content: { kind: 'html', text: '<h1>Informe</h1><p>Ventas de Itagüí</p>' } };
+  for (const transport of ['mcp', 'rest'] as const) {
+    const app = await fixture({ transport });
+    const directory = await mkdtemp(join(tmpdir(), 'artifacts-compact-'));
+    try {
+      const token = (await grant(app, fullScope)).access_token;
+      const surfaces: Record<string, Surface> = {};
+      if (transport === 'mcp') {
+        const tool = async (name: string, input: Record<string, unknown>) => (await mcpTool(app.config.resource, token)<Written>(name, input)).structuredContent;
+        surfaces.mcp = {
+          create: () => tool('artifacts_create', { requestId: randomUUID(), snapshot: report }),
+          edit: (artifactId, head) => tool('artifacts_edit', { requestId: randomUUID(), artifactId, expectedRevisionId: head, edits, response: 'compact' }),
+          update: (artifactId, head) => tool('artifacts_update', { requestId: randomUUID(), artifactId, expectedRevisionId: head, snapshot: replaced, response: 'compact' }),
+          head: async (artifactId) => (await tool('artifacts_read', { artifactId, response: 'compact' })).headRevisionId,
+        };
+      } else {
+        const client = createArtifactHttpClient({ resource: app.config.resource, accessToken: token });
+        const head = async (artifactId: string) => (await client.read({ artifactId, response: 'compact' })).headRevisionId;
+        surfaces.client = {
+          create: () => client.create({ requestId: randomUUID(), snapshot: report }),
+          edit: (artifactId, expectedRevisionId) => client.edit({ requestId: randomUUID(), artifactId, expectedRevisionId, edits, response: 'compact' }),
+          update: (artifactId, expectedRevisionId) => client.update({ requestId: randomUUID(), artifactId, expectedRevisionId, snapshot: replaced, response: 'compact' }),
+          head,
+        };
+        const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('ARTIFACTS_'))), ARTIFACTS_SERVER: app.config.resource, ARTIFACTS_STATE_DIR: join(directory, 'state'), ARTIFACTS_ACCESS_TOKEN: token };
+        const files = { report: join(directory, 'report.json'), replaced: join(directory, 'replaced.json'), edits: join(directory, 'edits.json') };
+        await Promise.all([writeFile(files.report, JSON.stringify(report)), writeFile(files.replaced, JSON.stringify(replaced)), writeFile(files.edits, JSON.stringify({ edits }))]);
+        const cli = async (...args: string[]) => JSON.parse((await execFile(process.execPath, ['--import', 'tsx', fileURLToPath(new URL('../apps/cli/src/index.ts', import.meta.url)), ...args], { env })).stdout);
+        surfaces.cli = {
+          create: () => cli('create', '--snapshot', files.report),
+          edit: (artifactId, expected) => cli('edit', artifactId, '--edits', files.edits, '--expected-revision', expected, '--response', 'compact'),
+          update: (artifactId, expected) => cli('update', artifactId, '--snapshot', files.replaced, '--expected-revision', expected, '--response', 'compact'),
+          head,
+        };
+      }
+      for (const [name, surface] of Object.entries(surfaces)) {
+        const created = await surface.create();
+        let parent = created.headRevisionId;
+        for (const step of ['edit', 'update'] as const) {
+          const result = await surface[step](created.artifactId, parent);
+          assert.equal(result.revision.parentRevisionId, parent, `${name} ${step}`);
+          assert.equal(result.headRevisionId, result.revision.id, `a compact ${name} ${step} names the revision it wrote as the head`);
+          assert.equal(await surface.head(created.artifactId), result.headRevisionId, `${name} ${step} wrote the head it reports`);
+          assert.doesNotMatch(JSON.stringify(result), /Sabaneta|Itagüí/, `a compact ${name} ${step} carries no content`);
+          parent = result.headRevisionId;
+        }
+      }
+    } finally {
+      await app.close();
+      await rm(directory, { recursive: true, force: true });
+    }
+  }
+});
+
 test('the MCP tool edits by slug and reports a failed replacement and an invalid result as tool errors', async () => {
   const app = await editFixture();
   try {
     const token = (await grant(app, fullScope)).access_token;
-    async function tool<T>(name: string, input: unknown): Promise<ToolResult<T>> {
-      const response = await fetch(app.config.resource, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${token}`, 'mcp-protocol-version': '2025-11-25' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: input } }) });
-      assert.equal(response.status, 200);
-      const body = await response.text();
-      return JSON.parse(body.startsWith('event:') ? body.split('\n').find((line) => line.startsWith('data:'))!.slice(5) : body).result;
-    }
+    const tool = mcpTool(app.config.resource, token);
     const created = (await tool<ArtifactRead>('artifacts_create', { requestId: randomUUID(), snapshot: report, slug: 'ventas' })).structuredContent;
     const edited = await tool<{ revision: { sequence: number; content: { utf8Bytes: number } } }>('artifacts_edit', { requestId: randomUUID(), slug: 'ventas', expectedRevisionId: created.headRevisionId, edits: [{ old: 'Envigado', new: 'Sabaneta' }], response: 'compact' });
     assert.equal(edited.isError, undefined);

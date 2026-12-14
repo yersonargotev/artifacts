@@ -88,7 +88,7 @@ Export returns a ZIP, not a download URL. It contains `artifact.json`, a content
 
 ## Lean responses
 
-`response` on create, read, and update is `lean`, `full`, or `compact`, and on history `lean`, `full`, or `summary`. Omitted means `lean`. A lean revision is the snapshot with two replacements:
+`response` on create, read, update, and edit is `lean`, `full`, or `compact`, and on history `lean`, `full`, or `summary`. Omitted means `lean`. A lean revision is the snapshot with two replacements:
 
 - Each `data:` URI longer than 1024 bytes in `content.text`, or in the HTML of a design board, becomes `elided:sha256:<hex>:<bytes>`. `<hex>` is the lowercase SHA-256 of the exact URI text and `<bytes>` is its UTF-8 length.
 - Each file that is not a design board becomes `{ "path", "mediaType", "encoding", "sha256", "size" }` without `data`. `sha256` and `size` describe the decoded bytes.
