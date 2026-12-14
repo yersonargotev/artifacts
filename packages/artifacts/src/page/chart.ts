@@ -75,11 +75,13 @@ function donut(chart: Chart, shown: (value: number) => string) {
   }).join('');
   const sum = number.format(total);
   const center = `<text class="chart-total" x="60" y="60" text-anchor="middle" dominant-baseline="central" font-size="${coordinate(Math.min(18, 100 / sum.length))}">${escapeText(sum)}</text>`;
-  const legend = chart.data.map(({ label }, index) => `<li><span class="chart-swatch c${(index % 6) + 1}"></span><span>${escapeText(label)}</span><b>${escapeText(shown(values[index]!))}</b><span>${escapeText(percent.format(shares[index]!))}</span></li>`).join('');
+  // A value in % already reads as a share, so the computed share would only repeat it.
+  const withShare = chart.unit !== '%';
+  const legend = chart.data.map(({ label }, index) => `<li><span class="chart-swatch c${(index % 6) + 1}"></span><span>${escapeText(label)}</span><b>${escapeText(shown(values[index]!))}</b>${withShare ? `<span>${escapeText(percent.format(shares[index]!))}</span>` : ''}</li>`).join('');
   return [
     marks(chart, [['class', 'chart-marks'], ['viewBox', '0 0 120 120'], ['width', '160'], ['height', '160']], `<circle class="chart-ring" cx="60" cy="60" r="46"></circle>${slices}${center}`),
     `<ul aria-hidden="true" class="chart-legend">${legend}</ul>`,
-    table(chart, chart.data.map(({ label }, index) => [label, shown(values[index]!), percent.format(shares[index]!)])),
+    table(chart, chart.data.map(({ label }, index) => [label, shown(values[index]!), ...(withShare ? [percent.format(shares[index]!)] : [])])),
   ].join('');
 }
 

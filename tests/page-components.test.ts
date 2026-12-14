@@ -102,6 +102,15 @@ test('a chart is an SVG image named by its label, with every value in a table fo
   assert.ok(body(charts.donut).includes('<tr><th scope="row">Transporte</th><td>120.000 COP</td><td>60\u00a0%</td></tr><tr><th scope="row">Lancha</th><td>80.000 COP</td><td>40\u00a0%</td></tr><tr><th scope="row">Error</th><td>0 COP</td><td>0\u00a0%</td></tr>'), 'a donut lists each share and counts a value below zero as nothing');
 });
 
+test('a donut in % shows each value once, without a share that repeats it', () => {
+  const source = '<chart type="donut" label="Uso" unit="%"><data value="55">Móvil</data><data value="45">Escritorio</data></chart>';
+  valid(source);
+  const html = body(source);
+  assert.ok(html.includes('<ul aria-hidden="true" class="chart-legend"><li><span class="chart-swatch c1"></span><span>Móvil</span><b>55 %</b></li><li><span class="chart-swatch c2"></span><span>Escritorio</span><b>45 %</b></li></ul>'), 'the legend lists each value once');
+  assert.ok(html.includes('<tbody><tr><th scope="row">Móvil</th><td>55 %</td></tr><tr><th scope="row">Escritorio</th><td>45 %</td></tr></tbody>'), 'the table lists each value once');
+  assert.equal(svgOf(html), svgOf(body(source.replace('unit="%"', 'unit="pts"'))), 'the unit changes no mark');
+});
+
 test('a chart draws the same SVG from the same data, and different SVG from different data', () => {
   for (const source of Object.values(charts)) {
     const svg = svgOf(body(source));
