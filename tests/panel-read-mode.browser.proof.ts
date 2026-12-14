@@ -188,8 +188,10 @@ try {
   assert.deepEqual([await fullscreenButton.getAttribute('aria-keyshortcuts'), await fullscreenButton.getAttribute('title')], ['F', 'Pantalla completa (f)'], 'Pantalla completa names f');
   await fullscreenButton.click();
   await page.waitForFunction(() => document.fullscreenElement?.matches('iframe.reader-preview[sandbox="allow-scripts"]'));
+  await page.waitForFunction(() => document.activeElement === document.fullscreenElement).catch(() => assert.fail('fullscreen moves the focus into the frame'));
   await page.evaluate(() => document.exitFullscreen());
   await page.waitForFunction(() => !document.fullscreenElement);
+  await page.waitForFunction((element) => element === document.activeElement, await fullscreenButton.elementHandle(), { timeout: 2_000 }).catch(() => assert.fail('leaving fullscreen returns the focus to Pantalla completa'));
   const pendingMenu = await openBarMenu(page);
   assert.deepEqual(pendingMenu.heading, ['Borrador con cambios', 'Revisión 2'], 'the title menu heading names the artifact and its head revision');
   assert.deepEqual(pendingMenu.items, [['Ver detalle', `/artifacts/${pending.artifactId}`, null], ['Abrir publicación', pending.publication!.url, null], ['Pantalla completa', null, 'f'], ['Mover a proyecto…', `/move?artifactId=${pending.artifactId}`, null], ['Eliminar…', `/artifacts/${pending.artifactId}/delete?return=%2F%3Fproject%3DLectura`, null]], 'the title menu lists Ver detalle, Abrir publicación, Pantalla completa with its f key, Mover, and Eliminar');
@@ -197,6 +199,7 @@ try {
   await page.waitForFunction(() => document.fullscreenElement?.matches('iframe.reader-preview[sandbox="allow-scripts"]'));
   await page.evaluate(() => document.exitFullscreen());
   await page.waitForFunction(() => !document.fullscreenElement);
+  await page.waitForFunction(() => document.activeElement?.matches('.top-bar :is(.reader-title-trigger, [data-menu-action="fullscreen"])'), undefined, { timeout: 2_000 }).catch(() => assert.fail('leaving fullscreen opened from the menu puts the focus back on the title menu or Pantalla completa'));
   const picker = bar(page).getByRole('button', { name: 'Proyecto: Lectura. Cambiar de proyecto', exact: true });
   assert.deepEqual([await picker.getAttribute('aria-keyshortcuts'), await picker.getAttribute('title')], ['G', 'Cambiar de proyecto (g)'], 'the picker names g in its tooltip once it listens');
   await capture(page, 'read-1440');

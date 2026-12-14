@@ -83,8 +83,10 @@ export default function Palette({ data: encoded }: Readonly<{ data: string }>) {
       <Dialog.Viewport className="palette-viewport">
         <Dialog.Popup className="palette" aria-label="Paleta de comandos" data-palette finalFocus={() => returnTo.current?.isConnected ? returnTo.current : true}>
           <Autocomplete.Root open inline items={groups} filter={null} value={query} onValueChange={setQuery} autoHighlight="always" keepHighlight itemToStringValue={(item: PaletteItem) => item.label}>
-            <Autocomplete.Input className="palette-input" aria-label="Buscar en la paleta" aria-describedby={hintId} placeholder="Buscar artefactos, proyectos o acciones…" maxLength={searchLimit} />
-            <Dialog.Close className="sr-only">Cerrar la paleta</Dialog.Close>
+            <div className="palette-search">
+              <Autocomplete.Input className="palette-input" aria-label="Buscar en la paleta" aria-describedby={hintId} placeholder="Buscar artefactos, proyectos o acciones…" maxLength={searchLimit} />
+              <Dialog.Close className="palette-close" aria-label="Cerrar la paleta" title="Cerrar (Esc)">Esc</Dialog.Close>
+            </div>
             {onlySearch && <p className="palette-empty" role="status">Nada en esta página coincide con «{query.trim()}».</p>}
             <Autocomplete.List className="palette-list">
               {(group: PaletteGroup) => <Autocomplete.Group key={group.value} items={group.items as PaletteItem[]} className="palette-group">

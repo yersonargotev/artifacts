@@ -11,8 +11,15 @@ if (preview?.querySelector('iframe.preview')) {
     for (const size of sizes) size.setAttribute('aria-pressed', String(size === button));
   });
   followFrameLinks(() => [frame()], (url) => location.assign(url.href));
-  preview.querySelector('[data-preview-fullscreen]')!.addEventListener('click', () => {
-    void frame().requestFullscreen().catch(() => { preview.querySelector<HTMLElement>('.preview-feedback')!.textContent = 'No se pudo abrir la pantalla completa.'; });
+  const opener = preview.querySelector<HTMLButtonElement>('[data-preview-fullscreen]')!;
+  opener.addEventListener('click', () => {
+    const target = frame();
+    // The frame takes the focus in fullscreen, and leaving returns it to the button.
+    void target.requestFullscreen().then(() => {
+      target.focus();
+      const exit = () => { if (document.fullscreenElement) return; document.removeEventListener('fullscreenchange', exit); opener.focus(); };
+      document.addEventListener('fullscreenchange', exit);
+    }, () => { preview.querySelector<HTMLElement>('.preview-feedback')!.textContent = 'No se pudo abrir la pantalla completa.'; });
   });
 }
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy-id]')) {

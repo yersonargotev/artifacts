@@ -132,6 +132,12 @@ try {
   for (let step = 0; step < 6; step++) {
     await page.keyboard.press('Tab');
     assert.match((await focused(page))!, / in palette$/, `Tab ${step + 1} keeps focus inside the palette`);
+    assert.equal(await page.evaluate(() => {
+      const element = document.activeElement as HTMLElement;
+      const box = element.getBoundingClientRect();
+      const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return element.checkVisibility() && box.width > 1 && box.height > 1 && top !== null && element.contains(top);
+    }), true, `Tab ${step + 1} lands on a control that shows`);
   }
   await page.keyboard.press('Shift+Tab');
   assert.match((await focused(page))!, / in palette$/, 'Shift+Tab keeps focus inside the palette');
@@ -201,7 +207,12 @@ try {
   assert.equal(await page.locator('#connect-tools > summary').evaluate((element) => element === document.activeElement), true, 'Conectar herramientas opens the tools panel and focuses its bar button');
   await page.keyboard.press('Escape');
   await page.locator('#connect-tools .top-bar-panel').waitFor({ state: 'hidden' });
-  checks.push('each result kind goes where it says: an artifact to read mode on that artifact, a project from a detail page to its read mode list, Abrir Modo lectura from a detail page to read mode for that scope, the theme action flips the theme in place, and Conectar herramientas opens the tools panel');
+  await page.locator('#account > summary').press('Enter');
+  await page.locator('#account[open] .top-bar-panel').waitFor();
+  for (let step = 0; step < 6 && await page.evaluate(() => document.getElementById('account')!.contains(document.activeElement)); step++) await page.keyboard.press('Tab');
+  await page.locator('#account .top-bar-panel').waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('#account').evaluate((element) => (element as HTMLDetailsElement).open), false, 'tabbing out of Mi cuenta closes it, so the next control is not under the panel');
+  checks.push('each result kind goes where it says: an artifact to read mode on that artifact, a project from a detail page to its read mode list, Abrir Modo lectura from a detail page to read mode for that scope, the theme action flips the theme in place, and Conectar herramientas opens the tools panel', 'Tab out of Mi cuenta closes the panel');
 
   await page.goto(`${app.dashboard}/?project=Lectura`);
   await hydrated(page);
@@ -251,6 +262,8 @@ try {
   await page.waitForFunction(() => document.fullscreenElement?.matches('iframe.reader-preview'));
   await page.evaluate(() => document.exitFullscreen());
   await page.waitForFunction(() => !document.fullscreenElement);
+  // Leaving fullscreen hands the focus from the frame back to the page, where p is a shortcut again.
+  await page.waitForFunction(() => document.activeElement?.matches('[data-menu-action="fullscreen"]'), undefined, { timeout: 2_000 }).catch(() => assert.fail('leaving fullscreen opened with f puts the focus on Pantalla completa'));
   await page.keyboard.press('p');
   await confirm.waitFor();
   await Promise.all([page.waitForURL(`${app.dashboard}/?project=Lectura&artifact=${pending.artifactId}`), page.keyboard.press('Enter')]);
