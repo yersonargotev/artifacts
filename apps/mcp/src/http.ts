@@ -5,11 +5,11 @@ import { createMcpAuthorizer, type ReportError } from './identity.ts';
 import type { ArtifactStore, RequestKind } from '@artifacts/artifacts';
 import { ArtifactError, batchSchema, createSchema, editSchema, exportSchema, historySchema, listSchema, listSharesSchema, moveSchema, pageThemes, publishSchema, readSchema, searchSchema, shareSchema, unshareSchema, updateSchema } from '@yargote/artifacts-contracts';
 import { pageComponents, pagePaints } from '@yargote/artifacts-contracts/page';
-import { defaultTheme } from '@artifacts/artifacts/page';
 import { artifactResponse, historyResponse } from '@yargote/artifacts-contracts/workflow';
 
 const pageComponentList = Object.entries(pageComponents).map(([name, { attributes }]) => `<${name}${Object.entries(attributes).map(([attribute, spec]) => ` ${attribute}${'required' in spec ? '' : '?'}${'values' in spec ? `=${spec.values.join('|')}` : ''}`).join('')}>`).join(', ');
 
+const defaultTheme = pageThemes[0];
 const themeList = pageThemes.map(({ name, accents, shapes, accent, shape }) => `${name}, with accent ${accents.join('|')} (default ${accent}) and shape ${shapes.join('|')} (default ${shape})`).join('; ');
 const theme = `A page or Markdown takes an optional content.theme { name, accent?, shape? } that sets its look. The themes are ${themeList}. The platform derives its light and dark colors, fonts, type scale, and component shapes from the theme, with contrast it guarantees. Leave the theme out, or use the default ${defaultTheme.name}, unless the user asks for another theme, accent, or shape. An accent or shape the theme does not take fails with invalid_input and lists the valid values. html, text, and design carry their own look and reject a theme. content.direction is a legacy read format: a revision that stored one keeps rendering with it, but a write that sends direction fails with invalid_input, names theme, and writes nothing.`;
 
