@@ -3,7 +3,7 @@ export type PageComponentAttribute = { readonly description: string; readonly va
 export type PageComponent = { readonly description: string; readonly attributes: Readonly<Record<string, PageComponentAttribute>> };
 
 export const pageTones = ['accent', 'ok', 'warn', 'bad'] as const;
-/** The common attributes: a component that takes one of them takes exactly these values. */
+/** The values of the common attributes tone, variant, size and span. A component that takes one of them takes these values, except the tone of note, which takes pageTones, and of callout, which takes pageCalloutTones. */
 export const pageToneValues = ['neutral', ...pageTones] as const;
 export const pageVariants = ['subtle', 'solid', 'outline'] as const;
 export const pageSizes = ['sm', 'md', 'lg'] as const;
