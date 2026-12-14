@@ -10,7 +10,7 @@ Generated artifact documents looked weaker than comparable Claude artifacts. A s
 
 The `artifacts-design` skill owns document design for both the MCP and CLI skills. The CLI bundles it next to `artifacts-cli`.
 
-The skill bundles Latin subsets of Bricolage Grotesque, Public Sans, JetBrains Mono, and Newsreader under the OFL. `scripts/embed-fonts.mjs` rewrites a page in place with `data:` font faces for the families it names. It is idempotent and refuses output above the 1 MiB revision limit. A typical page gains about 135 KB. The sandbox policy is unchanged. Documents still make no network requests.
+The skill bundles Latin subsets of OFL families. Documents use Bricolage Grotesque, Public Sans, JetBrains Mono, and Newsreader; pages use the whole catalog through their type pairing. `scripts/embed-fonts.mjs` rewrites a page in place with `data:` font faces for the families it names. It is idempotent and refuses output above the 1 MiB revision limit. A typical page gains about 135 KB. The sandbox policy is unchanged. Documents still make no network requests.
 
 The starter template follows the panel theme through `data-theme` on its root, and the viewer's system theme where no panel theme is set. Latte is the light theme and Mocha is the dark theme, with Blue as the only accent. On 2026-12-13 Grafito, the panel's neutral graphite, briefly replaced Mocha in the starter, and the owner restored Mocha the same day. The panel keeps Grafito, so a house-look artifact read in the dark panel keeps Mocha's own look. Status uses soft fills with darkened ink colors that reach 4.5:1 in Latte. The application shell keeps the decision in [Catppuccin blue application design](catppuccin-blue.md).
 
