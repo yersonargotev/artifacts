@@ -1,13 +1,15 @@
 {
   "name": "@yargote/artifacts-contracts",
-  "version": "0.1.0-beta.12",
+  "version": "0.1.0-beta.13",
   "private": true,
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
     "./workflow": "./src/workflow.ts",
     "./serialization": "./src/serialization.ts",
-    "./http": "./src/http.ts"
+    "./http": "./src/http.ts",
+    "./lean": "./src/lean.ts",
+    "./page": "./src/page.ts"
   },
   "dependencies": {
     "@noble/hashes": "2.4.0",

@@ -48,8 +48,8 @@ Save this JSON as `snapshot.json`, replacing its content with the requested arti
     "custom": { "source": "requested content" }
   },
   "content": {
-    "kind": "html",
-    "text": "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Project note</title><main><h1>Project note</h1><p>Retained content.</p></main></html>"
+    "kind": "page",
+    "text": "<header><h1>Project note</h1><p>What changed this week.</p></header><note tone=\"ok\"><p>The migration finished without errors.</p></note><p>Retained content.</p>"
   },
   "files": [
     {
@@ -62,7 +62,7 @@ Save this JSON as `snapshot.json`, replacing its content with the requested arti
 }
 ```
 
-`metadata.description` and `files` are required even when empty. Content kind is `html`, `markdown`, `text`, or `design`. Binary files use `encoding: "base64"` and canonical padded base64. Paths are unique normalized relative paths. Do not use empty, dot, parent, absolute, backslash, percent, or colon path segments. A file cannot also be another file's directory.
+`metadata.description` and `files` are required even when empty. Content kind is `html`, `markdown`, `text`, `design`, or `page`. A page's `content.text` is an HTML body fragment in the page vocabulary: headings, paragraphs, lists, description lists, blockquotes, figures, sections, `header`, `aside`, links, inline text elements, and `<img src alt>` whose `src` names an image attachment by path, plus the platform's components: `<stats>` of `<stat value>` figures, `<pill tone>`, `<note tone>`, `<panel>`, `<details>`, `<rows>` of expandable `<details>` rows, `<table>`, whose cells that hold a figure stay on one line, `<footer>`, the layouts `<columns>`, `<sidebar>` and `<grid>`, which stack on narrow screens, `<chart type label unit>` with `<data value>` children, which the server draws as a `bar`, `line`, or `donut` SVG chart with its values as text for screen readers, and inline `<svg>` diagrams whose `fill` and `stroke` take only a colour token, `currentColor`, or `none`. `pageComponents` in `@yargote/artifacts-contracts/page` lists each component with its attributes and allowed values. Components run no scripts, so nothing filters or counts live. Every element takes `id`, `title`, and `lang`, plus its own attributes. Saving rejects `<style>`, `<script>`, the `style` attribute, event handlers, `data:` URIs, and any other element or attribute, with an `invalid_input` issue at `content.text` that names each one and its line and column. The platform renders a page with its own CSS, fonts, and attached images and no scripts, so a design change reaches every page without a new revision. A page or Markdown snapshot takes an optional `content.direction` `{ ground, accent, type, shape }` that sets its look. `ground` is `white`, `cool`, `warm`, `tinted`, or `band`; `accent` is `blue`, `indigo`, `violet`, `magenta`, `copper`, `olive`, `teal`, `cyan`, or `ink`; `type` is `grotesque`, `editorial`, `book`, `technical`, `modern`, `literary`, `elegant`, or `plain`; and `shape` is `hairline`, `bordered`, `filled`, `soft`, or `block`. The platform derives the light and dark colors, the fonts and the component shapes from it, and guarantees a contrast of 4.5:1 for text and 3:1 for marks that carry meaning. A create that omits the direction gets one dealt at random, each axis uniformly, and stored in the revision. An update or edit that omits it keeps the head's, and an update that turns another kind into a page or Markdown gets one dealt. A page or Markdown revision written before directions has none and renders with the default `{ ground: 'cool', accent: 'blue', type: 'grotesque', shape: 'bordered' }`. `html`, `text`, and `design` carry their own look and reject a direction with an `invalid_input` issue at `content.direction`. Binary files use `encoding: "base64"` and canonical padded base64. Paths are unique normalized relative paths. Do not use empty, dot, parent, absolute, backslash, percent, or colon path segments. A file cannot also be another file's directory.
 
 ```sh
 artifacts create --snapshot snapshot.json
@@ -74,7 +74,7 @@ artifacts read ARTIFACT_ID --out saved.json --quiet
 
 Keep the request ID printed for the mutation. Successful JSON goes to stdout; diagnostics and recovery instructions go to stderr. Exit zero indicates command success. A nonzero exit must be inspected before claiming completion.
 
-For `read`, `--out FILE --quiet` saves the returned response without printing successful JSON. It requires a nonempty output path. It preserves the selected response mode, so use the default full response for snapshot verification. Errors still go to stderr and exit nonzero. Without `--quiet`, `read --out FILE` also prints the response to stdout.
+For `read`, `--out FILE --quiet` saves the returned response without printing successful JSON. It requires a nonempty output path. It preserves the selected response mode, so add `--response full` for snapshot verification. Errors still go to stderr and exit nonzero. Without `--quiet`, `read --out FILE` also prints the response to stdout.
 
 Check installed help for `--quiet` support before running these examples. Older versions, including `0.1.0-beta.1`, can suppress stdout with `artifacts read ARTIFACT_ID --out saved.json > /dev/null`. This redirection preserves stderr and the command's exit status. Use the same fallback for the revision reads below.
 
@@ -134,7 +134,7 @@ artifacts search "tarde envigado" --project "mi wiki"
 artifacts search envigado --limit 5 --cursor 5
 ```
 
-`search QUERY` finds owned artifacts whose head revision contains every term. Markdown and text match by title, description, and content. HTML matches by title, description, and visible text, without tags, attributes, scripts, or styles. A design matches by title and description only. Quote a query with spaces. The query is plain text of 1 to 256 characters. Every whitespace-separated term must match, letter case and accents are ignored, and operators or punctuation in the query are treated as text, so input such as `"foo" OR NEAR(` never fails with a syntax error. Attachments, older revisions, and artifacts shared with the caller are not searched. `--project` matches regardless of letter case. `--limit` is 1 to 25 and defaults to 10. Items are `{ artifactId, project, slug, title, snippet, rank }`, ordered by `rank` and then `artifactId`. `rank` is the FTS5 `bm25` score, where lower is more relevant, and `snippet` is an excerpt with each match wrapped in `**`. Pass `nextCursor` as `--cursor` for the next page; `null` means there are no more results.
+`search QUERY` finds owned artifacts whose head revision contains every term. Markdown and text match by title, description, and content. HTML and pages match by title, description, and visible text, without tags, attributes, scripts, or styles. A design matches by title and description only. Quote a query with spaces. The query is plain text of 1 to 256 characters. Every whitespace-separated term must match, letter case and accents are ignored, and operators or punctuation in the query are treated as text, so input such as `"foo" OR NEAR(` never fails with a syntax error. Attachments, older revisions, and artifacts shared with the caller are not searched. `--project` matches regardless of letter case. `--limit` is 1 to 25 and defaults to 10. Items are `{ artifactId, project, slug, title, snippet, rank }`, ordered by `rank` and then `artifactId`. `rank` is the FTS5 `bm25` score, where lower is more relevant, and `snippet` is an excerpt with each match wrapped in `**`. Pass `nextCursor` as `--cursor` for the next page; `null` means there are no more results.
 
 ## Apply a batch
 
@@ -144,28 +144,34 @@ Check that installed help lists `batch` before using it.
 artifacts batch --command ingest.json
 ```
 
-The file holds `{ requestId, operations }`. Each operation is `{ op: 'create', snapshot, project?, slug? }`, `{ op: 'update', snapshot, expectedRevisionId? }` addressed by exactly one of `artifactId` or `slug`, with `project` only alongside `slug`, `{ op: 'edit', changes }` with the same address as `update`, or `{ op: 'move', project?, slug? }` addressed by exactly one of `artifactId` or `from: { project?, slug }`. An edit takes the `changes` of `edit --changes`: metadata and content fields merge into the head snapshot, and an explicit `files` array replaces the attachments. The CLI reads the head of each edited page before submission and sends the edit as an `update` with that head as `expectedRevisionId`. An edit therefore addresses a page that exists before the batch: an edit of a page that does not exist yet fails with `not_found` and its `index` before anything is retained or sent. If the page changed after the CLI read it, or an earlier operation in the same batch writes it, the batch fails with `conflict` at the edit's `index`. Use `update` for a page that the batch already creates or writes. A move takes the `move` fields: it needs `project`, `slug`, or both, an absent field keeps its value, and `null` clears it. A slug may name a page created earlier in the same batch, and later operations address a moved page by its new slug. `expectedRevisionId` must equal the head at that point in the batch, and it may be omitted only for a page that an earlier operation in the batch created or updated, whose revision ID the caller cannot know. Operations run in order, and the first failure commits nothing: its error, such as `conflict` with `currentRevisionId`, `slug_conflict`, or `not_found`, carries `index`, the 0-based position of the failing operation. Each snapshot keeps the 1 MiB and 32-file limits, and the whole batch has a 4 MiB ceiling of decoded content and metadata. The result is `{ results: [{ index, artifactId, revisionId }] }`, one entry per operation. A move creates no revision, so its `revisionId` is the head it left in place. The batch writes one receipt: the same `requestId` returns it, and a changed batch fails with `request_conflict`. Search reflects the batch when it commits. A batch never publishes. The CLI retains the prepared command, with each edit already turned into its `update`, before submission, so `artifacts retry REQUEST_ID` replays a lost batch exactly as it was prepared.
+The file holds `{ requestId, operations }`. Each operation is `{ op: 'create', snapshot, project?, slug? }`, `{ op: 'update', snapshot, expectedRevisionId? }` addressed by exactly one of `artifactId` or `slug`, with `project` only alongside `slug`, `{ op: 'edit', edits, metadata?, direction?, expectedRevisionId? }` with the same address and the fields of an `edit` file, or `{ op: 'move', project?, slug? }` addressed by exactly one of `artifactId` or `from: { project?, slug }`. The server applies an edit's replacements to the head at that point in the batch, including a page that an earlier operation created or updated. A move takes the `move` fields: it needs `project`, `slug`, or both, an absent field keeps its value, and `null` clears it. A slug may name a page created earlier in the same batch, and later operations address a moved page by its new slug. `expectedRevisionId` must equal the head at that point in the batch, and it may be omitted only for a page that an earlier operation in the batch created or updated, whose revision ID the caller cannot know. Operations run in order, and the first failure commits nothing: its error, such as `conflict` with `currentRevisionId`, `edit_mismatch` with `editIndex`, `slug_conflict`, or `not_found`, carries `index`, the 0-based position of the failing operation. Each snapshot, an edited one included, keeps the 1 MiB and 32-file limits, and the snapshots the batch writes have a 4 MiB ceiling of decoded content and metadata. The result is `{ results: [{ index, artifactId, revisionId }] }`, one entry per operation. A move creates no revision, so its `revisionId` is the head it left in place. The batch writes one receipt: the same `requestId` returns it, and a changed batch fails with `request_conflict`. Search reflects the batch when it commits. A batch never publishes. The CLI retains the command file before submission, so `artifacts retry REQUEST_ID` replays a lost batch exactly as it was written.
 
 ## Edit without losing retained data
 
-For a title change, save `changes.json` with only the requested field.
+`edit` is the normal way to revise an artifact. Read the head, copy the exact text to change into `edits.json`, and pass the observed revision. The server applies the replacements, so the command never sends the snapshot, its embedded fonts, or its attachments.
 
 ```json
-{ "metadata": { "title": "Reviewed project note" } }
+{
+	"edits": [{ "old": "<h2>Draft findings</h2>", "new": "<h2>Findings</h2>" }],
+	"metadata": { "title": "Reviewed project note" }
+}
 ```
 
 ```sh
-artifacts edit ARTIFACT_ID --changes changes.json
 artifacts read ARTIFACT_ID --out current.json --quiet
+artifacts edit ARTIFACT_ID --edits edits.json --expected-revision REVISION_ID
+artifacts edit --project "Mi wiki" --slug log --edits edits.json --expected-revision REVISION_ID
 ```
 
-For a complete replacement, read the current head, preserve untouched data in `next-snapshot.json`, and use that observed revision.
+Each `old` must appear exactly once in the text at that point; add surrounding text to make it unique, or set `"all": true` to replace every occurrence. `new` must differ from `old`. Replacements see the lean text a default read prints, so `old` and `new` may include its `elided:sha256:<hex>:<bytes>` markers exactly as printed; a marker kept in the result keeps its bytes, and a changed or invented one fails with `unresolved_elision` and saves nothing. Replacements apply in order, each to the result of the ones before it. `metadata` changes `title`, `description`, or `custom` and keeps the fields it leaves out, and a metadata-only edit omits `edits`. If a replacement fails, nothing is written and the command fails with `edit_mismatch`, `editIndex`, `reason` `not_found` or `ambiguous`, and `count`. Read again, fix that replacement, and run a new command, because the CLI retained the failed one.
+
+To change the attachments or the content kind, or to rewrite most of the content, read the current head, preserve untouched data in `next-snapshot.json`, and use that observed revision. The default read is lean. Keep its `elided:sha256:<hex>:<bytes>` markers and its attachments without `data` exactly as printed, and the server restores their bytes from that revision. Send a complete `data:` URI or file `data` only for an image or file you add or replace. A changed or invented marker or digest fails with `unresolved_elision` and saves nothing.
 
 ```sh
 artifacts update ARTIFACT_ID --snapshot next-snapshot.json --expected-revision REVISION_ID
 ```
 
-A complete command file can preserve a caller-owned request ID, snapshot, and expected revision. Use `artifacts create --command create.json`, `artifacts update --command update.json`, or `artifacts publish --command publish.json`. Do not add `response: "full"` to an existing command that omitted it. Optional response modes affect exact mutation identity.
+A complete command file can preserve a caller-owned request ID, snapshot, and expected revision. Use `artifacts create --command create.json`, `artifacts update --command update.json`, `artifacts edit --command edit.json`, or `artifacts publish --command publish.json`. Do not add `response: "full"` to an existing command that omitted it. Optional response modes affect exact mutation identity.
 
 Command files contain the command itself, without the CLI's retained-operation wrapper.
 
@@ -175,7 +181,7 @@ Command files contain the command itself, without the CLI's retained-operation w
 | `update` | `requestId`, `artifactId`, `expectedRevisionId`, `snapshot` |
 | `publish` | `requestId`, `artifactId`, `revisionId`, `expectedPublicationVersion` |
 
-`requestId` is a caller-chosen string of 8 to 128 characters. Create and update also accept optional `response` with value `full` or `compact`. Create also accepts an optional `project` name and an optional `slug`. This complete update example replaces a snapshot. Substitute the observed IDs and preserve all required content and attachments in its `snapshot`.
+`requestId` is a caller-chosen string of 8 to 128 characters. Create, update, and edit also accept optional `response` with value `lean`, `full`, or `compact`, and omitted means `lean`. Create also accepts an optional `project` name and an optional `slug`. This complete update example replaces a snapshot. Substitute the observed IDs and preserve all required content and attachments in its `snapshot`.
 
 ```json
 {
@@ -211,7 +217,7 @@ artifacts publish ARTIFACT_ID --revision REVISION_ID --expected-version 0
 
 The publication example applies only to an unpublished artifact. For an existing publication, replace zero with the `publication.version` observed in a current read.
 
-History returns `nextBeforeSequence`; pass it as `--before-sequence N` to continue. List returns `nextCursor`; pass it as `--cursor CURSOR`. Do not substitute an offset or assume that one page contains everything.
+History prints lean revisions by default, `--summary` prints sizes and digests only, and `--full` prints every byte. History returns `nextBeforeSequence`; pass it as `--before-sequence N` to continue. List returns `nextCursor`; pass it as `--cursor CURSOR`. Do not substitute an offset or assume that one page contains everything.
 
 ## Share publication access
 
@@ -249,4 +255,4 @@ artifacts export ARTIFACT_ID --revision REVISION_ID --out artifact.zip
 
 `read --out` and `export --out` create files exclusively. Use a new destination if one already exists. Do not delete an existing output merely to rerun an example.
 
-The archive contains `artifact.json`, `content.html`, `content.md`, or `content.txt`, and attachments under `files/`. Inspect the manifest's artifact and revision IDs, content, and required attachment bytes. Exporting the same retained revision through REST, MCP, or the panel must yield identical ZIP bytes.
+The archive contains `artifact.json`, `content.html`, `content.md`, `content.txt`, `content.json`, or `content.page.html`, and attachments under `files/`. A page also has `index.html`, the page rendered as the publication serves it, and the manifest names its `rendered.designVersion`. Inspect the manifest's artifact and revision IDs, content, and required attachment bytes. Exporting the same retained revision through REST, MCP, or the panel must yield identical ZIP bytes.

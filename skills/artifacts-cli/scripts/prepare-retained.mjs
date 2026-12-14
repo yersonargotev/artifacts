@@ -23,9 +23,10 @@ function prepareRetainedSelection({ receipt, expected, checks, panelOrigin, evid
   requireValue(
     object(expected) && object(snapshot) && object(snapshot.metadata) &&
     typeof snapshot.metadata.title === 'string' && typeof snapshot.metadata.description === 'string' &&
-    object(snapshot.content) && ['html', 'markdown', 'text', 'design'].includes(snapshot.content.kind) &&
-    typeof snapshot.content.text === 'string' && Array.isArray(snapshot.files),
-    'Independent read must contain the full snapshot, not a compact response',
+    object(snapshot.content) && ['html', 'markdown', 'text', 'design', 'page'].includes(snapshot.content.kind) &&
+    typeof snapshot.content.text === 'string' && Array.isArray(snapshot.files) &&
+    snapshot.files.every((file) => typeof file?.data === 'string') && !/elided:sha256:[a-f0-9]{64}:/.test(snapshot.content.text),
+    'Independent read must contain the full snapshot from read --response full, not a lean or compact response',
   );
   requireValue(expected.artifactId === receipt.artifactId && expected.revision.id === receipt.revision.id && expected.revision.sha256 === receipt.revision.sha256, 'Independent read differs from the saved write receipt');
   requireValue(typeof expected.headRevisionId === 'string' && expected.headRevisionId.length > 0, 'Independent read must identify its current draft head');

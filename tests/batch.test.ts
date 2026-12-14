@@ -64,8 +64,11 @@ test('a batch creates and updates pages atomically under one receipt', async () 
     assert.equal(concept.headRevisionId, batch.results[9]!.revisionId);
     assert.equal(concept.revision.sequence, 2);
     assert.equal(concept.revision.parentRevisionId, batch.results[0]!.revisionId);
-    assert.deepEqual(concept.revision.snapshot, input.operations[9]!.snapshot);
-    assert.equal(concept.revision.sha256, await sha256(canonicalJson(input.operations[9]!.snapshot)));
+    const dealt = (await app.store.read(app.actor, { artifactId: concept.artifactId, revisionId: batch.results[0]!.revisionId })).revision.snapshot.content.direction;
+    assert.ok(dealt, 'a create without a direction gets one dealt');
+    const update = input.operations[9]!.snapshot;
+    assert.deepEqual(concept.revision.snapshot, { ...update, content: { ...update.content, direction: dealt } }, 'an update without a direction keeps the one its head had');
+    assert.equal(concept.revision.sha256, await sha256(canonicalJson(concept.revision.snapshot)));
     assert.equal(concept.revision.authorClientId, 'batch-author');
     assert.ok(Math.abs(Date.parse(concept.revision.createdAt) - Date.now()) < 60_000, 'timestamps round-trip through the driver');
     const created = await app.store.read(app.actor, { project: 'wiki', slug: 'concepts/c8' });
@@ -86,6 +89,66 @@ test('a batch creates and updates pages atomically under one receipt', async () 
     assert.deepEqual(await app.store.batch(app.actor, input), batch, 'an exact retry returns the original result');
     assert.equal((await app.store.list(app.actor, { project: 'Wiki' })).items.length, 11);
     await assert.rejects(app.store.batch(app.actor, { ...input, operations: input.operations.slice(0, 11) }), { code: 'request_conflict' });
+  } finally { await app.close(); }
+});
+
+test('a batch that mixes edit with create and update is all or nothing', async () => {
+  const app = await batchFixture();
+  try {
+    const operations = [
+      { op: 'create', project: 'Wiki', slug: 'concepts/rag', snapshot: page('RAG', 'Retrieval de Envigado') },
+      { op: 'update', artifactId: app.index.artifactId, expectedRevisionId: app.index.headRevisionId, snapshot: page('Index', 'Catálogo con rag') },
+      { op: 'edit', project: 'wiki', slug: 'log', expectedRevisionId: app.log.headRevisionId, edits: [{ old: 'Sin entradas', new: 'Una ingesta' }], metadata: { description: 'Bitácora' } },
+      { op: 'edit', artifactId: app.index.artifactId, edits: [{ old: 'rag', new: 'RAG' }] },
+      { op: 'edit', project: 'Wiki', slug: 'concepts/rag', edits: [{ old: 'Envigado', new: 'Sabaneta' }, { old: 'Retrieval', new: 'Recuperación' }] },
+    ] satisfies BatchInput['operations'];
+    const requestId = randomUUID();
+    const before = await app.store.list(app.actor);
+    const failing = [...operations.slice(0, 4), { ...operations[4], edits: [{ old: 'Envigado', new: 'Sabaneta' }, { old: 'Medellín', new: 'Bello' }] }];
+    await assert.rejects(app.store.batch(app.actor, { requestId, operations: failing }), { code: 'edit_mismatch', details: { index: 4, editIndex: 1, reason: 'not_found', count: 0 } });
+    assert.deepEqual(await app.store.list(app.actor), before);
+    assert.equal((await app.store.read(app.actor, { artifactId: app.log.artifactId })).revision.sequence, 1);
+    assert.deepEqual((await app.store.search(app.actor, { query: 'sabaneta' })).items, []);
+
+    const batch = await app.store.batch(app.actor, { requestId, operations });
+    assert.deepEqual(batch.results.map(({ index }) => index), [0, 1, 2, 3, 4], 'the failed batch left no receipt behind');
+    const log = await app.store.read(app.actor, { artifactId: app.log.artifactId });
+    assert.deepEqual([log.headRevisionId, log.revision.parentRevisionId, log.revision.snapshot], [batch.results[2]!.revisionId, app.log.headRevisionId, { metadata: { title: 'Log', description: 'Bitácora' }, content: { kind: 'markdown', text: 'Una ingesta', direction: app.log.revision.snapshot.content.direction }, files: [] }]);
+    assert.equal(log.revision.sha256, await sha256(canonicalJson(log.revision.snapshot)));
+    const index = await app.store.read(app.actor, { artifactId: app.index.artifactId });
+    assert.deepEqual([index.revision.sequence, index.revision.parentRevisionId, index.revision.snapshot.content.text], [3, batch.results[1]!.revisionId, 'Catálogo con RAG'], 'an edit applies to the head an earlier update wrote');
+    const rag = await app.store.read(app.actor, { project: 'Wiki', slug: 'concepts/rag' });
+    assert.deepEqual([rag.revision.sequence, rag.revision.snapshot.content.text], [2, 'Recuperación de Sabaneta'], 'an edit applies to a page an earlier create wrote');
+    assert.deepEqual((await app.store.search(app.actor, { query: 'sabaneta' })).items.map(({ slug }) => slug), ['concepts/rag']);
+    assert.deepEqual((await app.store.search(app.actor, { query: 'bitacora' })).items.map(({ slug }) => slug), ['log']);
+    assert.deepEqual(await app.store.batch(app.actor, { requestId, operations }), batch, 'an exact retry returns the original result');
+    await assert.rejects(app.store.batch(app.actor, { requestId: randomUUID(), operations: [operations[2]] }), { code: 'conflict', details: { index: 0, currentRevisionId: log.headRevisionId } });
+  } finally { await app.close(); }
+});
+
+test('a batch edit planned against a head that a concurrent update replaces fails with conflict', async () => {
+  const app = await batchFixture();
+  try {
+    let winner = '';
+    const store = app.racing(async () => { winner = (await app.store.update(app.actor, { requestId: randomUUID(), artifactId: app.log.artifactId, expectedRevisionId: app.log.headRevisionId, snapshot: page('Log', 'Entrada concurrente') })).headRevisionId; });
+    await assert.rejects(store.batch(app.actor, { requestId: randomUUID(), operations: [{ op: 'edit', artifactId: app.log.artifactId, expectedRevisionId: app.log.headRevisionId, edits: [{ old: 'Sin entradas', new: 'Nunca' }] }] }), (error: { code: string; details: Record<string, unknown> }) => {
+      assert.deepEqual([error.code, error.details], ['conflict', { index: 0, currentRevisionId: winner }]);
+      return true;
+    });
+    assert.equal((await app.store.read(app.actor, { artifactId: app.log.artifactId })).revision.snapshot.content.text, 'Entrada concurrente');
+  } finally { await app.close(); }
+});
+
+test('a batch checks the 4 MiB ceiling over the snapshots its edits write', async () => {
+  const app = await batchFixture();
+  try {
+    const pages = [];
+    for (let position = 0; position < 5; position++) pages.push(await app.store.create(app.actor, { requestId: randomUUID(), snapshot: page(`Page ${position}`, 'x'.repeat(900_000)) }));
+    const before = await app.store.list(app.actor);
+    const operations = pages.map((created) => ({ op: 'edit' as const, artifactId: created.artifactId, expectedRevisionId: created.headRevisionId, edits: [], metadata: { description: 'Revisada' } }));
+    await assert.rejects(app.store.batch(app.actor, { requestId: randomUUID(), operations }), { name: 'ZodError', message: /4 MiB ceiling/ });
+    assert.deepEqual(await app.store.list(app.actor), before);
+    assert.equal((await app.store.batch(app.actor, { requestId: randomUUID(), operations: operations.slice(0, 4) })).results.length, 4);
   } finally { await app.close(); }
 });
 

@@ -114,6 +114,7 @@ jobs:
             .test-artifacts/publication-network.json
             .test-artifacts/rest-cli-panel.png
             .test-artifacts/rest-cli-publication.png
+            .test-artifacts/page-specimen/*.png
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 7

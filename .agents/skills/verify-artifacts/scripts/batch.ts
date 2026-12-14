@@ -22,8 +22,8 @@ interface BatchDrive {
 
 export async function driveBatch({ page, panel, directory, checks, call, cli, ok, login, capture, record }: BatchDrive) {
   const markdown = (title: string, text: string) => ({ metadata: { title, description: `${title} wiki page.` }, content: { kind: 'markdown' as const, text }, files: [] });
-  const index = artifactReadSchema.parse(await call('artifacts_create', { requestId: randomUUID(), snapshot: markdown('Index', '# Index\n\nTodavía sin páginas.\n'), project: 'Mi-Wiki', slug: 'index' }));
-  const log = artifactReadSchema.parse(await call('artifacts_create', { requestId: randomUUID(), snapshot: markdown('Log', '# Log\n'), project: 'Mi-Wiki', slug: 'log' }));
+  const index = artifactReadSchema.parse(await call('artifacts_create', { response: 'full', requestId: randomUUID(), snapshot: markdown('Index', '# Index\n\nTodavía sin páginas.\n'), project: 'Mi-Wiki', slug: 'index' }));
+  const log = artifactReadSchema.parse(await call('artifacts_create', { response: 'full', requestId: randomUUID(), snapshot: markdown('Log', '# Log\n'), project: 'Mi-Wiki', slug: 'log' }));
 
   const command = async (name: string, value: unknown) => {
     const path = join(directory, `${name}.json`);
@@ -48,9 +48,9 @@ export async function driveBatch({ page, panel, directory, checks, call, cli, ok
   assert.equal(applied.results[3]!.artifactId, applied.results[2]!.artifactId, 'An update addresses a page created earlier in the batch by its slug');
   assert.deepEqual([applied.results[4]!.artifactId, applied.results[5]!.artifactId], [index.artifactId, log.artifactId]);
 
-  const agents = artifactReadSchema.parse(await call('artifacts_read', { project: 'mi-wiki', slug: 'concepts/agents' }));
+  const agents = artifactReadSchema.parse(await call('artifacts_read', { response: 'full', project: 'mi-wiki', slug: 'concepts/agents' }));
   assert.deepEqual([agents.project, agents.headRevisionId, agents.revision.sequence, agents.revision.parentRevisionId], ['Mi-Wiki', applied.results[3]!.revisionId, 2, applied.results[2]!.revisionId], 'MCP reads the twice-written page at its batch head');
-  const newIndex = artifactReadSchema.parse(await call('artifacts_read', { artifactId: index.artifactId }));
+  const newIndex = artifactReadSchema.parse(await call('artifacts_read', { response: 'full', artifactId: index.artifactId }));
   assert.deepEqual([newIndex.headRevisionId, newIndex.revision.sequence, newIndex.publication], [applied.results[4]!.revisionId, 2, null], 'The index advanced one revision and the batch did not publish');
   assert.deepEqual(batchResultSchema.parse(await ok('retry', ingest.requestId)), applied, 'CLI retry replays the batch receipt');
 
@@ -77,7 +77,7 @@ export async function driveBatch({ page, panel, directory, checks, call, cli, ok
   const collided = await cli('batch', '--command', await command('collide', collide));
   assert.equal(collided.code, 1, 'A colliding move exits 1');
   assert.match(collided.stderr, /"code":"slug_conflict".*"status":409.*"index":1/, 'The colliding move reports slug_conflict at operation 1');
-  assert.equal(artifactReadSchema.parse(await call('artifacts_read', { project: 'mi-wiki', slug: 'concepts/rag' })).artifactId, applied.results[1]!.artifactId, 'The colliding batch moved nothing');
+  assert.equal(artifactReadSchema.parse(await call('artifacts_read', { response: 'full', project: 'mi-wiki', slug: 'concepts/rag' })).artifactId, applied.results[1]!.artifactId, 'The colliding batch moved nothing');
 
   const reorganize = { requestId: randomUUID(), operations: [
     { op: 'move', from: { project: 'mi-wiki', slug: 'concepts/rag' }, slug: 'concepts/retrieval' },
@@ -89,7 +89,7 @@ export async function driveBatch({ page, panel, directory, checks, call, cli, ok
   const moved = batchResultSchema.parse(await ok('batch', '--command', reorganizeFile));
   assert.deepEqual(moved.results.map(({ artifactId }) => artifactId), [applied.results[1]!.artifactId, applied.results[1]!.artifactId, index.artifactId], 'A later operation addresses the moved page by its new slug');
   assert.equal(moved.results[0]!.revisionId, applied.results[1]!.revisionId, 'The move reports the head it left in place');
-  const retrieval = artifactReadSchema.parse(await call('artifacts_read', { project: 'mi-wiki', slug: 'concepts/retrieval' }));
+  const retrieval = artifactReadSchema.parse(await call('artifacts_read', { response: 'full', project: 'mi-wiki', slug: 'concepts/retrieval' }));
   assert.deepEqual([retrieval.artifactId, retrieval.slug, retrieval.revision.sequence], [applied.results[1]!.artifactId, 'concepts/retrieval', 2], 'MCP reads the moved page under its new slug with one new revision');
   const renamed = searchResultSchema.parse(await call('artifacts_search', { query: 'itagui', project: 'mi-wiki' }));
   assert.deepEqual(renamed.items.map(({ slug }) => slug), ['concepts/retrieval'], 'MCP search returns the moved page under its new slug');
@@ -97,16 +97,16 @@ export async function driveBatch({ page, panel, directory, checks, call, cli, ok
 
   const edit = { requestId: randomUUID(), operations: [
     { op: 'create', project: 'Mi-Wiki', slug: 'sources/sabaneta', snapshot: markdown('Sabaneta', '# Sabaneta\n\nNotas del taller.\n') },
-    { op: 'edit', project: 'mi-wiki', slug: 'log', changes: { content: { text: '# Log\n\n- Ingesta de la charla de Karpathy.\n- Ingesta del taller de Sabaneta.\n' } } },
+    { op: 'edit', project: 'mi-wiki', slug: 'log', expectedRevisionId: applied.results[5]!.revisionId, edits: [{ old: 'Karpathy.\n', new: 'Karpathy.\n- Ingesta del taller de Sabaneta.\n' }] },
   ] };
   const editFile = await command('edit', edit);
   await record('Append to the log with a batch edit', { argv: ['batch', '--command', editFile], operations: edit.operations.length });
   const edited = batchResultSchema.parse(await ok('batch', '--command', editFile));
   assert.deepEqual(edited.results.map(({ index }) => index), [0, 1]);
   assert.equal(edited.results[1]!.artifactId, log.artifactId, 'The edit addresses the log by its slug');
-  const editedLog = artifactReadSchema.parse(await call('artifacts_read', { project: 'mi-wiki', slug: 'log' }));
+  const editedLog = artifactReadSchema.parse(await call('artifacts_read', { response: 'full', project: 'mi-wiki', slug: 'log' }));
   assert.deepEqual([editedLog.headRevisionId, editedLog.revision.sequence, editedLog.revision.parentRevisionId], [edited.results[1]!.revisionId, 3, applied.results[5]!.revisionId], 'The edit writes one revision on the prior log head');
-  assert.deepEqual(editedLog.revision.snapshot, markdown('Log', '# Log\n\n- Ingesta de la charla de Karpathy.\n- Ingesta del taller de Sabaneta.\n'), 'The edit changes the log text and keeps its title, description, and kind');
+  assert.deepEqual(editedLog.revision.snapshot, { ...markdown('Log', ''), content: { ...log.revision.snapshot.content, text: '# Log\n\n- Ingesta de la charla de Karpathy.\n- Ingesta del taller de Sabaneta.\n' } }, 'The edit changes the log text and keeps its title, description, kind, and direction');
 
   await login(page);
   await showReadingList(page);

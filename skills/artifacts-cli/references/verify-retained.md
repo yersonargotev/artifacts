@@ -41,7 +41,7 @@ try {
 artifacts read "$artifact_id" --revision "$revision_id" --response full --out saved-read.json --quiet
 ```
 
-Stop if any extraction or read fails. A compact write receipt can select a revision. The independent read must contain the complete snapshot. Compare its complete metadata, content, and decoded attachment bytes with the intended snapshot. For an update, check the saved parent against the head used to prepare that update.
+Stop if any extraction or read fails. A lean or compact write receipt can select a revision. The independent read must contain the complete snapshot, which only `--response full` returns. Compare its complete metadata, content, and decoded attachment bytes with the intended snapshot. For an update, check the saved parent against the head used to prepare that update.
 
 Save `checks.json` with the requested viewport sizes and meaningful expectations for this document. Replace the example selectors and values with intended content behavior. Expectations run in order inside the content iframe after a fresh load at each viewport.
 

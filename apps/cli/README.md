@@ -11,9 +11,9 @@ Use Node 24 or later. The beta targets macOS and Linux. Windows has not been ver
 Choose one persistent installation:
 
 ```sh
-npm install --global @yargote/artifacts-cli@0.1.0-beta.12
+npm install --global @yargote/artifacts-cli@0.1.0-beta.13
 # Or, with pnpm and an existing global bin directory on PATH:
-pnpm add --global @yargote/artifacts-cli@0.1.0-beta.12
+pnpm add --global @yargote/artifacts-cli@0.1.0-beta.13
 artifacts --version
 ```
 
@@ -22,8 +22,8 @@ If pnpm reports that no global bin directory exists, run `pnpm setup` and reopen
 For one-off execution, pin the same version:
 
 ```sh
-npx --yes @yargote/artifacts-cli@0.1.0-beta.12 --help
-pnpm dlx @yargote/artifacts-cli@0.1.0-beta.12 --help
+npx --yes @yargote/artifacts-cli@0.1.0-beta.13 --help
+pnpm dlx @yargote/artifacts-cli@0.1.0-beta.13 --help
 ```
 
 `@beta` follows future prereleases. Exact versions remain reproducible. No stable `latest` release is part of this beta. An organization's pnpm minimum release age or trust policy can delay a new release. Follow that policy rather than disabling it globally.
@@ -126,20 +126,24 @@ artifacts login [--no-browser]
 artifacts logout
 artifacts whoami
 artifacts create --snapshot FILE [--project NAME] [--slug SLUG] [--request-id ID]
-                 [--response full|compact]
+                 [--response lean|full|compact]
 artifacts create --command FILE
 artifacts list [--limit N] [--cursor CURSOR] [--project NAME]
 artifacts projects
 artifacts search QUERY [--project NAME] [--limit N] [--cursor CURSOR]
 artifacts batch --command FILE
-artifacts read ID [--revision REV] [--response full|compact] [--out FILE [--quiet]]
-artifacts read --slug SLUG [--project NAME] [--revision REV] [--response full|compact]
+artifacts read ID [--revision REV] [--response lean|full|compact] [--out FILE [--quiet]]
+artifacts read --slug SLUG [--project NAME] [--revision REV] [--response lean|full|compact]
                [--out FILE [--quiet]]
 artifacts update ID --snapshot FILE --expected-revision REV [--request-id ID]
-                 [--response full|compact]
+                 [--response lean|full|compact]
 artifacts update [ID] --command FILE
-artifacts edit ID --changes FILE [--request-id ID]
-artifacts history ID [--limit N] [--before-sequence N] [--summary]
+artifacts edit ID --edits FILE --expected-revision REV [--request-id ID]
+               [--response lean|full|compact]
+artifacts edit --slug SLUG [--project NAME] --edits FILE --expected-revision REV
+               [--request-id ID] [--response lean|full|compact]
+artifacts edit [ID] --command FILE
+artifacts history ID [--limit N] [--before-sequence N] [--summary | --full]
 artifacts publish ID --revision REV --expected-version N [--request-id ID]
 artifacts publish [ID] --command FILE
 artifacts export ID --revision REV --out FILE
@@ -161,7 +165,7 @@ Global `--server RESOURCE` and `--state-dir DIR` options can appear before or af
 
 Check `artifacts --help` for `skills` support. The published `0.1.0-beta.1` package predates this command group. These commands describe the current source and packages built from it.
 
-`artifacts skills` and `artifacts skills list` print each bundled skill's name and description, separated by a tab. The catalog contains `artifacts-cli` and `artifacts-design`, which owns HTML design, bundled fonts, and the font embedding script. Their complete source directories are bundled with the CLI, so the instructions match the installed version and work offline.
+`artifacts skills` and `artifacts skills list` print each bundled skill's name and description, separated by a tab. The catalog contains `artifacts-cli` and `artifacts-design`, which owns the design of pages and HTML Documents: the page components and directions, and for Documents the bundled fonts and the font embedding script. Their complete source directories are bundled with the CLI, so the instructions match the installed version and work offline.
 
 `artifacts skills get artifacts-cli` prints the complete `SKILL.md` without headers or changes to its bytes. `--full` includes every bundled reference and template. Binary files such as fonts appear as a marker with their size, for example `=== artifacts-design/fonts/public-sans.woff2 (binary, 26636 bytes) ===`; read them from `artifacts skills path artifacts-design`. Each file starts with a catalog-relative marker such as `=== artifacts-cli/references/commands.md ===`. `artifacts skills get --all` prints every `SKILL.md` with these markers. Add `--full` to include every skill's support files.
 
@@ -184,7 +188,7 @@ The discovery file instructs the agent to run `artifacts skills get artifacts-cl
 
 ## Artifact input and output
 
-Create and update snapshot files contain the complete domain snapshot.
+Create and update snapshot files contain a domain snapshot. An update snapshot can also be the lean snapshot of a read, described below. `content.kind` is `html`, `markdown`, `text`, `design`, or `page`. A page's `content.text` is an HTML body fragment in the page vocabulary: headings, paragraphs, lists, description lists, blockquotes, figures, sections, `header`, `aside`, links, inline text elements, and `<img src alt>` whose `src` names an image attachment by path, plus the platform's components: `<stats>` of `<stat value>` figures, `<pill tone>`, `<note tone>`, `<panel>`, `<details>`, `<rows>` of expandable `<details>` rows, `<table>`, whose cells that hold a figure stay on one line, `<footer>`, the layouts `<columns>`, `<sidebar>` and `<grid>`, which stack on narrow screens, `<chart type label unit>` with `<data value>` children, which the server draws as a `bar`, `line`, or `donut` SVG chart with its values as text for screen readers, and inline `<svg>` diagrams whose `fill` and `stroke` take only a colour token, `currentColor`, or `none`. `pageComponents` in `@yargote/artifacts-contracts/page` lists each component with its attributes and allowed values. Components run no scripts, so nothing filters or counts live. Every element takes `id`, `title`, and `lang`, plus its own attributes. Saving rejects `<style>`, `<script>`, the `style` attribute, event handlers, `data:` URIs, and any other element or attribute, with an `invalid_input` issue at `content.text` that names each one and its line and column. The platform renders a page with its own CSS, fonts, and attached images and no scripts, so a design change reaches every page without a new revision. A page or Markdown snapshot takes an optional `content.direction` `{ ground, accent, type, shape }` that sets its look. `ground` is `white`, `cool`, `warm`, `tinted`, or `band`; `accent` is `blue`, `indigo`, `violet`, `magenta`, `copper`, `olive`, `teal`, `cyan`, or `ink`; `type` is `grotesque`, `editorial`, `book`, `technical`, `modern`, `literary`, `elegant`, or `plain`; and `shape` is `hairline`, `bordered`, `filled`, `soft`, or `block`. The platform derives the light and dark colors, the fonts and the component shapes from it, and guarantees a contrast of 4.5:1 for text and 3:1 for marks that carry meaning. A create that omits the direction gets one dealt at random, each axis uniformly, and stored in the revision. An update or edit that omits it keeps the head's, and an update that turns another kind into a page or Markdown gets one dealt. A page or Markdown revision written before directions has none and renders with the default `{ ground: 'cool', accent: 'blue', type: 'grotesque', shape: 'bordered' }`. `html`, `text`, and `design` carry their own look and reject a direction with an `invalid_input` issue at `content.direction`.
 
 ```json
 {
@@ -198,9 +202,15 @@ Create and update snapshot files contain the complete domain snapshot.
 
 Check installed help for `--quiet` support. Version `0.1.0-beta.1` predates this option. With that version, `artifacts read ARTIFACT_ID --out saved.json > /dev/null` suppresses stdout while preserving stderr and the exit status.
 
-A default full read contains the complete snapshot under `revision.snapshot`. `export --out FILE` saves the exact ZIP and prints its filename, local path, media type, SHA-256, and byte count. Output files use exclusive creation and never overwrite an existing path.
+`read --response full` contains the complete snapshot under `revision.snapshot`. `export --out FILE` saves the exact ZIP and prints its filename, local path, media type, SHA-256, and byte count. A page's ZIP also holds `index.html`, the page rendered as the publication serves it, and its `artifact.json` names that `rendered.designVersion`. Output files use exclusive creation and never overwrite an existing path.
 
-History defaults to complete revisions. `--summary` returns revision metadata and attachment summaries. `--before-sequence` continues a page. `list` prints artifacts newest first by creation time, then by artifact ID, and `list --cursor` continues the list from the previous `nextCursor`, an opaque string to pass back unchanged.
+History defaults to lean revisions. `--full` returns complete revisions and `--summary` returns revision metadata and attachment summaries. The two options cannot be combined. `--before-sequence` continues a page. `list` prints artifacts newest first by creation time, then by artifact ID, and `list --cursor` continues the list from the previous `nextCursor`, an opaque string to pass back unchanged.
+
+## Lean responses
+
+Create, read, update, and history print lean revisions by default. Each `data:` URI longer than 1024 bytes in the content, or in the HTML of a design board, becomes `elided:sha256:<hex>:<bytes>`, where `<hex>` is the SHA-256 of the exact URI text and `<bytes>` its UTF-8 length. Each attachment outside the design boards becomes `{ "path", "mediaType", "encoding", "sha256", "size" }` without `data`, where `sha256` and `size` describe the decoded bytes. `--response full` and `history --full` print the stored bytes. `--response compact` prints sizes and digests only.
+
+`update` and `edit` accept a lean snapshot. The server restores each marker and elided file from the previous revision before it saves, so changing only the text keeps every image and attachment byte for byte. A marker or file that matches nothing in that revision fails with `unresolved_elision` and saves nothing. `create` has no previous revision, so a lean create fails the same way. A `batch` update is restored from the head before that operation.
 
 ## Projects
 
@@ -238,7 +248,7 @@ A slug is unique within the owner's project, matched by the project's stored spe
 
 ## Search pages
 
-`search QUERY` finds owned artifacts whose head revision contains every term of `QUERY`. Markdown and text match by title, description, and content. HTML matches by title, description, and visible text, without tags, attributes, scripts, or styles. A design matches by title and description only. Quote a query that contains spaces.
+`search QUERY` finds owned artifacts whose head revision contains every term of `QUERY`. Markdown and text match by title, description, and content. HTML and pages match by title, description, and visible text, without tags, attributes, scripts, or styles. A design matches by title and description only. Quote a query that contains spaces.
 
 ```sh
 artifacts search envigado
@@ -262,7 +272,7 @@ The query is plain text of 1 to 256 characters. Every whitespace-separated term 
 }
 ```
 
-Each operation is `{ op: 'create', snapshot, project?, slug? }`, `{ op: 'update', snapshot, expectedRevisionId? }` addressed by exactly one of `artifactId` or `slug`, with `project` only alongside `slug`, or `{ op: 'move', project?, slug? }` addressed by exactly one of `artifactId` or `from: { project?, slug }`. A move takes the `move` fields: it needs `project`, `slug`, or both, an absent field keeps its value, and `null` clears it. A slug may name a page created earlier in the same batch, and later operations address a moved page by its new slug. `expectedRevisionId` must equal the head at that point in the batch, and it may be omitted only for a page that an earlier operation in the batch created or updated, whose revision ID the caller cannot know. Operations run in order, and the first failure commits nothing: its error, such as `conflict` with `currentRevisionId`, `slug_conflict`, or `not_found`, carries `index`, the 0-based position of the failing operation. Each snapshot keeps the 1 MiB and 32-file limits, and the whole batch has a 4 MiB ceiling of decoded content and metadata. The result is `{ results: [{ index, artifactId, revisionId }] }`, one entry per operation. A move creates no revision, so its `revisionId` is the head it left in place. The batch writes one receipt: the same `requestId` returns it, and a changed batch fails with `request_conflict`. Search reflects the batch when it commits. A batch never publishes. Batch requires `artifacts:write`.
+Each operation is `{ op: 'create', snapshot, project?, slug? }`, `{ op: 'update', snapshot, expectedRevisionId? }` addressed by exactly one of `artifactId` or `slug`, with `project` only alongside `slug`, `{ op: 'edit', edits, metadata?, direction?, expectedRevisionId? }` with the same address and the fields of an edit, or `{ op: 'move', project?, slug? }` addressed by exactly one of `artifactId` or `from: { project?, slug }`. A move takes the `move` fields: it needs `project`, `slug`, or both, an absent field keeps its value, and `null` clears it. A slug may name a page created earlier in the same batch, and later operations address a moved page by its new slug. `expectedRevisionId` must equal the head at that point in the batch, and it may be omitted only for a page that an earlier operation in the batch created or updated, whose revision ID the caller cannot know. An edit applies its replacements on the server to the head at that point in the batch, including a page that an earlier operation created or updated. Operations run in order, and the first failure commits nothing: its error, such as `conflict` with `currentRevisionId`, `edit_mismatch` with `editIndex`, `slug_conflict`, or `not_found`, carries `index`, the 0-based position of the failing operation. Each snapshot, an edited one included, keeps the 1 MiB and 32-file limits, and the snapshots the batch writes have a 4 MiB ceiling of decoded content and metadata. The result is `{ results: [{ index, artifactId, revisionId }] }`, one entry per operation. A move creates no revision, so its `revisionId` is the head it left in place. The batch writes one receipt: the same `requestId` returns it, and a changed batch fails with `request_conflict`. Search reflects the batch when it commits. A batch never publishes. Batch requires `artifacts:write`.
 
 ## Share publication access
 
@@ -287,7 +297,7 @@ Owners can reserve 100 invitations per UTC day. Revoke, deletion, and failed del
 
 ## Complete commands and edits
 
-`--command FILE` accepts a complete create, update, or publish command. It cannot be combined with other mutation options. For update and publish, an optional positional artifact ID must equal the command's `artifactId`. Every field, including the omission of `response`, is retained.
+`--command FILE` accepts a complete create, update, edit, or publish command. It cannot be combined with other mutation options. For update, edit, and publish, an optional positional artifact ID must equal the command's `artifactId`. Every field, including the omission of `response`, is retained.
 
 A complete update command has this shape.
 
@@ -304,11 +314,19 @@ A complete update command has this shape.
 }
 ```
 
-`edit ID --changes FILE` reads the current snapshot, merges partial `metadata` and `content` changes, and retains the resulting complete update. An explicit `files` array replaces the attachments. Omitted fields and attachments are preserved.
+`edit` is the normal way to revise an artifact. It sends exact replacements, and the server applies them to the head named by `--expected-revision`, so the CLI never sends or rewrites the snapshot, its embedded fonts, or its attachments. Address the artifact by ID, or by `--slug` with an optional `--project`. The `--edits` file holds `edits` and optional `metadata` and `direction`:
 
 ```json
-{ "metadata": { "title": "Changed title" }, "content": { "text": "Changed text" } }
+{
+	"edits": [
+		{ "old": "<h1>Draft</h1>", "new": "<h1>Final</h1>" },
+		{ "old": "2025", "new": "2026", "all": true }
+	],
+	"metadata": { "title": "Changed title" }
+}
 ```
+
+Each `old` is nonempty and must appear exactly once in the text at that point, or at least once with `"all": true`, which replaces every occurrence. `new` must differ from `old`. Matching is literal, case-sensitive, and whitespace-sensitive, and the replacements apply in order, each to the result of the ones before it. They see the lean text that a default `read` prints, so `old` and `new` may include its `elided:sha256:<hex>:<bytes>` markers exactly as printed: a kept marker keeps its bytes, and one that matches no `data:` URI in the head fails with `unresolved_elision`, status 422, and writes nothing. The result is lean unless `--response` says otherwise. `metadata` changes `title`, `description`, or `custom` and keeps the fields it leaves out. Optional `direction` replaces the direction of a page or Markdown and writes a revision with the same text; `html`, `text`, and `design` reject it. Give at least one edit, a metadata change, or a direction. If a replacement fails, nothing is written and the command fails with `edit_mismatch`, status 409, and `details` with `editIndex`, `reason` `not_found` or `ambiguous`, and `count`. A stale `--expected-revision` fails with `conflict` and `currentRevisionId`. Use `update` to change the attachments or the content kind. The CLI retains the edit command, not a prepared snapshot, so `retry` sends the same replacements. Versions `0.1.0-beta.12` and earlier prepared `edit --changes` on the client and do not accept `--edits`.
 
 Publish always selects an immutable revision. `--expected-version 0` expects no existing publication. Later publication commands require the current publication version.
 

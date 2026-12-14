@@ -40,9 +40,9 @@ export async function driveDesign({ page, context, instance, directory, checks, 
     content: { kind: 'design', text: JSON.stringify(index) },
     files: index.order.map((path) => ({ path, mediaType: 'text/html', encoding: 'utf8', data: `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${index.boards[path]!.title}</title><style>:root{color-scheme:light dark;--page:#eff1f5;--text:#4c4f69;--accent:#1e66f5;--surface:#e6e9ef}@media(prefers-color-scheme:dark){:root{--page:#1e1e2e;--text:#cdd6f4;--accent:#89b4fa;--surface:#313244}}*{box-sizing:border-box}body{margin:0;padding:40px;background:var(--page);color:var(--text);font:16px/1.5 system-ui}h1{font-size:36px}button{padding:12px 20px;border:2px solid var(--accent);background:var(--surface);color:var(--text);font:inherit;border-radius:8px}button:focus-visible{outline:3px solid var(--accent);outline-offset:4px}</style><main><h1>${index.boards[path]!.title}</h1><p>A retained layout ready for review.</p><button onclick="this.textContent='Interaction verified'">Try interaction</button></main></html>` })),
   });
-  const created = artifactReadSchema.parse(await call('artifacts_create', { requestId: randomUUID(), snapshot }));
+  const created = artifactReadSchema.parse(await call('artifacts_create', { response: 'full', requestId: randomUUID(), snapshot }));
   const selected = { artifactId: created.artifactId, revisionId: created.revision.id };
-  const saved = artifactReadSchema.parse(await call('artifacts_read', selected));
+  const saved = artifactReadSchema.parse(await call('artifacts_read', { ...selected, response: 'full' }));
   assert.deepEqual(saved.revision.snapshot, snapshot, 'Independent MCP read preserves the complete design snapshot');
   await json(join(directory, 'saved-read.json'), saved);
   await login(page);
@@ -96,12 +96,12 @@ export async function driveDesign({ page, context, instance, directory, checks, 
     }),
   });
   assert.deepEqual(recreated, snapshot);
-  const roundtrip = artifactReadSchema.parse(await call('artifacts_create', { requestId: randomUUID(), snapshot: recreated }));
+  const roundtrip = artifactReadSchema.parse(await call('artifacts_create', { response: 'full', requestId: randomUUID(), snapshot: recreated }));
   assert.equal(roundtrip.revision.sha256, created.revision.sha256, 'ZIP recreation retains the exact snapshot digest');
   checks.push('Selected design browser ZIP equals MCP export', 'Export reconstruction with saved file order and MCP recreation preserve the snapshot SHA-256');
 
   const published = publishResultSchema.parse(await call('artifacts_publish', { requestId: randomUUID(), ...selected, expectedPublicationVersion: 0 }));
-  const expected = artifactReadSchema.parse(await call('artifacts_read', selected));
+  const expected = artifactReadSchema.parse(await call('artifacts_read', { ...selected, response: 'full' }));
   assert.equal(expected.publication?.revisionId, selected.revisionId);
   await json(join(directory, 'published-read.json'), expected);
   await page.goto(published.url);

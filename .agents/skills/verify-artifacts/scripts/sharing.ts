@@ -18,7 +18,7 @@ interface SharingDrive {
 }
 
 export async function driveSharing({ page, browser, firstSnapshot, checks, call, account, login, capture, record }: SharingDrive) {
-  const created = artifactReadSchema.parse(await call('artifacts_create', { requestId: randomUUID(), snapshot: firstSnapshot, project: 'Sharing proof' }));
+  const created = artifactReadSchema.parse(await call('artifacts_create', { response: 'full', requestId: randomUUID(), snapshot: firstSnapshot, project: 'Sharing proof' }));
   const { artifactId } = created;
   const published = publishResultSchema.parse(await call('artifacts_publish', { requestId: randomUUID(), artifactId, revisionId: created.revision.id, expectedPublicationVersion: 0 }));
   const guest = await account('guest@example.test', true);

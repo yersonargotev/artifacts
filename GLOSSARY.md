@@ -9,8 +9,12 @@ A retained, versioned piece of content owned by one person, with an immutable hi
 _Avoid_: File, note, doc
 
 **Page**:
-An artifact whose content is the value and whose look comes from the platform, so it follows the current house design.
+An artifact whose content is the value and whose look comes from the platform, so it follows the platform's current design, shaped by its direction.
 _Avoid_: Wiki entry, note
+
+**Direction**:
+The few choices that give a page its own look: a ground, an accent, a type pairing and a shape. The platform turns them into the page's colors, type and components.
+_Avoid_: Theme (the owner's light or dark choice), style, skin
 
 **Document**:
 An artifact that carries its own look inside its content, so each revision renders the same forever.

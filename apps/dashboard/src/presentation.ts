@@ -1,3 +1,4 @@
+import { isDirectedKind } from '@yargote/artifacts-contracts';
 import { markdownPreviewSandbox } from '../../publication/src/document.ts';
 import type { ArtifactDetail, ClientRef, ContentKind, RevisionRef, LibraryPage, LibraryQuery, LibrarySort, ScopeRequest, SortDirection } from '@artifacts/artifacts/panel/model';
 import { scopeRequestOf } from './urls.ts';
@@ -36,8 +37,8 @@ export const sortLabels: Readonly<Record<LibrarySort, Readonly<Record<SortDirect
 
 export const clientLabel = (client: ClientRef) => client.name ?? client.clientId;
 export const absoluteTime = (at: Date) => `${at.toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })} UTC`;
-export const previewSandbox = (kind: ContentKind) => kind === 'markdown' ? markdownPreviewSandbox : 'allow-scripts';
-export const contentLabels = { html: 'HTML', markdown: 'Markdown', text: 'Texto', design: 'Diseño' } as const;
+export const previewSandbox = (kind: ContentKind) => isDirectedKind(kind) ? markdownPreviewSandbox : 'allow-scripts';
+export const contentLabels = { html: 'HTML', markdown: 'Markdown', text: 'Texto', design: 'Diseño', page: 'Página' } as const;
 export const publicationStates = {
   unpublished: { label: 'Sin publicar' },
   published: { label: 'Publicado' },

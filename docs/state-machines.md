@@ -22,7 +22,8 @@ Invariants:
 - Revisions are immutable. A trigger rejects every `UPDATE` on `artifact_revision` (migration `0001`, recreated by the table rebuild in `0007`).
 - Sequences are dense per artifact: 1, 2, …, n. The `artifact_revision_sequence_idx` unique index rejects a second revision with the same sequence.
 - The head and the parent of each revision belong to the same artifact (composite foreign keys `artifact_head_membership_fk` and `artifact_parent_membership_fk`, deferred).
-- The head is the revision with the highest sequence. Only create, update, and batch write revisions, and each one moves the head in the same commit.
+- The head is the revision with the highest sequence. Only create, update, edit, and batch write revisions, and each one moves the head in the same commit. Update and edit share one write path (`commitHead`).
+- A page or Markdown revision carries the direction its write named, or else its parent's, and none when its page or Markdown parent had none. Only a create, or an update that turns another kind into a page or Markdown, deals a new one (`restore.ts` `restoreSnapshot`).
 - The search row mirrors the head snapshot. A trigger deletes it with the artifact (migration `0006`).
 
 | From | Event | Guard | To | Code |
@@ -30,7 +31,11 @@ Invariants:
 | Absent | `create` | live session, `artifacts:write`, slug free | `Live(r₁)` | `index.ts` `create` |
 | `Live(rₙ)` | `update` | `expectedRevisionId = rₙ` | `Live(rₙ₊₁)` | `index.ts` `update` |
 | `Live(rₙ)` | `update` | `expectedRevisionId ≠ rₙ` | unchanged, `conflict` with `currentRevisionId` | `index.ts` `update` |
+| `Live(rₙ)` | `edit` | `expectedRevisionId = rₙ`, every replacement matches once, or at least once with `all` | `Live(rₙ₊₁)` | `index.ts` `edit` |
+| `Live(rₙ)` | `edit` | `expectedRevisionId ≠ rₙ` | unchanged, `conflict` with `currentRevisionId`, before any replacement runs | `index.ts` `commitHead` |
+| `Live(rₙ)` | `edit` | a replacement matches nothing, or several times without `all` | unchanged, `edit_mismatch` with `editIndex`, `reason`, `count` | `revision.ts` `editSnapshot` |
 | `Live(rₙ)` | batch `update` | plan matches head; sequence index, head guard | `Live(rₙ₊₁)` | `batch.ts`, `index.ts` `batch` |
+| `Live(rₙ)` | batch `edit` | as batch `update`, with the replacements applied to the head the plan holds at that point | `Live(rₙ₊₁)`, or the whole batch fails with `edit_mismatch` and `index` | `batch.ts`, `index.ts` `batch` |
 | `Live` | `delete` | expected head and publication version match | `Deleted` (cascade: revisions, publication, shares, grants, search) | `index.ts` `delete` |
 | `Deleted` | any command naming it | — | `not_found` | `index.ts` `owned` |
 

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium, type Page } from 'playwright';
-import { artifactReadSchema } from '../packages/contracts/src/index.ts';
+import { leanArtifactReadSchema } from '../packages/contracts/src/http.ts';
 
 const phase = process.argv[2];
 assert(phase === 'first' || phase === 'final', 'Choose first or final');
@@ -12,7 +13,7 @@ const auth = process.env.AUTH_URL;
 assert(dashboard && auth && process.env.OWNER_EMAIL && process.env.OWNER_PASSWORD, 'Deployment origins and owner credentials are required');
 const evidence = JSON.parse(await readFile(resolve(directory, phase === 'first' ? 'created.json' : 'modified.json'), 'utf8'));
 const first = JSON.parse(await readFile(resolve(directory, 'created.json'), 'utf8'));
-const original = artifactReadSchema.parse(first.calls.find((call: { tool: string }) => call.tool === 'artifacts_create').result);
+const original = leanArtifactReadSchema.parse(first.calls.find((call: { tool: string }) => call.tool === 'artifacts_create').result);
 const state = resolve(directory, 'deployed-browser-state.json');
 await mkdir(directory, { recursive: true, mode: 0o700 });
 const storageState = await readFile(state, 'utf8').then((data) => JSON.parse(data)).catch((error: NodeJS.ErrnoException) => {
@@ -62,7 +63,9 @@ try {
     const attachment = new URL((await page.getByRole('link', { name: 'notes.txt', exact: true }).getAttribute('href'))!, evidence.publicationUrl).href;
     const authenticatedFile = await context.request.get(attachment);
     assert.equal(authenticatedFile.status(), 200);
-    assert.equal(await authenticatedFile.text(), original.revision.snapshot.files[0]!.data);
+    const [note] = original.revision.snapshot.files;
+    assert(note && !('data' in note));
+    assert.equal(createHash('sha256').update(await authenticatedFile.body()).digest('hex'), note.sha256);
     const anonymousDocument = await fetch(evidence.publicationUrl, { redirect: 'manual' });
     assert.equal(anonymousDocument.status, 303);
     assert.equal(await anonymousDocument.text(), '');

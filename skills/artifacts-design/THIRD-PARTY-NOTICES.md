@@ -152,4 +152,11 @@ SOFTWARE.
 
 ## Bundled fonts
 
-The files in [fonts](fonts) are the Latin subsets of Bricolage Grotesque, Public Sans, JetBrains Mono, and Newsreader, as served by Google Fonts on 2026-10-17. Each is licensed under the SIL Open Font License, Version 1.1. The copyright lines and the complete license text are in [fonts/OFL.txt](fonts/OFL.txt).
+The files in [fonts](fonts) are Latin subsets of four font families. Each is licensed under the SIL Open Font License, Version 1.1, without a Reserved Font Name, as checked in its upstream repository on 2026-12-13. The copyright lines and the complete license text are in [fonts/OFL.txt](fonts/OFL.txt). `scripts/embed-fonts.mjs` embeds them in Documents. The platform also embeds them in pages and Markdown, with the families that only pages use, whose files and notices are in `packages/artifacts` of the Artifacts repository and do not ship with this skill.
+
+| Family | Files | Upstream repository | Source of the files |
+| --- | --- | --- | --- |
+| Bricolage Grotesque | `bricolage-grotesque.woff2` | [ateliertriay/bricolage](https://github.com/ateliertriay/bricolage) | Google Fonts, served on 2026-10-17 |
+| Public Sans | `public-sans.woff2`, `public-sans-italic.woff2` | [uswds/public-sans](https://github.com/uswds/public-sans) | Google Fonts, served on 2026-10-17 |
+| JetBrains Mono | `jetbrains-mono.woff2` | [JetBrains/JetBrainsMono](https://github.com/JetBrains/JetBrainsMono) | Google Fonts, served on 2026-10-17 |
+| Newsreader | `newsreader.woff2`, `newsreader-italic.woff2` | [productiontype/Newsreader](https://github.com/productiontype/Newsreader) | Google Fonts, served on 2026-10-17 |

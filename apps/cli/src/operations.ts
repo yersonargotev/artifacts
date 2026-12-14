@@ -3,7 +3,7 @@ import { lstat, mkdir, open } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { batchSchema, createSchema, moveSchema, publishSchema, shareSchema, unshareSchema, updateSchema } from '@yargote/artifacts-contracts';
+import { batchSchema, createSchema, editSchema, moveSchema, publishSchema, shareSchema, unshareSchema, updateSchema } from '@yargote/artifacts-contracts';
 import { canonicalResource } from '@yargote/artifacts-contracts/http';
 import type { ArtifactHttpClient } from '@yargote/artifacts-client';
 
@@ -16,6 +16,7 @@ const binding = {
 export const operationSchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...binding, kind: z.literal('create'), command: createSchema }),
   z.strictObject({ ...binding, kind: z.literal('update'), command: updateSchema }),
+  z.strictObject({ ...binding, kind: z.literal('edit'), command: editSchema }),
   z.strictObject({ ...binding, kind: z.literal('publish'), command: publishSchema }),
   z.strictObject({ ...binding, kind: z.literal('move'), command: moveSchema }),
   z.strictObject({ ...binding, kind: z.literal('share'), command: shareSchema }),
@@ -26,6 +27,7 @@ export type PreparedOperation = z.infer<typeof operationSchema>;
 export type Mutation =
   | { kind: 'create'; command: z.input<typeof createSchema> }
   | { kind: 'update'; command: z.input<typeof updateSchema> }
+  | { kind: 'edit'; command: z.input<typeof editSchema> }
   | { kind: 'publish'; command: z.input<typeof publishSchema> }
   | { kind: 'move'; command: z.input<typeof moveSchema> }
   | { kind: 'share'; command: z.input<typeof shareSchema> }
@@ -92,6 +94,7 @@ export function submitOperation(client: ArtifactHttpClient, operation: PreparedO
   switch (operation.kind) {
     case 'create': return client.create(operation.command);
     case 'update': return client.update(operation.command);
+    case 'edit': return client.edit(operation.command);
     case 'publish': return client.publish(operation.command);
     case 'move': return client.move(operation.command);
     case 'share': return client.share(operation.command);

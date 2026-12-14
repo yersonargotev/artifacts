@@ -2,6 +2,10 @@
 
 The publication home icon uses the paths from [Tabler Icons `home.svg`](https://github.com/tabler/tabler-icons/blob/main/icons/outline/home.svg), with a smaller stroke and display size. The Markdown `Vista` and `Código` switch uses the paths from [`eye.svg`](https://github.com/tabler/tabler-icons/blob/main/icons/outline/eye.svg) and [`code.svg`](https://github.com/tabler/tabler-icons/blob/main/icons/outline/code.svg).
 
+## Page fonts
+
+Pages and rendered Markdown embed Latin subsets of Bricolage Grotesque, Public Sans, JetBrains Mono, Newsreader, Inter, Space Grotesk, Fraunces, Instrument Serif, Literata, Geist, and Geist Mono. Each is licensed under the SIL Open Font License, Version 1.1. The copyright lines and the license text are in [packages/artifacts/fonts/OFL.txt](../../packages/artifacts/fonts/OFL.txt), and the sources in [packages/artifacts/THIRD-PARTY-NOTICES.md](../../packages/artifacts/THIRD-PARTY-NOTICES.md).
+
 ## Tabler Icons
 
 MIT License

@@ -1,13 +1,12 @@
 import { z } from 'zod';
-import { artifactReadSchema, batchResultSchema, batchSchema, createSchema, exportSchema, historySchema, libraryQuerySchema, libraryResultSchema, listSchema, listSharesSchema, moveResultSchema, moveSchema, previewGrantSchema, previewSchema, publishResultSchema, publishSchema, readSchema, searchResultSchema, searchSchema, shareCommandResultSchema, shareResultSchema, shareSchema, unshareSchema, updateSchema, type ArtifactLibraryPage, type ArtifactLibraryQuery, type ArtifactRead, type BatchResult, type PreviewGrant, type SearchResult, type Share, type ShareResult, type UpdateInput } from '@yargote/artifacts-contracts';
-import { compactArtifactReadSchema, historyResultSchema, httpErrorSchema, identitySchema, listResultSchema, projectsResultSchema, restBase, sharedWithMeResultSchema, summaryHistoryResultSchema, type Identity } from '@yargote/artifacts-contracts/http';
+import { artifactReadSchema, batchResultSchema, batchSchema, createSchema, editSchema, exportSchema, historySchema, libraryQuerySchema, libraryResultSchema, listSchema, listSharesSchema, moveResultSchema, moveSchema, previewGrantSchema, previewSchema, publishResultSchema, publishSchema, readSchema, searchResultSchema, searchSchema, shareCommandResultSchema, shareResultSchema, shareSchema, unshareSchema, updateSchema, type ArtifactLibraryPage, type ArtifactLibraryQuery, type ArtifactRead, type BatchResult, type EditInput, type PreviewGrant, type SearchResult, type Share, type ShareResult, type UpdateInput } from '@yargote/artifacts-contracts';
+import { compactArtifactReadSchema, historyResultSchema, httpErrorSchema, identitySchema, leanArtifactReadSchema, leanHistoryResultSchema, listResultSchema, projectsResultSchema, restBase, sharedWithMeResultSchema, summaryHistoryResultSchema, type Identity } from '@yargote/artifacts-contracts/http';
 import { sha256 } from '@yargote/artifacts-contracts/serialization';
-import type { CompactArtifactRead } from '@yargote/artifacts-contracts/workflow';
+import type { CompactArtifactRead, LeanArtifactRead } from '@yargote/artifacts-contracts/workflow';
 
-export type { ArtifactRead, Share, SharedArtifactSummary, Snapshot, UpdateInput } from '@yargote/artifacts-contracts';
+export type { ArtifactRead, EditInput, LeanSnapshot, Replacement, Share, SharedArtifactSummary, Snapshot, UpdateInput } from '@yargote/artifacts-contracts';
 export type { Identity } from '@yargote/artifacts-contracts/http';
-export type { CompactArtifactRead, RevisionSummary } from '@yargote/artifacts-contracts/workflow';
-export { BatchOperationError, prepareArtifactEdit, prepareBatch, type BatchCommandInput } from '@yargote/artifacts-contracts/workflow';
+export type { CompactArtifactRead, LeanArtifactRead, LeanRevision, RevisionSummary } from '@yargote/artifacts-contracts/workflow';
 
 export type CreateInput = z.input<typeof createSchema>;
 export type BatchInput = z.input<typeof batchSchema>;
@@ -34,6 +33,7 @@ export type ExportInput = z.input<typeof exportSchema>;
 export type ArtifactArchive = { filename: string; mediaType: 'application/zip'; bytes: Uint8Array; sha256: string };
 export type HistoryResult = z.infer<typeof historyResultSchema>;
 export type SummaryHistoryResult = z.infer<typeof summaryHistoryResultSchema>;
+export type LeanHistoryResult = z.infer<typeof leanHistoryResultSchema>;
 
 export class HttpError extends Error {
   readonly status: number;
@@ -52,22 +52,30 @@ export class HttpError extends Error {
 export interface ArtifactHttpClient {
   identity(): Promise<Identity>;
   create(input: CreateInput & { response: 'compact' }): Promise<CompactArtifactRead>;
-  create(input: CreateInput & { response?: 'full' }): Promise<ArtifactRead>;
-  create(input: CreateInput): Promise<ArtifactRead | CompactArtifactRead>;
+  create(input: CreateInput & { response: 'full' }): Promise<ArtifactRead>;
+  create(input: CreateInput & { response?: 'lean' }): Promise<LeanArtifactRead>;
+  create(input: CreateInput): Promise<ArtifactRead | LeanArtifactRead | CompactArtifactRead>;
   list(input?: ListInput): Promise<z.infer<typeof listResultSchema>>;
   projects(): Promise<ProjectsResult>;
   library(input?: LibraryInput): Promise<LibraryResult>;
   search(input: SearchInput): Promise<SearchResult>;
   read(input: ReadInput & { response: 'compact' }): Promise<CompactArtifactRead>;
-  read(input: ReadInput & { response?: 'full' }): Promise<ArtifactRead>;
-  read(input: ReadInput): Promise<ArtifactRead | CompactArtifactRead>;
+  read(input: ReadInput & { response: 'full' }): Promise<ArtifactRead>;
+  read(input: ReadInput & { response?: 'lean' }): Promise<LeanArtifactRead>;
+  read(input: ReadInput): Promise<ArtifactRead | LeanArtifactRead | CompactArtifactRead>;
   update(input: UpdateInput & { response: 'compact' }): Promise<CompactArtifactRead>;
-  update(input: UpdateInput & { response?: 'full' }): Promise<ArtifactRead>;
-  update(input: UpdateInput): Promise<ArtifactRead | CompactArtifactRead>;
+  update(input: UpdateInput & { response: 'full' }): Promise<ArtifactRead>;
+  update(input: UpdateInput & { response?: 'lean' }): Promise<LeanArtifactRead>;
+  update(input: UpdateInput): Promise<ArtifactRead | LeanArtifactRead | CompactArtifactRead>;
+  edit(input: EditInput & { response: 'compact' }): Promise<CompactArtifactRead>;
+  edit(input: EditInput & { response: 'full' }): Promise<ArtifactRead>;
+  edit(input: EditInput & { response?: 'lean' }): Promise<LeanArtifactRead>;
+  edit(input: EditInput): Promise<ArtifactRead | LeanArtifactRead | CompactArtifactRead>;
   batch(input: BatchInput): Promise<BatchResult>;
   history(input: HistoryInput & { response: 'summary' }): Promise<SummaryHistoryResult>;
-  history(input: HistoryInput & { response?: 'full' }): Promise<HistoryResult>;
-  history(input: HistoryInput): Promise<HistoryResult | SummaryHistoryResult>;
+  history(input: HistoryInput & { response: 'full' }): Promise<HistoryResult>;
+  history(input: HistoryInput & { response?: 'lean' }): Promise<LeanHistoryResult>;
+  history(input: HistoryInput): Promise<HistoryResult | LeanHistoryResult | SummaryHistoryResult>;
   publish(input: PublishInput): Promise<z.infer<typeof publishResultSchema>>;
   share(input: ShareInput): Promise<ShareResult>;
   unshare(input: UnshareInput): Promise<void>;
@@ -82,6 +90,8 @@ const maxJsonBytes = 64 * 1024 * 1024;
 const maxArchiveBytes = 8 * 1024 * 1024;
 const listSharesResultSchema = z.strictObject({ items: z.array(shareResultSchema) });
 type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
+const readSchemas = { lean: leanArtifactReadSchema, full: artifactReadSchema, compact: compactArtifactReadSchema };
+const historySchemas = { lean: leanHistoryResultSchema, full: historyResultSchema, summary: summaryHistoryResultSchema };
 
 async function boundedBytes(response: Response, maximum: number): Promise<Uint8Array> {
   const length = response.headers.get('content-length');
@@ -190,7 +200,7 @@ export function createArtifactHttpClient(options: {
     identity: () => json('/identity', 'GET', identitySchema),
     create(value: CreateInput) {
       const input = createSchema.parse(value);
-      return json('/artifacts', 'POST', input.response === 'compact' ? compactArtifactReadSchema : artifactReadSchema, input);
+      return json('/artifacts', 'POST', readSchemas[input.response ?? 'lean'], input);
     },
     list(value: ListInput = {}) {
       return json(`/artifacts${query(listSchema.parse(value))}`, 'GET', listResultSchema);
@@ -204,18 +214,22 @@ export function createArtifactHttpClient(options: {
     },
     read(value: ReadInput) {
       const { artifactId, ...parameters } = readSchema.parse(value);
-      return json(`${artifactId === undefined ? '/lookup' : `/artifacts/${encodeURIComponent(artifactId)}`}${query(parameters)}`, 'GET', parameters.response === 'compact' ? compactArtifactReadSchema : artifactReadSchema);
+      return json(`${artifactId === undefined ? '/lookup' : `/artifacts/${encodeURIComponent(artifactId)}`}${query(parameters)}`, 'GET', readSchemas[parameters.response ?? 'lean']);
     },
     update(value: UpdateInput) {
       const input = updateSchema.parse(value);
-      return json(`/artifacts/${encodeURIComponent(input.artifactId)}`, 'PUT', input.response === 'compact' ? compactArtifactReadSchema : artifactReadSchema, input);
+      return json(`/artifacts/${encodeURIComponent(input.artifactId)}`, 'PUT', readSchemas[input.response ?? 'lean'], input);
+    },
+    edit(value: EditInput) {
+      const input = editSchema.parse(value);
+      return json('/edit', 'POST', readSchemas[input.response ?? 'lean'], input, 200);
     },
     batch(value: BatchInput) {
       return json('/batch', 'POST', batchResultSchema, batchSchema.parse(value), 200);
     },
     history(value: HistoryInput) {
       const { artifactId, ...parameters } = historySchema.parse(value);
-      return json(`/artifacts/${encodeURIComponent(artifactId)}/history${query(parameters)}`, 'GET', parameters.response === 'summary' ? summaryHistoryResultSchema : historyResultSchema);
+      return json(`/artifacts/${encodeURIComponent(artifactId)}/history${query(parameters)}`, 'GET', historySchemas[parameters.response ?? 'lean']);
     },
     publish(value: PublishInput) {
       const input = publishSchema.parse(value);

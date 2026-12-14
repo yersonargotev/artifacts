@@ -1,6 +1,6 @@
-# Check local HTML before saving
+# Check a local Document before saving
 
-Run the helper after embedding fonts and before the calling skill's create or update operation.
+Run the helper on an `html` Document or design board after embedding fonts and before the calling skill's create or update operation. Pages need no local check.
 
 ```sh
 design_skill=$(artifacts skills path artifacts-design)

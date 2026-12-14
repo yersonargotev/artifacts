@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { chromium, type BrowserContext } from 'playwright';
+import { specimenResponse } from '../apps/dashboard/src/specimen.ts';
+import { markdownPolicy } from '../apps/publication/src/document.ts';
+import { specimen, specimens } from '../packages/artifacts/src/page/specimen.ts';
+import { restCliFixture } from './rest-cli-fixture.ts';
+
+const evidence = resolve(process.env.PAGE_SPECIMEN_EVIDENCE ?? '.test-artifacts/page-specimen');
+await rm(evidence, { recursive: true, force: true });
+await mkdir(evidence, { recursive: true, mode: 0o700 });
+const checks: string[] = [];
+
+const server = createServer(async (request, response) => {
+  const served = specimenResponse(new URL(request.url!, 'http://specimen').pathname.replace(/^\/specimen\/?/, ''));
+  response.writeHead(served.status, Object.fromEntries(served.headers));
+  response.end(await served.text());
+});
+await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+const address = server.address();
+assert(address && typeof address === 'object');
+const origin = `http://127.0.0.1:${address.port}`;
+const browser = await chromium.launch({ channel: 'chrome' });
+const charts = [...specimen.content.text.matchAll(/<chart [^>]*label="([^"]+)"/g)].map((match) => match[1]!);
+const themes = ['light', 'dark'] as const;
+const widths = [375, 1280] as const;
+
+/** Runs in the page: what a reader sees, and the lowest contrast of each kind of visible text against the surface under it. */
+function inspect() {
+  const canvas = new OffscreenCanvas(1, 1);
+  const context = canvas.getContext('2d', { willReadFrequently: true })!;
+  const rgba = (value: string) => {
+    context.clearRect(0, 0, 1, 1);
+    context.fillStyle = value;
+    context.fillRect(0, 0, 1, 1);
+    return Array.from(context.getImageData(0, 0, 1, 1).data) as [number, number, number, number];
+  };
+  const channel = (value: number) => { const c = value / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const luminance = ([r, g, b]: number[]) => 0.2126 * channel(r!) + 0.7152 * channel(g!) + 0.0722 * channel(b!);
+  const surface = (element: Element | null): [number, number, number, number] => {
+    for (let e = element; e; e = e.parentElement) { const color = rgba(getComputedStyle(e).backgroundColor); if (color[3] === 255) return color; }
+    return rgba(getComputedStyle(document.documentElement).backgroundColor);
+  };
+  const contrast: Record<string, number> = {};
+  for (const element of document.querySelectorAll('main *')) {
+    if (element.closest('svg, .sr-only') || !element.getClientRects().length) continue;
+    if (![...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim())) continue;
+    const [a, b] = [luminance(rgba(getComputedStyle(element).color)), luminance(surface(element))].sort((x, y) => y - x);
+    const key = `${element.tagName.toLowerCase()}${element.className ? `.${String(element.className).replace(/ /g, '.')}` : ''}`;
+    contrast[key] = Math.min(contrast[key] ?? Infinity, Math.round(((a! + 0.05) / (b! + 0.05)) * 100) / 100);
+  }
+  const style = (selector: string) => getComputedStyle(document.querySelector(selector)!);
+  const look = [style('body').backgroundColor, style('h1').fontFamily, style('.panel').borderRadius, style('.panel').borderTopWidth, style('a').color].join(' | ');
+  return { scripts: document.scripts.length, overflow: document.documentElement.scrollWidth - innerWidth, contrast, look };
+}
+/** Runs in the page: the figure cells a reader cannot see whole, or must scroll to in a table that shows no cue that it scrolls, and how far each legend swatch sits from the middle of its label's capitals. */
+function readable() {
+  const hidden: string[] = [];
+  const figures = [...document.querySelectorAll<HTMLElement>('main td.num')];
+  for (const cell of figures) {
+    const frame = cell.closest('.table')!;
+    const cued = getComputedStyle(frame).backgroundAttachment.split(', ').includes('local');
+    if (cell.getBoundingClientRect().right > frame.getBoundingClientRect().right && !cued) hidden.push(`${cell.textContent} has no scroll cue`);
+    cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const box = cell.getBoundingClientRect();
+    const view = frame.getBoundingClientRect();
+    if (cell.scrollWidth > cell.clientWidth || box.left < view.left - 0.5 || box.right > view.right + 0.5 || box.right > innerWidth) hidden.push(cell.textContent!);
+    frame.scrollLeft = 0;
+  }
+  scrollTo(0, 0);
+  const context = new OffscreenCanvas(1, 1).getContext('2d')!;
+  const swatches = [...document.querySelectorAll('.chart-legend li')].map((row) => {
+    const swatch = row.querySelector('.chart-swatch')!.getBoundingClientRect();
+    const label = row.children[1] as HTMLElement;
+    const probe = document.createElement('span');
+    probe.style.display = 'inline-block';
+    label.prepend(probe);
+    const baseline = probe.getBoundingClientRect().bottom;
+    probe.remove();
+    context.font = getComputedStyle(label).font;
+    return Math.abs((swatch.top + swatch.bottom) / 2 - (baseline - context.measureText('H').actualBoundingBoxAscent / 2));
+  });
+  return { figures: figures.length, hidden, swatchOffset: Math.max(...swatches) };
+}
+// tsx keeps function names with a __name helper that evaluate does not carry into the page.
+const keepNames = 'globalThis.__name = (target) => target';
+
+const looks = new Map<string, string>();
+let context: BrowserContext | undefined;
+try {
+  for (const { name } of specimens) {
+    for (const theme of themes) {
+      for (const width of widths) {
+        const label = `${name} ${theme} ${width}`;
+        context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme });
+        const page = await context.newPage();
+        const errors: string[] = [];
+        page.on('pageerror', (error) => errors.push(error.message));
+        page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+        const response = await page.goto(`${origin}/specimen/${encodeURIComponent(name)}/${theme}`);
+        assert.equal(response?.headers()['content-security-policy'], markdownPolicy, `${label} is served with the page policy`);
+        await page.evaluate(keepNames);
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        const seen = await page.evaluate(inspect);
+        assert.equal(seen.scripts, 0, `${label} runs no script`);
+        if (width === 1280) looks.set(`${name} ${theme}`, seen.look);
+        assert(seen.overflow <= 0, `${label} has no horizontal overflow (${seen.overflow}px)`);
+        for (const [kind, ratio] of Object.entries(seen.contrast)) assert(ratio >= 4.5, `${label} ${kind} contrast ${ratio} is below 4.5`);
+        const read = await page.evaluate(readable);
+        assert.equal(read.figures, 3, `${label} has the three totals of the table`);
+        assert.deepEqual(read.hidden, [], `${label} shows every figure of the table whole, scrolling the table if needed`);
+        assert(read.swatchOffset <= 1, `${label} centers each legend swatch on its label (${read.swatchOffset}px off)`);
+        for (const chart of charts) {
+          assert.equal(await page.getByRole('img', { name: chart, exact: true }).count(), 1, `${label} names the chart ${chart}`);
+          assert.equal(await page.getByRole('table', { name: chart, exact: true }).count(), 1, `${label} lists the values of ${chart}`);
+        }
+        assert.equal(await page.getByRole('img', { name: 'Una página va de la fuente a la validación y al render' }).count(), 1, `${label} names the diagram`);
+        assert.equal(await page.getByRole('note').count(), 4, `${label} shows every note`);
+        const detail = page.getByText('Esperar la revisión del equipo.');
+        assert.equal(await detail.isVisible(), false, `${label} starts with the row closed`);
+        await page.getByText('Paralelizar la búsqueda y el listado').click();
+        assert.equal(await detail.isVisible(), true, `${label} opens a row without a script`);
+        await page.getByText('Paralelizar la búsqueda y el listado').click();
+        await page.mouse.move(0, 0);
+        await page.screenshot({ path: join(evidence, `${name}-${theme}-${width}.png`), fullPage: true });
+        assert.deepEqual(errors, [], `${label} logs no error`);
+        await context.close();
+        context = undefined;
+      }
+    }
+  }
+  assert.equal(new Set(looks.values()).size, looks.size, `each direction has its own page color, heading font, box shape and link color: ${JSON.stringify(Object.fromEntries(looks), null, 2)}`);
+  checks.push(`the specimen renders every component in ${specimens.length} directions, light and dark, at 375 and 1280 px, with no horizontal overflow, no script, text contrast of at least 4.5, every table figure whole or reachable by scrolling its table, legend swatches centered on their labels, a page color, heading font, box shape and link color of its own for each direction, ${charts.length} charts named for screen readers with their values as tables, and an expandable row that opens without a script`);
+
+  context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const index = await context.newPage();
+  await index.goto(`${origin}/specimen`);
+  assert.equal(await index.locator('iframe').count(), specimens.length * themes.length, 'the index frames each direction in light and dark');
+  await index.screenshot({ path: join(evidence, 'index-1280.png') });
+  await context.close();
+  context = undefined;
+
+  const app = await restCliFixture({ directory: join(evidence, 'panel') });
+  try {
+    for (const path of ['/specimen', `/specimen/${specimens[0]!.name}/light`]) assert.equal((await fetch(`${app.dashboard}${path}`)).status, 404, `a built panel does not serve ${path}`);
+  } finally { await app.close(); }
+  checks.push('a built panel answers 404 at /specimen');
+
+  await writeFile(join(evidence, 'checks.json'), JSON.stringify(checks, null, 2));
+  console.log(JSON.stringify({ evidence, checks }, null, 2));
+} finally {
+  await context?.close();
+  await browser.close();
+  server.close();
+}

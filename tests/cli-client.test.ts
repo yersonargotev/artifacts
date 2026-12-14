@@ -8,8 +8,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unzipSync } from 'fflate';
-import { createArtifactHttpClient, HttpError, prepareArtifactEdit } from '../packages/client/src/index.ts';
+import { createArtifactHttpClient, HttpError } from '../packages/client/src/index.ts';
 import type { ArtifactRead, Snapshot } from '../packages/contracts/src/index.ts';
+import { leanSnapshot } from '../packages/contracts/src/workflow.ts';
 import { operationPath } from '../apps/cli/src/operations.ts';
 import { CredentialStore } from '../apps/cli/src/credentials.ts';
 import { fixture, grant } from './helpers.ts';
@@ -158,7 +159,7 @@ function failure(result: Awaited<ReturnType<typeof cli>>, code: string): any {
   return value.error;
 }
 
-test('typed client uses real REST for full commands, projections, conflicts, edit preparation, and binary export', async () => {
+test('typed client uses real REST for full commands, projections, conflicts, server edits, and binary export', async () => {
   const app = await fixture({ transport: 'rest' });
   try {
     const tokens = await grant(app, fullScope);
@@ -170,19 +171,18 @@ test('typed client uses real REST for full commands, projections, conflicts, edi
     const command = { requestId: 'typed-client-create', snapshot };
     const created = await client.create(command);
     assert.equal(requests, 2);
-    assert.deepEqual(created.revision.snapshot, snapshot);
+    assert.deepEqual(created.revision.snapshot, leanSnapshot(snapshot));
     assert.deepEqual(await client.create(command), created);
     await assert.rejects(client.create({ ...command, response: 'full' }), (error: unknown) => error instanceof HttpError && error.status === 409 && error.code === 'request_conflict');
     const compact = await client.read({ artifactId: created.artifactId, response: 'compact' });
     assert.equal(compact.revision.content.utf8Bytes, 23);
     assert.equal(compact.revision.files[0].decodedBytes, 4);
     assert.equal(Object.hasOwn(compact.revision, 'snapshot'), false);
-    const prepared = await prepareArtifactEdit(client, { artifactId: created.artifactId, requestId: 'typed-client-edit', changes: { metadata: { title: 'Edited through HTTP' }, content: { text: '<h1>Second revision</h1>' } } });
-    assert.deepEqual(prepared.snapshot.metadata.custom, { keep: ['value', 7] });
-    assert.deepEqual(prepared.snapshot.files, snapshot.files);
-    const updated = await client.update({ ...prepared, response: 'full' });
+    const edit = { requestId: 'typed-client-edit', artifactId: created.artifactId, expectedRevisionId: created.headRevisionId, edits: [{ old: 'First', new: 'Second' }], metadata: { title: 'Edited through HTTP' } };
+    const updated = await client.edit({ ...edit, response: 'full' });
     assert.equal(updated.revision.sequence, 2);
-    await assert.rejects(client.update({ ...prepared, requestId: 'typed-client-stale' }), (error: unknown) => {
+    assert.deepEqual(updated.revision.snapshot, { ...snapshot, metadata: { ...snapshot.metadata, title: 'Edited through HTTP' }, content: { kind: 'html', text: '<h1>Second revision</h1>' } });
+    await assert.rejects(client.edit({ ...edit, requestId: 'typed-client-stale' }), (error: unknown) => {
       assert(error instanceof HttpError);
       assert.equal(error.status, 409);
       assert.equal(error.code, 'conflict');
@@ -202,7 +202,7 @@ test('typed client uses real REST for full commands, projections, conflicts, edi
     const files = unzipSync(archive.bytes);
     assert.equal(Buffer.from(files['content.html']).toString('utf8'), '<h1>First revision</h1>');
     assert.deepEqual([...files['files/assets/data.bin']], [0, 1, 2, 255]);
-    assert.equal(requests, 13);
+    assert.equal(requests, 12);
   } finally { await app.close(); }
 });
 
@@ -342,7 +342,7 @@ test('CLI subprocesses retain exact operations and recover lost create, update, 
     assert.deepEqual(createEnvelope, { version: 1, resource: app.config.resource, ownerId: app.ownerId, kind: 'create', command: { requestId: 'cli-lost-create', snapshot } });
     const created = success(await cli(['retry', 'cli-lost-create'], environment)) as ArtifactRead;
     assert.equal(created.revision.sequence, 1);
-    assert.deepEqual(created.revision.snapshot, snapshot);
+    assert.deepEqual(created.revision.snapshot, leanSnapshot(snapshot));
     assert.deepEqual(success(await cli(['list', '--limit', '1'], environment)).items.map((item: { title: string }) => item.title), ['CLI retained document']);
     const changed = { ...snapshot, content: { kind: 'html', text: '<h1>Updated after lost response</h1>' } };
     await writeFile(snapshotFile, JSON.stringify(changed));
@@ -474,7 +474,7 @@ test('CLI applies a batch command file and retries a lost batch from its retaine
   } finally { await app.close(); await rm(directory, { recursive: true, force: true }); }
 });
 
-test('CLI batch edits merge into the current heads, fail stale or missing pages by index, and retry the prepared batch', async () => {
+test('CLI batch edits apply on the server at their point in the batch, fail by index, and retry the exact command', async () => {
   const app = await fixture({ transport: 'rest' });
   const directory = await mkdtemp(join(tmpdir(), 'artifacts-cli-batch-edit-'));
   try {
@@ -488,40 +488,41 @@ test('CLI batch edits merge into the current heads, fail stale or missing pages 
     const run = async (command: unknown) => { await writeFile(commandFile, JSON.stringify(command)); return cli(['batch', '--command', commandFile], environment); };
     const retained = async (requestId: string) => JSON.parse(await readFile(operationPath(environment.ARTIFACTS_STATE_DIR, app.config.resource, requestId), 'utf8')).command;
 
-    app.dropNextResourceResponse('POST');
-    failure(await run({ requestId: 'cli-batch-edit', operations: [
+    const command = { requestId: 'cli-batch-edit', operations: [
       { op: 'create', project: 'Wiki', slug: 'concepts/rag', snapshot: page('RAG') },
-      { op: 'edit', project: 'wiki', slug: 'log', changes: { content: { text: '- ingest 1\n- ingest 2' } } },
-      { op: 'edit', artifactId: index.artifactId, changes: { metadata: { title: 'Índice con rag' } } },
-    ] }), 'network_error');
-    const prepared = await retained('cli-batch-edit');
-    assert.deepEqual(prepared.operations.slice(1).map(({ op, expectedRevisionId, artifactId, slug }: Record<string, string>) => [op, expectedRevisionId, artifactId ?? slug]), [['update', log.headRevisionId, 'log'], ['update', index.headRevisionId, index.artifactId]]);
+      { op: 'edit', project: 'wiki', slug: 'log', expectedRevisionId: log.headRevisionId, edits: [{ old: '- ingest 1', new: '- ingest 1\n- ingest 2' }] },
+      { op: 'edit', artifactId: index.artifactId, expectedRevisionId: index.headRevisionId, edits: [], metadata: { title: 'Índice con rag' } },
+      { op: 'edit', project: 'Wiki', slug: 'concepts/rag', edits: [{ old: 'RAG', new: 'Retrieval', all: true }] },
+    ] };
+    app.dropNextResourceResponse('POST');
+    failure(await run(command), 'network_error');
+    assert.deepEqual(await retained('cli-batch-edit'), command, 'the CLI retains the batch as written, edits included');
     const result = success(await cli(['retry', 'cli-batch-edit'], environment)) as { results: { index: number; artifactId: string; revisionId: string }[] };
-    assert.deepEqual(result.results.map(({ index, artifactId }) => [index, artifactId]).slice(1), [[1, log.artifactId], [2, index.artifactId]]);
-    const loggedHead = await client.read({ artifactId: log.artifactId });
-    assert.deepEqual([loggedHead.revision.parentRevisionId, loggedHead.revision.snapshot], [log.headRevisionId, { ...snapshot, content: { kind: 'markdown', text: '- ingest 1\n- ingest 2' } }]);
-    const indexHead = await client.read({ artifactId: index.artifactId });
+    assert.deepEqual(result.results.map(({ index, artifactId }) => [index, artifactId]).slice(1, 3), [[1, log.artifactId], [2, index.artifactId]]);
+    assert.equal(result.results[3]!.artifactId, result.results[0]!.artifactId, 'an edit addresses a page created earlier in the batch');
+    const logDirection = (await client.read({ artifactId: log.artifactId, revisionId: log.headRevisionId })).revision.snapshot.content.direction;
+    assert.ok(logDirection, 'a create deals a direction to Markdown');
+    const loggedHead = await client.read({ artifactId: log.artifactId, response: 'full' });
+    assert.deepEqual([loggedHead.revision.parentRevisionId, loggedHead.revision.snapshot], [log.headRevisionId, { ...snapshot, content: { kind: 'markdown', text: '- ingest 1\n- ingest 2', direction: logDirection } }]);
+    const indexHead = await client.read({ artifactId: index.artifactId, response: 'full' });
     assert.deepEqual([indexHead.revision.parentRevisionId, indexHead.revision.snapshot], [index.headRevisionId, { ...snapshot, metadata: { ...snapshot.metadata, title: 'Índice con rag' } }]);
+    const rag = (await client.read({ project: 'Wiki', slug: 'concepts/rag' })).revision.snapshot;
+    assert.ok(rag.content.direction);
+    assert.deepEqual(rag, { ...page('RAG'), content: { kind: 'markdown', text: 'Retrieval', direction: rag.content.direction } });
 
-    app.setResourceHandler(async (request) => {
-      if (request.method === 'POST' && new URL(request.url).pathname.endsWith('/v1/batch')) {
-        app.setResourceHandler(app.resourceHandler);
-        await client.update({ requestId: 'cli-batch-edit-racer', artifactId: log.artifactId, expectedRevisionId: loggedHead.headRevisionId, snapshot: page('Racer') });
-      }
-      return app.resourceHandler(request);
-    });
-    const stale = failure(await run({ requestId: 'cli-batch-edit-stale', operations: [{ op: 'create', project: 'Wiki', slug: 'concepts/stale', snapshot: page('Stale') }, { op: 'edit', project: 'Wiki', slug: 'log', changes: { content: { text: 'never' } } }] }), 'conflict');
-    assert.equal(stale.details.index, 1);
-    const racedHead = await client.read({ project: 'Wiki', slug: 'log' });
-    assert.equal(racedHead.revision.snapshot.metadata.title, 'Racer');
-    const sameBatch = failure(await run({ requestId: 'cli-batch-edit-chained', operations: [{ op: 'update', project: 'Wiki', slug: 'log', expectedRevisionId: racedHead.headRevisionId, snapshot: page('First') }, { op: 'edit', project: 'Wiki', slug: 'log', changes: { content: { text: 'second' } } }] }), 'conflict');
-    assert.equal(sameBatch.details.index, 1);
-    assert.equal((await client.read({ artifactId: log.artifactId })).headRevisionId, racedHead.headRevisionId);
+    const chained = success(await run({ requestId: 'cli-batch-edit-chained', operations: [{ op: 'update', project: 'Wiki', slug: 'log', expectedRevisionId: loggedHead.headRevisionId, snapshot: page('First') }, { op: 'edit', project: 'Wiki', slug: 'log', edits: [{ old: 'First', new: 'Second' }] }] })) as { results: { revisionId: string }[] };
+    const chainedHead = await client.read({ artifactId: log.artifactId });
+    assert.equal(chainedHead.headRevisionId, chained.results[1]!.revisionId);
+    assert.deepEqual(chainedHead.revision.snapshot, { metadata: { title: 'First', description: '' }, content: { kind: 'markdown', text: 'Second', direction: logDirection }, files: [] });
 
-    const missing = failure(await run({ requestId: 'cli-batch-edit-missing', operations: [{ op: 'create', project: 'Wiki', slug: 'concepts/new', snapshot: page('New') }, { op: 'edit', project: 'Wiki', slug: 'concepts/new', changes: { content: { text: 'too early' } } }] }), 'not_found');
-    assert.deepEqual([missing.status, missing.details.index], [404, 1]);
-    await assert.rejects(readFile(operationPath(environment.ARTIFACTS_STATE_DIR, app.config.resource, 'cli-batch-edit-missing')), { code: 'ENOENT' });
-    assert.deepEqual((await client.list({ project: 'Wiki' })).items.map(({ slug }) => slug).sort(), ['concepts/rag', 'index', 'log']);
+    const before = (await client.list({ project: 'Wiki' })).items;
+    const mismatch = failure(await run({ requestId: 'cli-batch-edit-mismatch', operations: [{ op: 'create', project: 'Wiki', slug: 'concepts/never', snapshot: page('Never') }, { op: 'edit', project: 'Wiki', slug: 'log', expectedRevisionId: chainedHead.headRevisionId, edits: [{ old: 'Second', new: 'Third' }, { old: 'missing', new: 'x' }] }] }), 'edit_mismatch');
+    assert.deepEqual([mismatch.status, mismatch.details], [409, { index: 1, editIndex: 1, reason: 'not_found', count: 0 }]);
+    const stale = failure(await run({ requestId: 'cli-batch-edit-stale', operations: [{ op: 'edit', project: 'Wiki', slug: 'log', expectedRevisionId: loggedHead.headRevisionId, edits: [{ old: 'Second', new: 'Third' }] }] }), 'conflict');
+    assert.deepEqual(stale.details, { index: 0, currentRevisionId: chainedHead.headRevisionId });
+    assert.deepEqual((await client.list({ project: 'Wiki' })).items, before);
+    assert.equal((await client.read({ artifactId: log.artifactId })).headRevisionId, chainedHead.headRevisionId);
+    failure(await run({ requestId: 'cli-batch-edit-legacy', operations: [{ op: 'edit', artifactId: index.artifactId, changes: { content: { text: 'merged' } } }] }), 'invalid_input');
   } finally { await app.close(); await rm(directory, { recursive: true, force: true }); }
 });
 
@@ -578,11 +579,18 @@ test('CLI complete command files, edits, conflicts, request path safety, and own
     assert.match(retainedPath, /\/operations\/[a-f0-9]{64}\.json$/);
     assert.equal(JSON.parse(await readFile(retainedPath, 'utf8')).command.response, 'full');
     assert.equal((await readdir(directory)).includes('outside-operation'), false);
-    const changesFile = join(directory, 'changes.json');
-    await writeFile(changesFile, JSON.stringify({ metadata: { title: 'Convenience edit' }, content: { text: '<h1>Edited by CLI</h1>' } }));
-    const edited = success(await cli(['edit', created.artifactId, '--changes', changesFile, '--request-id', 'cli-convenience-edit'], environment)) as ArtifactRead;
-    assert.deepEqual(edited.revision.snapshot.metadata, { title: 'Convenience edit', description: 'A complete snapshot', custom: { keep: ['value', 7] } });
-    assert.deepEqual(edited.revision.snapshot.files, snapshot.files);
+    const editsFile = join(directory, 'edits.json');
+    await writeFile(editsFile, JSON.stringify({ edits: [{ old: 'First revision', new: 'Edited by CLI' }], metadata: { title: 'Convenience edit' } }));
+    const edited = success(await cli(['edit', created.artifactId, '--edits', editsFile, '--expected-revision', created.headRevisionId, '--request-id', 'cli-convenience-edit'], environment)) as ArtifactRead;
+    assert.deepEqual(edited.revision.snapshot, { ...leanSnapshot(snapshot), metadata: { ...snapshot.metadata, title: 'Convenience edit' }, content: { kind: 'html', text: '<h1>Edited by CLI</h1>' } });
+    assert.deepEqual(JSON.parse(await readFile(operationPath(environment.ARTIFACTS_STATE_DIR, app.config.resource, 'cli-convenience-edit'), 'utf8')).command, { requestId: 'cli-convenience-edit', artifactId: created.artifactId, expectedRevisionId: created.headRevisionId, edits: [{ old: 'First revision', new: 'Edited by CLI' }], metadata: { title: 'Convenience edit' } });
+    assert.equal(failure(await cli(['edit', created.artifactId, '--edits', editsFile], environment), 'invalid_arguments').message, 'Specify --expected-revision');
+    assert.equal(failure(await cli(['edit', created.artifactId, '--slug', 'page', '--edits', editsFile, '--expected-revision', edited.headRevisionId], environment), 'invalid_arguments').message, 'edit requires exactly one of an artifact ID or --slug SLUG');
+    assert.equal(failure(await cli(['edit', created.artifactId, '--project', 'Wiki', '--edits', editsFile, '--expected-revision', edited.headRevisionId], environment), 'invalid_arguments').message, 'edit --project requires --slug');
+    const mismatch = failure(await cli(['edit', created.artifactId, '--edits', editsFile, '--expected-revision', edited.headRevisionId], environment), 'edit_mismatch');
+    assert.deepEqual(mismatch.details, { editIndex: 0, reason: 'not_found', count: 0 });
+    await writeFile(editsFile, JSON.stringify({ content: { text: 'merged' } }));
+    failure(await cli(['edit', created.artifactId, '--edits', editsFile, '--expected-revision', edited.headRevisionId], environment), 'invalid_input');
     const conflictCommand = { requestId: 'cli-frozen-conflict', artifactId: created.artifactId, expectedRevisionId: created.headRevisionId, snapshot };
     await writeFile(commandFile, JSON.stringify(conflictCommand));
     const conflict = failure(await cli(['update', '--command', commandFile], environment), 'conflict');
@@ -627,7 +635,11 @@ test('CLI read quiet saves exact response bytes and preserves default stdout and
     const client = createArtifactHttpClient({ resource: app.config.resource, accessToken: tokens.access_token });
     const created = await client.create({ requestId: 'cli-output-create', snapshot });
     const expected = await client.read({ artifactId: created.artifactId, revisionId: created.revision.id });
-    assert.deepEqual(expected.revision.snapshot, snapshot);
+    assert.deepEqual(expected.revision.snapshot, leanSnapshot(snapshot));
+    const full = await client.read({ artifactId: created.artifactId, revisionId: created.revision.id, response: 'full' });
+    assert.deepEqual(full.revision.snapshot, snapshot);
+    assert.deepEqual(success(await cli(['read', created.artifactId, '--response', 'full'], environment)), full);
+    assert.deepEqual(success(await cli(['read', created.artifactId, '--response', 'lean'], environment)), expected);
     const args = ['read', created.artifactId, '--revision', created.revision.id];
     const defaultResult = await cli(args, environment);
     assert.equal(defaultResult.code, 0, defaultResult.stderr);
@@ -777,14 +789,14 @@ test('CLI pins one verified credential across preparation, owner binding, and su
     assert.equal(switches, 2);
     assert.deepEqual(replay, created);
     await select(owner);
-    switchPath = `/artifacts/${created.artifactId}`;
-    await writeFile(file, JSON.stringify({ content: { text: '<h1>Pinned owner edit</h1>' } }));
-    const edited = success(await cli(['edit', created.artifactId, '--changes', file, '--request-id', 'pinned-owner-edit'], environment)) as ArtifactRead;
+    switchPath = '/identity';
+    await writeFile(file, JSON.stringify({ edits: [{ old: 'First revision', new: 'Pinned owner edit' }] }));
+    const edited = success(await cli(['edit', created.artifactId, '--edits', file, '--expected-revision', created.headRevisionId, '--request-id', 'pinned-owner-edit'], environment)) as ArtifactRead;
     assert.equal(switches, 3);
     assert.equal(edited.ownerId, app.ownerId);
     assert.equal(edited.revision.sequence, 2);
     assert.equal(edited.revision.snapshot.content.text, '<h1>Pinned owner edit</h1>');
-    assert.deepEqual(edited.revision.snapshot.files, snapshot.files);
+    assert.deepEqual(edited.revision.snapshot.files, leanSnapshot(snapshot).files);
     const outsider = createArtifactHttpClient({ resource: app.config.resource, accessToken: other.access_token });
     assert.deepEqual(await outsider.list(), { items: [], nextCursor: null });
   } finally { await app.close(); await rm(directory, { recursive: true, force: true }); }

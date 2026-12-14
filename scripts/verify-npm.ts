@@ -105,12 +105,11 @@ try {
   }
   await writeFile(join(consumer.directory, 'consumer.mjs'), `import assert from 'node:assert/strict';
 import { createArtifactHttpClient } from '@yargote/artifacts-client';
-import { createSchema } from '@yargote/artifacts-contracts';
+import { applyEdits, createSchema } from '@yargote/artifacts-contracts';
 import { canonicalResource } from '@yargote/artifacts-contracts/http';
-import { prepareArtifactEdit } from '@yargote/artifacts-contracts/workflow';
 assert.equal(typeof createArtifactHttpClient, 'function');
 assert.equal(typeof createSchema.parse, 'function');
-assert.equal(typeof prepareArtifactEdit, 'function');
+assert.deepEqual(applyEdits('draft', [{ old: 'draft', new: 'final' }]), { ok: true, text: 'final' });
 assert.equal(canonicalResource('https://example.test/mcp'), 'https://example.test/mcp');
 `);
   await run(process.execPath, ['consumer.mjs'], consumer.directory, consumer.env);

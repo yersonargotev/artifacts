@@ -54,11 +54,11 @@ try {
   const snapshot = { metadata: { title: 'CLI browser artifact', description: 'Retained through CLI, REST, MCP and panel', custom: { source: 'cli-proof' } }, content: { kind: 'html', text: '<h1>CLI original revision</h1>' }, files: [{ path: 'bytes.bin', mediaType: 'application/octet-stream', encoding: 'base64', data: 'AAEC/w==' }] };
   const file = join(directory, 'snapshot.json');
   await writeFile(file, JSON.stringify(snapshot));
-  const created = await cli(['create', '--snapshot', file, '--request-id', 'browser-cli-create']) as ArtifactRead;
+  const created = await cli(['create', '--snapshot', file, '--request-id', 'browser-cli-create', '--response', 'full']) as ArtifactRead;
   assert.deepEqual(created.revision.snapshot, snapshot);
-  const changes = join(directory, 'changes.json');
-  await writeFile(changes, JSON.stringify({ content: { text: '<h1>CLI second revision</h1>' } }));
-  const updated = await cli(['edit', created.artifactId, '--changes', changes, '--request-id', 'browser-cli-edit']) as ArtifactRead;
+  const edits = join(directory, 'edits.json');
+  await writeFile(edits, JSON.stringify({ edits: [{ old: 'CLI original revision', new: 'CLI second revision' }] }));
+  const updated = await cli(['edit', created.artifactId, '--edits', edits, '--expected-revision', created.headRevisionId, '--request-id', 'browser-cli-edit']) as ArtifactRead;
   assert.equal(updated.revision.sequence, 2);
   const publication = await cli(['publish', created.artifactId, '--revision', created.revision.id, '--expected-version', '0', '--request-id', 'browser-cli-publish']);
   assert.equal(publication.version, 1);

@@ -53,7 +53,8 @@
     "dev:rest-cli:fixture": "tsx tests/rest-cli.serve.ts",
     "release:npm:check": "tsx scripts/release-npm.ts check",
     "release:npm:publish": "tsx scripts/release-npm.ts publish",
-    "verify:npm": "tsx scripts/verify-npm.ts"
+    "verify:npm": "tsx scripts/verify-npm.ts",
+    "page:fonts": "tsx scripts/page-fonts.ts"
   },
   "devDependencies": {
     "@hono/node-server": "2.1.11",

@@ -370,7 +370,7 @@ test('REST-only HTTP creates, reads, edits, publishes, paginates and exports exa
     assert.equal(identity.clientId, tokens.clientId);
     const metadata = await (await fetch(protectedResourceMetadataUrl(app.config.resource))).json();
     assert.equal(metadata.resource, app.config.resource);
-    const command = { requestId: 'rest-create-complete', snapshot };
+    const command = { requestId: 'rest-create-complete', snapshot, response: 'full' };
     const createdResponse = await call('/artifacts', 'POST', command);
     assert.equal(createdResponse.status, 201);
     const created = await createdResponse.json() as ArtifactRead;
@@ -382,7 +382,7 @@ test('REST-only HTTP creates, reads, edits, publishes, paginates and exports exa
     assert.equal(listing.nextCursor, null);
     const changed = structuredClone(snapshot);
     changed.content.text = '<h1>REST second revision</h1>';
-    const update = { requestId: 'rest-update-complete', artifactId: created.artifactId, expectedRevisionId: created.headRevisionId, snapshot: changed };
+    const update = { requestId: 'rest-update-complete', artifactId: created.artifactId, expectedRevisionId: created.headRevisionId, snapshot: changed, response: 'full' };
     const updated = await (await call(`/artifacts/${created.artifactId}`, 'PUT', update)).json() as ArtifactRead;
     assert.equal(updated.revision.sequence, 2);
     assert.deepEqual(updated.revision.snapshot.files, snapshot.files);

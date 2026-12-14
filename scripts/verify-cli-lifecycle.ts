@@ -25,10 +25,12 @@ import {
   type Snapshot,
 } from '../packages/contracts/src/index.ts';
 import {
-  historyResultSchema,
   identitySchema,
+  leanArtifactReadSchema,
+  leanHistoryResultSchema,
   listResultSchema,
 } from '../packages/contracts/src/http.ts';
+import { leanSnapshot } from '../packages/contracts/src/workflow.ts';
 import { restCliFixture } from '../tests/rest-cli-fixture.ts';
 import { verifyRetainedArtifact } from '../.agents/skills/verify-artifacts/scripts/retained.ts';
 import { readInventory } from './package-catalog.ts';
@@ -261,7 +263,7 @@ async function history(artifactId: string) {
   const ids: string[] = [];
   let before: number | null = null;
   do {
-    const result = historyResultSchema.parse(
+    const result = leanHistoryResultSchema.parse(
       await cli([
         'history',
         artifactId,
@@ -507,6 +509,8 @@ try {
       snapshotFile,
       '--request-id',
       'lifecycle-create',
+      '--response',
+      'full',
     ]),
   );
   assert.deepEqual(created.revision.snapshot, snapshot);
@@ -521,33 +525,45 @@ try {
   ]);
   await checked(active);
   active = 'edit-preservation';
-  const changes = join(directory, 'changes.json');
+  const edits = join(directory, 'edits.json');
   const changedText = snapshot.content.text.replace(
     'Lifecycle original',
     'Lifecycle edited',
   );
-  await writeFile(changes, JSON.stringify({ content: { text: changedText } }), {
+  await writeFile(edits, JSON.stringify({ edits: [{ old: 'Lifecycle original', new: 'Lifecycle edited' }] }), {
     mode: 0o600,
   });
-  const edited = artifactReadSchema.parse(
+  const edited = leanArtifactReadSchema.parse(
     await cli([
       'edit',
       created.artifactId,
-      '--changes',
-      changes,
+      '--edits',
+      edits,
+      '--expected-revision',
+      created.revision.id,
       '--request-id',
       'lifecycle-edit',
     ]),
   );
   assert.equal(edited.revision.sequence, 2);
-  assert.deepEqual(edited.revision.snapshot, {
-    ...snapshot,
-    content: { ...snapshot.content, text: changedText },
-  });
+  assert.deepEqual(
+    edited.revision.snapshot,
+    leanSnapshot({
+      ...snapshot,
+      content: { ...snapshot.content, text: changedText },
+    }),
+  );
   await checked(active);
   active = 'historical-read';
   const historical = artifactReadSchema.parse(
-    await cli(['read', created.artifactId, '--revision', created.revision.id]),
+    await cli([
+      'read',
+      created.artifactId,
+      '--revision',
+      created.revision.id,
+      '--response',
+      'full',
+    ]),
   );
   assert.deepEqual(historical.revision, created.revision);
   await checked(active);
@@ -558,6 +574,8 @@ try {
     created.artifactId,
     '--revision',
     created.revision.id,
+    '--response',
+    'full',
     '--out',
     defaultPath,
   ]).completed;
@@ -571,6 +589,8 @@ try {
     created.artifactId,
     '--revision',
     created.revision.id,
+    '--response',
+    'full',
     '--out',
     quietPath,
     '--quiet',
@@ -652,6 +672,8 @@ try {
     edited.revision.id,
     '--request-id',
     'lifecycle-response-loss',
+    '--response',
+    'full',
   ]).completed;
   failure(lost, 'network_error');
   assert.match(lost.stderr, /retry lifecycle-response-loss/);
@@ -662,7 +684,7 @@ try {
   );
   const operationBefore = hash(await readFile(operation));
   const persisted = artifactReadSchema.parse(
-    await cli(['read', created.artifactId]),
+    await cli(['read', created.artifactId, '--response', 'full']),
   );
   assert.equal(persisted.revision.sequence, 3);
   assert.deepEqual(persisted.revision.snapshot, nextSnapshot);
@@ -713,8 +735,8 @@ try {
   ]).completed;
   failure(repeatedConflict, 'conflict');
   assert.equal(
-    artifactReadSchema.parse(await cli(['read', created.artifactId])).revision
-      .id,
+    leanArtifactReadSchema.parse(await cli(['read', created.artifactId]))
+      .revision.id,
     persisted.revision.id,
   );
   assert.deepEqual(await history(created.artifactId), committedHistory);
@@ -777,7 +799,14 @@ try {
   assert.equal(published.version, 1);
   assert.deepEqual(await cli(['retry', 'lifecycle-publish']), published);
   const currentHistorical = artifactReadSchema.parse(
-    await cli(['read', created.artifactId, '--revision', created.revision.id]),
+    await cli([
+      'read',
+      created.artifactId,
+      '--revision',
+      created.revision.id,
+      '--response',
+      'full',
+    ]),
   );
   assert.equal(currentHistorical.publication?.revisionId, created.revision.id);
   await checked(active);
