@@ -2,9 +2,10 @@ import { Parser } from 'htmlparser2';
 import type { Snapshot } from '@yargote/artifacts-contracts';
 import { dataUris } from '@yargote/artifacts-contracts/lean';
 import { pageDesign, type PageDesign } from './design.ts';
-import { escapeText, globalAttributes, tag, vocabulary, type PageContext, type PageElement } from './vocabulary.ts';
+import { escapeText, tag } from './html.ts';
+import { globalAttributes, vocabulary, type Child, type PageContext, type PageElement } from './vocabulary.ts';
 
-export { designVersion, pageDesign, type PageDesign } from './design.ts';
+export { designVersion, directions, pageDesign, type PageDesign } from './design.ts';
 
 type Attribute = { name: string; value: string; at: number };
 type Node =
@@ -68,6 +69,7 @@ function placement(name: string, entry: PageElement, parent: string, content: Co
   if (entry.within && !entry.within.includes(parent)) return `belongs inside ${elements(entry.within, 'or')}`;
   if (Array.isArray(content) && !content.includes(name)) return `cannot be inside <${parent}>, which holds only ${elements(content, 'and')}`;
   if (content === 'phrasing' && !entry.phrasing) return `cannot be inside <${parent}>, which holds only text and inline elements`;
+  if (content === 'text') return `cannot be inside <${parent}>, which holds only text`;
 }
 
 const issueLimit = 20;
@@ -120,18 +122,37 @@ export function validatePage(text: string, files: Snapshot['files']): PageIssue[
   return [...issues.slice(0, issueLimit), { ...next, message: `${issues.length - issueLimit} more issues from ${next.line}:${next.column}` }];
 }
 
+type Element = Extract<Node, { kind: 'element' }>;
+
+const textOf = (nodes: Node[]): string => nodes.map((node) => node.kind === 'text' ? node.text : node.kind === 'element' ? textOf(node.children) : '').join('');
+
 // A stored page passed validation when it was written, but the vocabulary can change later, so rendering drops whatever the current one does not admit.
+function admitted(node: Element, entry: PageElement, context: PageContext): Map<string, string> | undefined {
+  const attributes = new Map<string, string>();
+  for (const attribute of node.attributes) if (!attributes.has(attribute.name) && !attributeProblem(node.name, entry, attribute, context)) attributes.set(attribute.name, attribute.value);
+  return entry.required?.some((name) => !attributes.has(name)) ? undefined : attributes;
+}
+
+function childrenOf(node: Element, context: PageContext): Child[] {
+  return node.children.flatMap((child) => {
+    if (child.kind !== 'element') return [];
+    const entry = entryOf(child.name);
+    const attributes = entry && admitted(child, entry, context);
+    return attributes ? [{ name: child.name, attributes, text: textOf(child.children) }] : [];
+  });
+}
+
 function render(nodes: Node[], context: PageContext): string {
   return nodes.map((node) => {
     if (node.kind === 'text') return escapeText(node.text);
     if (node.kind === 'declaration') return '';
     const entry = entryOf(node.name);
     if (!entry) return node.name === 'script' || node.name === 'style' ? '' : render(node.children, context);
-    const attributes = new Map<string, string>();
-    for (const attribute of node.attributes) if (!attributes.has(attribute.name) && !attributeProblem(node.name, entry, attribute, context)) attributes.set(attribute.name, attribute.value);
-    if (entry.required?.some((name) => !attributes.has(name))) return '';
+    const attributes = admitted(node, entry, context);
+    if (!attributes) return '';
     const inner = entry.void ? undefined : render(node.children, context);
-    return entry.expand ? entry.expand({ attributes, inner: inner ?? '', context }) : tag(node.name, attributes, inner);
+    if (!entry.expand) return tag(node.name, attributes, inner);
+    return entry.expand({ attributes, inner: inner ?? '', text: textOf(node.children), children: childrenOf(node, context), context });
   }).join('');
 }
 
