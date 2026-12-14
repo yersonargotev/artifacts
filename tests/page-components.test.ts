@@ -306,3 +306,9 @@ test('a reference page written with the new components is smaller than the same 
   const bytes = (text: string) => Buffer.byteLength(text);
   assert.ok(bytes(components!) <= bytes(today!), `${bytes(components!)} bytes with the components against ${bytes(today!)} today`);
 });
+
+test('a code inside a new component follows the block rule: a block where it stands among blocks, inline code beside text', () => {
+  for (const source of ['<tabs><tab label="a"><code lang="sh">pnpm i</code></tab></tabs>', '<card title="t"><code lang="ts">const a = 1;</code></card>', '<steps><step title="s"><code lang="sh">pnpm i</code></step></steps>', '<compare><side label="a"><code lang="ts">a</code></side></compare>']) assert.match(body(source), /<figure class="code/, source);
+  for (const source of ['<steps><step title="s">Corre <code lang="en">x</code> ahora</step></steps>', '<callout title="x"><p>Usa <code lang="en">x</code></p></callout>']) assert.doesNotMatch(body(source), /class="code/, source);
+  assert.deepEqual(messages('<steps><step title="s">Corre <code lang="sh" lines>x</code></step></steps>').map((message) => message.replace(/ at \d+:\d+/, '')), ['Attribute lines of <code> is not allowed, because this <code> is inline: a <code> is a block only when it holds only text and stands among blocks, outside <p> and <pre> and with no text or inline element beside it']);
+});
