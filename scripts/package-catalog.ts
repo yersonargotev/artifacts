@@ -12,6 +12,7 @@ export const packageDefinitions = [
   { directory: 'packages/config', public: false },
   { directory: 'packages/db', public: false },
   { directory: 'packages/contracts', public: true },
+  { directory: 'packages/palette', public: false },
   { directory: 'packages/artifacts', public: false },
   { directory: 'packages/rest', public: false },
   { directory: 'packages/client', public: true },
