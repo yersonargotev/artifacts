@@ -45,7 +45,7 @@ const porPersona = total / 4;</code>
 <details><summary>Ver el itinerario</summary><ol><li>Salida a las seis.</li><li>Regreso a las ocho.</li></ol></details>
 <section><h2>Plan</h2><grid><card title="Lancha" eyebrow="Domingo" meta="Muelle principal" status="Reservada" tone="ok"><p>Salida a las diez.</p></card></grid>
 <callout tone="warn" title="Lluvia"><p>La lancha no sale con lluvia fuerte.</p></callout>
-<tabs><tab label="Ida"><p>Bus de las seis.</p></tab><tab label="Regreso"><p>Bus de las cuatro.</p></tab></tabs></section>
+<tabs><tab label="Ida"><p>Bus de las seis.</p></tab><tab label="Regreso">Bus de las cuatro.</tab><tab label="Pago"><code lang="en">cash</code> o tarjeta.</tab></tabs></section>
 <p>Más en <a href="https://example.com/guatape">la guía</a> y en <a href="#gastos">los gastos</a>.</p>
 <footer><p>Fuente: recibos del viaje.</p></footer>` },
   files: [{ path: 'images/chart.svg', mediaType: 'image/svg+xml', encoding: 'utf8', data: chart }],
@@ -92,6 +92,14 @@ function inspect() {
     overflow: document.documentElement.scrollWidth - innerWidth,
     links: Array.from(document.links, (link) => [link.getAttribute('href'), link.target, link.rel]),
     toc: Array.from(document.querySelectorAll('nav.toc a'), (link) => [link.textContent, link.getAttribute('href'), Boolean(document.getElementById(link.getAttribute('href')!.slice(1))?.matches('h2'))]),
+    // How far each tab's content starts below its label: the box around everything after the label, whether a block, bare text or an inline element.
+    tabGaps: Array.from(document.querySelectorAll('.tabs > .tab'), (tab) => {
+      const label = tab.querySelector(':scope > .tab-label')!;
+      const content = document.createRange();
+      content.setStartAfter(label);
+      content.setEnd(tab, tab.childNodes.length);
+      return Math.round(content.getBoundingClientRect().top - label.getBoundingClientRect().bottom);
+    }),
     shown: ['.card', '.callout', '.tabs > .tab'].map((selector) => Array.from(document.querySelectorAll(selector)).filter((element) => element.getClientRects().length).map((element) => element.querySelector('h3, .callout-title')?.textContent)),
     contrast,
   };
@@ -109,7 +117,8 @@ function assertReadable(seen: Seen, theme: typeof themes[number], label: string)
   assert(seen.overflow <= 0, `${label} has no horizontal overflow (${seen.overflow}px)`);
   assert.deepEqual(seen.links, [['#resumen', '', ''], ['#gastos-2', '', ''], ['#plan', '', ''], ['https://example.com/guatape', '_blank', 'noopener noreferrer'], ['#gastos', '', '']], `${label} opens a web link in a new tab and keeps a fragment in the page`);
   assert.deepEqual(seen.toc, [['Resumen', '#resumen', true], ['Gastos', '#gastos-2', true], ['Plan', '#plan', true]], `${label} lists every h2 in the table of contents, linked to its heading`);
-  assert.deepEqual(seen.shown, [['Lancha'], ['Lluvia'], ['Ida', 'Regreso']], `${label} shows the card, the callout and every tab as a titled section without a script`);
+  assert.deepEqual(seen.shown, [['Lancha'], ['Lluvia'], ['Ida', 'Regreso', 'Pago']], `${label} shows the card, the callout and every tab as a titled section without a script`);
+  for (const gap of seen.tabGaps) assert(gap >= 12 && gap <= 16, `${label} puts each tab label on its own line, 12 px above its block, text or inline content (gaps ${seen.tabGaps.join(', ')})`);
   for (const [selector, ratio] of Object.entries(seen.contrast)) assert(ratio >= 4.5, `${label} ${selector} contrast ${ratio} is below 4.5`);
 }
 
@@ -202,7 +211,7 @@ try {
   }
   for (const theme of themes) assert.equal(served[`panel inert ${theme}`], served[`panel chrome ${theme}`], `the panel serves the same ${theme} page to Chrome and to an inert browser`);
   assert.equal(served['publication inert'], served['publication chrome'], 'the publication serves the same page to Chrome and to an inert browser');
-  checks.push('the panel detail and the publication render the page with its display and body faces loaded, its image shown, its TypeScript code block highlighted on the server with numbered and marked lines, its table of contents, card, callout and stacked tabs, no script, no horizontal overflow, and text contrast of at least 4.5, in light and dark, at 375 and 1280 px, in Chrome and inert');
+  checks.push('the panel detail and the publication render the page with its display and body faces loaded, its image shown, its TypeScript code block highlighted on the server with numbered and marked lines, its table of contents, card, callout and stacked tabs with each label on its own line above block, text or inline content, no script, no horizontal overflow, and text contrast of at least 4.5, in light and dark, at 375 and 1280 px, in Chrome and inert');
 
   // Following a fragment link makes Playwright re-inject its scripts into the sandboxed frame, which logs errors the page did not cause, so this context listens for none.
   context = await browser.newContext({ storageState: state, viewport: { width: 1280, height: 900 } });

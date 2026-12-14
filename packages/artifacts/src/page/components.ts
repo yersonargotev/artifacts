@@ -96,8 +96,8 @@ export const tabsStyle = [
   '.tabs{background:var(--box-bg);border:var(--box-border);border-radius:var(--radius);box-shadow:var(--box-shadow);overflow:hidden}',
   '.tabs>.tab{margin:0;padding:var(--box-pad)}',
   '.tabs>.tab+.tab{border-top:1px solid var(--line)}',
-  '.tab>.tab-label{display:inline-block;font:600 13px/1.35 var(--f-body);letter-spacing:0;color:var(--accent-ink);padding-bottom:4px;border-bottom:2px solid var(--accent)}',
-  '.tab>.tab-label+*{margin-top:12px}',
+  '.tab>.tab-label{width:fit-content;margin-bottom:12px;font:600 13px/1.35 var(--f-body);letter-spacing:0;color:var(--accent-ink);padding-bottom:4px;border-bottom:2px solid var(--accent)}',
+  '.tab>.tab-label+*{margin-top:0}',
 ].join('\n');
 
 export const meterStyle = [
