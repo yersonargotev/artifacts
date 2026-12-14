@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { chromium, type BrowserContext } from 'playwright';
+import { chromium, webkit, type BrowserContext, type Page } from 'playwright';
 import { specimenResponse } from '../apps/dashboard/src/specimen.ts';
 import { markdownPolicy } from '../apps/publication/src/document.ts';
 import { markdownDocument } from '../packages/artifacts/src/panel/markdown.ts';
@@ -110,6 +110,39 @@ function codeBlocks() {
     };
   });
 }
+/** Runs in the page: what the new components show without a script. */
+function components() {
+  const visible = (element: Element | null) => Boolean(element?.getClientRects().length);
+  return {
+    toc: [...document.querySelectorAll('nav.toc a')].map((link) => [link.textContent, link.getAttribute('href')]),
+    headings: [...document.querySelectorAll('main h2')].map((heading) => [heading.textContent, `#${heading.id}`]),
+    tabs: [...document.querySelectorAll('.tabs > .tab')].filter((tab) => visible(tab)).map((tab) => tab.querySelector(':scope > h3')?.textContent),
+    covers: [...document.querySelectorAll<HTMLImageElement>('.card-image')].map((image) => image.complete && image.naturalWidth > 0),
+    shown: Object.fromEntries(['.card', '.step', '.event', '.callout', '.meter', '.tree li', '.side'].map((selector) => [selector, [...document.querySelectorAll(selector)].filter(visible).length])),
+    bars: [...document.querySelectorAll('.meter-fill')].map((bar) => Math.round(bar.getBoundingClientRect().width / bar.closest('.meter')!.getBoundingClientRect().width * 100)),
+  };
+}
+const shownCounts = { '.card': 6, '.step': 3, '.event': 3, '.callout': 5, '.meter': 5, '.tree li': 9, '.side': 2 };
+const componentSections = ['Tarjetas', 'Pasos y línea de tiempo', 'Avisos', 'Pestañas', 'Progreso', 'Árbol y comparación'];
+
+/** Checks what the new components show and that the table of contents reaches its sections, on a page served without scripts. The link is followed in a page of its own, because after a fragment navigation Playwright's own scripts trip the sandbox and log errors the page did not cause. */
+async function checkComponents(page: Page, label: string) {
+  const seen = await page.evaluate(components);
+  assert.deepEqual(seen.toc, seen.headings, `${label} lists every h2 in the table of contents, linked to its id`);
+  assert.deepEqual(seen.tabs, ['pnpm', 'npm', 'Notas'], `${label} shows every tab as a section titled by its label`);
+  assert.deepEqual(seen.covers, [true], `${label} shows the card cover from its attachment`);
+  assert.deepEqual(seen.shown, shownCounts, `${label} shows every card, step, event, callout, meter, tree entry and side`);
+  assert.deepEqual(seen.bars, [72, 38, 95, 18, 40], `${label} draws each meter to its share`);
+  assert.equal(await page.locator('.note').count(), 4, `${label} shows every note`);
+  const reader = await page.context().newPage();
+  await reader.goto(page.url());
+  await reader.getByRole('navigation', { name: 'Contenido' }).getByRole('link', { name: 'Pestañas' }).click();
+  await reader.waitForURL((url) => url.hash === '#pestanas');
+  const top = await reader.getByRole('heading', { level: 2, name: 'Pestañas' }).evaluate((heading) => heading.getBoundingClientRect().top);
+  assert(top >= 0 && top <= 24, `${label} scrolls the Pestañas section to the top from the table of contents (${top}px)`);
+  await reader.close();
+}
+
 // tsx keeps function names with a __name helper that evaluate does not carry into the page.
 const keepNames = 'globalThis.__name = (target) => target';
 
@@ -143,14 +176,14 @@ try {
           assert.equal(await page.getByRole('table', { name: chart, exact: true }).count(), 1, `${label} lists the values of ${chart}`);
         }
         assert.equal(await page.getByRole('img', { name: 'Una página va de la fuente a la validación y al render' }).count(), 1, `${label} names the diagram`);
-        assert.equal(await page.getByRole('note').count(), 4, `${label} shows every note`);
+        await checkComponents(page, label);
         const detail = page.getByText('Esperar la revisión del equipo.');
         assert.equal(await detail.isVisible(), false, `${label} starts with the row closed`);
         await page.getByText('Paralelizar la búsqueda y el listado').click();
         assert.equal(await detail.isVisible(), true, `${label} opens a row without a script`);
         await page.getByText('Paralelizar la búsqueda y el listado').click();
         const code = await page.evaluate(codeBlocks);
-        assert.deepEqual(code.map(({ language, filename }) => [language, filename]), [['ts', 'src/gastos.ts'], ['python', 'presupuesto.py'], ['shell', null], ['plaintext', null]], `${label} shows each code block in its language under its file name`);
+        assert.deepEqual(code.map(({ language, filename }) => [language, filename]), [['ts', 'src/gastos.ts'], ['python', 'presupuesto.py'], ['shell', null], ['plaintext', null], ['shell', null], ['shell', null]], `${label} shows each code block in its language under its file name`);
         assert(code[0]!.tokens > 10 && code[1]!.tokens > 5 && code[2]!.tokens > 0, `${label} highlights the TypeScript, Python and shell blocks`);
         assert.equal(code[3]!.tokens, 0, `${label} shows an unknown language as plain text`);
         assert.equal(code[0]!.marked, 2, `${label} marks lines 4 and 5`);
@@ -161,6 +194,7 @@ try {
         assert.deepEqual(code.map(({ font }) => font), code.map(() => mono), `${label} sets every code block in the theme's monospace face`);
         await page.mouse.move(0, 0);
         await page.locator('section', { has: page.getByRole('heading', { name: 'Código' }) }).screenshot({ path: join(evidence, `${name}-${theme}-${width}-code.png`) });
+        if (name === specimens[0]!.name) for (const section of componentSections) await page.locator('section', { has: page.getByRole('heading', { level: 2, name: section }) }).screenshot({ path: join(evidence, `${name}-${theme}-${width}-${section.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ /g, '-')}.png`) });
         await page.screenshot({ path: join(evidence, `${name}-${theme}-${width}.png`), fullPage: true });
         assert.deepEqual(errors, [], `${label} logs no error`);
         await context.close();
@@ -185,6 +219,28 @@ try {
     context = undefined;
   }
   checks.push('Markdown sets fenced and inline code in the theme\'s monospace face, in light and dark');
+
+  const safari = await webkit.launch();
+  try {
+    for (const theme of themes) {
+      for (const width of widths) {
+        const label = `WebKit ${specimens[0]!.name} ${theme} ${width}`;
+        const reader = await safari.newContext({ viewport: { width, height: 900 }, colorScheme: theme });
+        const page = await reader.newPage();
+        await page.goto(`${origin}/specimen/${specimens[0]!.name}/${theme}`);
+        await page.evaluate(keepNames);
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        const seen = await page.evaluate(inspect);
+        assert.equal(seen.scripts, 0, `${label} runs no script`);
+        assert(seen.overflow <= 0, `${label} has no horizontal overflow (${seen.overflow}px)`);
+        for (const [kind, ratio] of Object.entries(seen.contrast)) assert(ratio >= 4.5, `${label} ${kind} contrast ${ratio} is below 4.5`);
+        await checkComponents(page, label);
+        await page.screenshot({ path: join(evidence, `webkit-${specimens[0]!.name}-${theme}-${width}.png`), fullPage: true });
+        await reader.close();
+      }
+    }
+  } finally { await safari.close(); }
+  checks.push(`WebKit ${safari.version()} renders every component of the default theme complete without scripts, light and dark, at 375 and 1280 px`);
 
   context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const index = await context.newPage();
