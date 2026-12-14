@@ -1,26 +1,26 @@
 ---
 name: artifacts-design
-description: Design a retained Artifact's look and composition. Pages are composed from platform components under a direction; HTML documents, interactive tools and design canvases carry their own look. Use before writing or restyling a page, HTML or design boards for the artifacts or artifacts-cli skills.
+description: Design a retained Artifact's look and composition. Pages are composed from platform components under a theme; HTML documents, interactive tools and design canvases carry their own look. Use before writing or restyling a page, HTML or design boards for the artifacts or artifacts-cli skills.
 ---
 
 # Design artifacts
 
-The calling skill owns the snapshot, the size limit, and the save. This skill owns the composition and the look. Follow the user's visual direction first. When revising content only, keep the artifact's kind and its look.
+The calling skill owns the snapshot, the size limit, and the save. This skill owns the composition and the look. Follow the look the user asks for first. When revising content only, keep the artifact's kind and its look.
 
 ## Choose the kind
 
-Write a **page** (`content.kind: "page"`) unless the work needs something only a Document gives. A page is an HTML body fragment composed from the components below. The platform renders it with its own CSS, fonts, light and dark themes, and guaranteed contrast, so you write no CSS, embed no fonts, check no colors, and run no local browser check. A later platform redesign reaches every page.
+Write a **page** (`content.kind: "page"`) unless the work needs something only a Document gives. A page is an HTML body fragment composed from the components below. The platform renders it with its own CSS, fonts, light and dark appearances, and guaranteed contrast, so you write no CSS, embed no fonts, check no colors, and run no local browser check. A later platform redesign reaches every page.
 
 Write a **Document** only for one of these:
 
 - An interactive tool that needs scripts, such as a calculator, a simulator, a live filter, or a game. A page runs no scripts.
-- A look or layout the user asks for that components and a direction cannot give, including the Artifacts house look or Catppuccin by name.
+- A look or layout the user asks for that components and a theme cannot give.
 - Several boards in one design canvas: `design`.
 - A revision of an existing `html` or `design` Document. Convert it to a page only when the user asks.
 
 For a Document, read [Documents](references/documents.md) and follow it instead of the rest of this file.
 
-Write Markdown when the user asks for Markdown or the content syncs with Git. It takes a direction but no components.
+Write Markdown when the user asks for Markdown or the content syncs with Git. It takes a theme but no components.
 
 ## Compose the page
 
@@ -128,7 +128,7 @@ Each example below is a complete, valid page. `pageComponents` in `@yargote/arti
 
 The layouts stack into one column on narrow screens.
 
-`<chart>` is drawn by the platform as SVG in the direction's colors, with every value as text for screen readers. It holds only `<data>`. `type` is `bar` (one horizontal bar per value), `line` (the values joined in order), or `donut` (each value as a share of the total). `label` names the chart and `unit` follows each value. A `<data>` element's text is its label and its `value` is a plain number with a dot for decimals and no grouping: `120000`, `-3`, `98.6`.
+`<chart>` is drawn by the platform as SVG in the theme's colors, with every value as text for screen readers. It holds only `<data>`. `type` is `bar` (one horizontal bar per value), `line` (the values joined in order), or `donut` (each value as a share of the total). `label` names the chart and `unit` follows each value. A `<data>` element's text is its label and its `value` is a plain number with a dot for decimals and no grouping: `120000`, `-3`, `98.6`.
 
 ```html
 <chart type="bar" label="Spend per day" unit="COP"><data value="120000">Saturday</data><data value="85000">Sunday</data><data value="42000">Monday</data></chart>
@@ -142,7 +142,7 @@ The layouts stack into one column on narrow screens.
 <chart type="donut" label="Budget split" unit="%"><data value="55">Transport</data><data value="30">Food</data><data value="15">Lodging</data></chart>
 ```
 
-`<svg>` draws a diagram that follows the direction and the theme. It needs `viewBox` and `aria-label`, and takes `width` and `height` for its widest size. Inside, use `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `text`, `title`, and `desc`. `fill` and `stroke` take only a color token (`fg`, `muted`, `accent`, `ok`, `warn`, `bad`, `line`, `surface`, `sunken`, `page`), `currentColor`, or `none`. Keep labels inside the view box.
+`<svg>` draws a diagram in the theme's colors, in light and dark. It needs `viewBox` and `aria-label`, and takes `width` and `height` for its widest size. Inside, use `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `text`, `title`, and `desc`. `fill` and `stroke` take only a color token (`fg`, `muted`, `accent`, `ok`, `warn`, `bad`, `line`, `surface`, `sunken`, `page`), `currentColor`, or `none`. Keep labels inside the view box.
 
 ```html
 <figure><svg viewBox="0 0 320 80" width="320" height="80" aria-label="Source goes to validation, then to render">
@@ -158,20 +158,19 @@ An image is an attachment named by its path:
 <figure><img src="photo.jpg" alt="The loading dock at 7 a.m." width="1200" height="800"><figcaption>The dock before the first delivery.</figcaption></figure>
 ```
 
-## Choose the direction
+## Choose the theme
 
-A page's look is its direction, `content.direction` with four axes:
+A page's look is its theme, `content.theme` `{ name, accent?, shape? }`. Leave it out: the server stores the default, Catppuccin, with Latte in light, Mocha in dark, and a blue accent, so the page matches the product. Set a theme only when the user asks for another look, or when the page belongs to a set whose other pages carry one: copy theirs. The MCP tool descriptions and `artifacts themes` list every theme with its accents and shapes.
 
-| Axis | Values |
+| Field | Values |
 | --- | --- |
-| `ground` | `white` page with surfaces set apart by rules; `cool` gray page; `warm` paper page; `tinted` with the accent at low chroma; `band` neutral page under a full-width band in a deep shade of the accent behind the opening header. |
-| `accent` | `blue`, `indigo`, `violet`, `magenta`, `copper`, `olive`, `teal`, `cyan`, or `ink`, which has no hue and makes the strongest text color the accent. |
-| `type` | `grotesque` Bricolage Grotesque headings on Public Sans; `editorial` Newsreader headings on Public Sans; `book` Newsreader throughout at a larger size; `technical` Geist Mono headings on Geist; `modern` Space Grotesk on Inter; `literary` Fraunces on Literata; `elegant` Instrument Serif on Inter; `plain` heavy Public Sans throughout. |
-| `shape` | `hairline` square corners and hairline rules without fills; `bordered` small radius and bordered surfaces; `filled` medium radius and filled surfaces without borders; `soft` large radius, soft shadows, and generous padding; `block` square corners and 2 px rules in the text color. |
+| `name` | `catppuccin`, the default. |
+| `accent` | `rosewater`, `flamingo`, `pink`, `mauve`, `red`, `maroon`, `peach`, `yellow`, `green`, `teal`, `sky`, `sapphire`, `blue`, or `lavender`. The default is blue. |
+| `shape` | `hairline` square corners and hairline rules without fills; `bordered` small radius and bordered surfaces, the default; `filled` medium radius and filled surfaces without borders; `soft` large radius, soft shadows, and generous padding; `block` square corners and 2 px rules in the text color. |
 
-Omit the direction on create, and the server deals one with every axis drawn uniformly. That keeps artifacts varied, so it is the default. The create result shows the dealt direction at `revision.snapshot.content.direction`; state it to the user in one sentence when you deliver.
+Saving rejects an accent or a shape the theme does not take, and the error lists the valid values. To change the look later, send only `theme` in an edit; the text stays.
 
-Set the direction yourself when the user describes a look, when the page belongs to a set (copy the direction of the set's other pages), or when the dealt one contradicts the subject, such as `band` with `magenta` for an incident postmortem. To change it later, send only `direction` in an edit; the text stays.
+A read of a page written before themes may show `content.direction` `{ ground, accent, type, shape }`. That is a legacy look: the server keeps it while edits leave the theme out, and every write rejects `direction`. To give such a page another look, send a `theme`.
 
 ## Fix a rejected page
 
@@ -179,7 +178,7 @@ Saving validates the page and changes nothing when it fails. The error is `inval
 
 | You wrote | Saving says | Fix |
 | --- | --- | --- |
-| `<style>h1{color:red}</style>` | `a page takes its look from the platform` | Delete it. Choose a direction for the look. |
+| `<style>h1{color:red}</style>` | `a page takes its look from the platform` | Delete it. The theme sets the look. |
 | `<p style="color:red">Late</p>` | `a page takes its look from the platform` | Delete the attribute. Use a `<pill>` or `<note>` tone for state. |
 | `<div class="card"><p>Owner</p></div>` | `Attribute class of <div>` | Use the component the class imitated, such as `<panel>`. |
 | `<script>start()</script>` | `a page runs no scripts` | Delete it, and event attributes such as `onclick`. Interaction needs a Document. |
