@@ -1,16 +1,22 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { publicationContent } from '../apps/publication/src/document.ts';
 import { pageComponents } from '../packages/contracts/src/page.ts';
 import { defaultTheme, directionStyle, pageDesign, renderPage, specimenDirections, themeStyle, validatePage } from '../packages/artifacts/src/page/index.ts';
+import * as componentStyles from '../packages/artifacts/src/page/components.ts';
 import { themeRules } from '../packages/artifacts/src/page/design.ts';
 import { specimen } from '../packages/artifacts/src/page/specimen.ts';
 import { vocabulary } from '../packages/artifacts/src/page/vocabulary.ts';
 
+const cover = { path: 'portada.png', mediaType: 'image/png', encoding: 'base64' as const, data: 'iVBORw0KGgo=' };
 const body = (text: string) => {
-  const html = renderPage({ metadata: { title: 'Prueba', description: '' }, content: { kind: 'page', text }, files: [] });
+  const html = renderPage({ metadata: { title: 'Prueba', description: '' }, content: { kind: 'page', text }, files: [cover] });
   return html.slice(html.indexOf('<main class="page">') + 19, html.lastIndexOf('</main>'));
 };
-const messages = (text: string) => validatePage(text, []).map(({ message }) => message);
+const document = (text: string) => renderPage({ metadata: { title: 'Prueba', description: '' }, content: { kind: 'page', text }, files: [cover] });
+const messages = (text: string, files = [cover]) => validatePage(text, files).map(({ message }) => message);
 const valid = (text: string) => assert.deepEqual(messages(text), [], text);
 const svgOf = (html: string) => html.slice(html.indexOf('<svg'), html.indexOf('</svg>') + 6);
 
@@ -28,7 +34,7 @@ test('the contract lists every component with its attributes, and the vocabulary
 });
 
 test('the specimen page uses every component and passes validation', () => {
-  valid(specimen.content.text);
+  assert.deepEqual(validatePage(specimen.content.text, specimen.files), []);
   for (const name of Object.keys(pageComponents)) assert.match(specimen.content.text, new RegExp(`<${name}[\\s>]`), `the specimen shows <${name}>`);
 });
 
@@ -163,4 +169,151 @@ test('an inline SVG paints only with direction tokens, currentColor or none, and
     '<use> at 1:119 is not allowed in a page',
   ]);
   assert.deepEqual(messages('<svg viewBox="0 0 10 10"><rect width="4" height="4"></rect></svg>'), ['<svg> at 1:1 is missing its aria-label attribute']);
+});
+
+test('a card draws its cover, eyebrow, title, link, metadata and status, and its title is a heading rather than a tooltip', () => {
+  const source = '<card title="Viaje" eyebrow="Proyecto" meta="12 dic" status="Confirmado" tone="ok" href="https://example.com/viaje" image="portada.png" id="viaje"><p>Reservado.</p></card>';
+  valid(source);
+  assert.equal(body(source), '<div class="card ok" id="viaje"><img class="card-image" src="data:image/png;base64,iVBORw0KGgo=" alt=""><div class="card-head"><div><p class="card-eyebrow">Proyecto</p><h3><a href="https://example.com/viaje" target="_blank" rel="noopener noreferrer">Viaje</a></h3><p class="card-meta">12 dic</p></div><span class="pill ok">Confirmado</span></div><div class="card-body"><p>Reservado.</p></div></div>');
+  assert.equal(body('<card title="Solo">  </card>'), '<div class="card neutral"><div class="card-head"><div><h3>Solo</h3></div></div></div>');
+  assert.deepEqual(messages('<card eyebrow="#1"><p>Sin título</p></card><card title="X" image="falta.png" href="ftp://x"></card>'), [
+    '<card> at 1:1 is missing its title attribute',
+    'Attribute image of <card> at 1:60 names falta.png, which is not an attached file',
+    'Attribute href of <card> at 1:78 must be an http, https or mailto URL, or a #fragment',
+  ]);
+});
+
+test('steps number each step on a track, and a timeline dates each event, both in their tones', () => {
+  const steps = '<steps><step title="Reservar" tone="ok">Bus de las seis.</step><step>Subir.</step></steps>';
+  const timeline = '<timeline><event date="10 dic 2026" title="Propuesta">Elegimos el destino.</event><event date="14 dic 2026" tone="neutral"><p>Regreso.</p></event></timeline>';
+  valid(steps + timeline);
+  assert.equal(body(steps), '<ol class="steps"><li class="step ok"><p class="step-title">Reservar</p>Bus de las seis.</li><li class="step accent">Subir.</li></ol>');
+  assert.equal(body(timeline), '<ol class="timeline"><li class="event accent"><p class="event-date">10 dic 2026</p><p class="event-title">Propuesta</p>Elegimos el destino.</li><li class="event neutral"><p class="event-date">14 dic 2026</p><p>Regreso.</p></li></ol>');
+  assert.deepEqual(messages('<step>Uno</step><steps><li>Dos</li></steps><timeline><event>Tres</event></timeline>'), [
+    '<step> at 1:1 belongs inside <steps>',
+    '<li> at 1:24 belongs inside <ul> or <ol>',
+    '<event> at 1:54 is missing its date attribute',
+  ]);
+});
+
+test('a callout is a note with the icon and color of its tone, info by default', () => {
+  valid('<callout title="Dato">Uno</callout><callout tone="tip"><p>Dos</p></callout>');
+  const html = body('<callout title="Dato">El parqueadero cobra por hora.</callout>');
+  assert.match(html, /^<div class="callout info" role="note"><svg class="callout-icon" viewBox="0 0 24 24" aria-hidden="true"[^>]*><path d="[^"]+"><\/path><\/svg><div><p class="callout-title">Dato<\/p>El parqueadero cobra por hora\.<\/div><\/div>$/);
+  const icons = new Set(['info', 'ok', 'warn', 'bad', 'tip'].map((tone) => /<path d="([^"]+)"/.exec(body(`<callout tone="${tone}">X</callout>`))![1]));
+  assert.equal(icons.size, 5, 'each tone draws its own icon');
+  assert.deepEqual(messages('<callout tone="neutral">X</callout>'), ['Attribute tone of <callout> at 1:10 must be info, ok, warn, bad or tip']);
+});
+
+test('tabs show without scripts as stacked sections, each titled by its label', () => {
+  const source = '<tabs><tab label="pnpm"><code lang="shell">pnpm add x</code></tab><tab label="npm"><p>npm install x</p></tab></tabs>';
+  valid(source);
+  const html = body(source);
+  assert.deepEqual([...html.matchAll(/<section class="tab"><h3 class="tab-label">([^<]+)<\/h3>/g)].map(([, label]) => label), ['pnpm', 'npm']);
+  assert.ok(html.endsWith('<section class="tab"><h3 class="tab-label">npm</h3><p>npm install x</p></section></div>'));
+  assert.deepEqual(messages('<tabs><tab>Uno</tab><p>Dos</p></tabs><tab label="Tres">x</tab>'), [
+    '<tab> at 1:7 is missing its label attribute',
+    '<p> at 1:21 cannot be inside <tabs>, which holds only <tab>',
+    '<tab> at 1:38 belongs inside <tabs>',
+  ]);
+});
+
+test('a meter shows its label, its share as a percentage and a bar drawn to that share', () => {
+  valid('<meter value="3" max="8" tone="warn" size="sm">Tareas</meter><meter value="72"><b>Cobertura</b></meter>');
+  assert.equal(body('<meter value="3" max="8" tone="warn" size="sm">Tareas</meter>'), '<div class="meter warn sm"><p class="meter-label"><span>Tareas</span><b>37,5\u{a0}%</b></p><svg class="meter-bar" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true"><rect class="meter-track" width="100" height="1"></rect><rect class="meter-fill" width="37.5" height="1"></rect></svg></div>');
+  assert.match(body('<meter value="140">Exceso</meter>'), /^<div class="meter accent">.*<b>100\u{a0}%<\/b>.*<rect class="meter-fill" width="100"/u);
+  assert.match(body('<meter value="-5">Nada</meter>'), /<rect class="meter-fill" width="0"/);
+  assert.deepEqual(messages('<meter value="72 %">A</meter><meter value="1" max="0">B</meter><meter>C</meter>'), [
+    'Attribute value of <meter> at 1:8 must be a number',
+    'Attribute max of <meter> at 1:47 must be a number above zero',
+    '<meter> at 1:64 is missing its value attribute',
+  ]);
+});
+
+test('a tree nests each line under the closest line above it with less indentation', () => {
+  valid('<tree>src/\n  index.ts</tree>');
+  assert.deepEqual(messages('<tree><b>src</b></tree>'), ['<b> at 1:7 cannot be inside <tree>, which holds only text']);
+  assert.equal(body('<tree>\n  src/\n    page/\n      index.ts  # entrada &amp; salida\n    a.ts\n  README.md\n</tree>'), '<div class="tree"><ul><li><span class="tree-folder">src/</span><ul><li><span class="tree-folder">page/</span><ul><li>index.ts<span class="tree-note">entrada &amp; salida</span></li></ul></li><li>a.ts</li></ul></li><li>README.md</li></ul></div>');
+});
+
+test('compare sets its sides next to each other, each under its label', () => {
+  const source = '<compare><side label="Antes" tone="bad"><p>A mano.</p></side><side label="Después">Solo.</side></compare>';
+  valid(source);
+  assert.equal(body(source), '<div class="compare"><section class="side bad"><p class="side-label">Antes</p><p>A mano.</p></section><section class="side neutral"><p class="side-label">Después</p>Solo.</section></div>');
+  assert.deepEqual(messages('<compare><div>X</div></compare><side>Y</side>'), ['<div> at 1:10 cannot be inside <compare>, which holds only <side>', '<side> at 1:32 belongs inside <compare>', '<side> at 1:32 is missing its label attribute']);
+});
+
+test('a table of contents links every h2 by an id the platform gives it, keeping the ids the author wrote', () => {
+  const source = '<toc></toc><h2>Instalación rápida</h2><section><h2 id="propio">Otra <em>sección</em></h2></section><h2>Instalación rápida</h2><h2 id="instalacion-rapida-2">Choque</h2><h2>2026</h2><h3>No entra</h3>';
+  valid(source);
+  const html = body(source);
+  assert.equal(html.slice(0, html.indexOf('</nav>') + 6), '<nav class="toc" aria-label="Contenido"><p class="toc-title" aria-hidden="true">Contenido</p><ol><li><a href="#instalacion-rapida">Instalación rápida</a></li><li><a href="#propio">Otra sección</a></li><li><a href="#instalacion-rapida-3">Instalación rápida</a></li><li><a href="#instalacion-rapida-2">Choque</a></li><li><a href="#seccion-2026">2026</a></li></ol></nav>');
+  assert.deepEqual([...html.matchAll(/<h2 id="([^"]+)">/g)].map(([, id]) => id), ['instalacion-rapida', 'propio', 'instalacion-rapida-3', 'instalacion-rapida-2', 'seccion-2026']);
+  const long = '2026 roadmap for the platform migration and the new design system review';
+  const anchored = body(`<toc></toc><h2>${long}</h2><h2>${long}</h2><h2><svg aria-label="i" viewBox="0 0 1 1"><title>Icono</title></svg>Real</h2>`);
+  const ids = [...anchored.matchAll(/<h2 id="([^"]+)"/g)].map((match) => match[1]!);
+  assert.deepEqual([...anchored.matchAll(/<a href="#([^"]+)"/g)].map((match) => match[1]), ids, 'every toc link names the id its heading carries');
+  assert.deepEqual(ids.map((id) => id.length <= 64), [true, true, true], 'a long heading repeated still takes an id within 64 characters');
+  assert.match(anchored, /<li><a href="#real">Real<\/a><\/li>/, 'the toc takes the shown text of a heading, without an icon title');
+  assert.equal(body('<h2>Sin índice</h2>'), '<h2>Sin índice</h2>', 'a page without a toc keeps its headings as written');
+  assert.equal(body('<toc/><p>Sin secciones</p>'), '<p>Sin secciones</p>', 'a toc without h2 headings draws nothing');
+  assert.deepEqual(messages('<toc>Índice</toc>'), ['Text at 1:6 cannot be inside <toc>, which holds nothing']);
+});
+
+test('the common attributes take only their values, and each component rejects one it does not take by name', () => {
+  valid('<grid><panel variant="subtle" span="2">A</panel><card title="B" variant="solid" tone="accent" size="lg" span="3">B</card><callout variant="outline" span="1">C</callout></grid>');
+  assert.equal(body('<grid><panel variant="outline" span="2">A</panel><panel span="1">B</panel></grid>'), '<div class="grid"><div class="panel outline span-2 neutral">A</div><div class="panel">B</div></div>');
+  assert.equal(body('<card title="B" variant="solid" tone="accent" size="lg" span="3"></card>'), '<div class="card accent solid lg span-3"><div class="card-head"><div><h3>B</h3></div></div></div>');
+  assert.deepEqual(messages('<panel tone="ok">A</panel><card title="B" size="xl" span="4" variant="ghost"></card><steps><step size="sm">C</step></steps>'), [
+    'Attribute tone of <panel> at 1:8 is not allowed; <panel> takes id, title, lang, variant and span',
+    'Attribute size of <card> at 1:43 must be sm, md or lg',
+    'Attribute span of <card> at 1:53 must be 1, 2 or 3',
+    'Attribute variant of <card> at 1:62 must be subtle, solid or outline',
+    'Attribute size of <step> at 1:98 is not allowed; <step> takes id, title, lang and tone',
+  ]);
+});
+
+test('a page carries the CSS of a component only when it uses it, so a page without the new components serves as before', async () => {
+  const plain = document('<panel><p>Uno</p></panel>');
+  for (const style of [componentStyles.cardStyle, componentStyles.toneStyle, componentStyles.variantStyle, componentStyles.spanStyle, componentStyles.tocStyle]) assert.equal(plain.includes(style), false);
+  const used = document('<toc></toc><h2>A</h2><grid><card title="B" variant="subtle">C</card><card title="D">E</card></grid>');
+  for (const style of [componentStyles.tocStyle, componentStyles.toneStyle, componentStyles.cardStyle, componentStyles.variantStyle]) assert.equal(used.split(style).length, 2, 'each style once');
+  assert.equal(used.includes(componentStyles.spanStyle), false);
+  // Captured at 0611d31, before the new components, by rendering this fixture's page in each look.
+  const golden = JSON.parse(await readFile(new URL('fixtures/component-renders.json', import.meta.url), 'utf8')) as { page: string; looks: Record<string, object>; renders: Record<string, string> };
+  const digest = (text: string) => createHash('sha256').update(text).digest('hex');
+  const served: Record<string, string> = {};
+  for (const [name, look] of Object.entries(golden.looks)) {
+    const snapshot = { metadata: { title: 'Componentes', description: '' }, content: { kind: 'page' as const, text: golden.page, ...look }, files: [] };
+    for (const theme of [undefined, 'light', 'dark'] as const) served[`${name}/${theme ?? 'system'}`] = digest(renderPage(snapshot, { theme }));
+    served[`publication/${name}`] = digest(publicationContent(snapshot, false, 'render').document);
+  }
+  assert.deepEqual(served, golden.renders);
+});
+
+test('the component styles paint only with tokens the theme, the direction or the tone sets', () => {
+  const css = Object.values(componentStyles).filter((value): value is string => typeof value === 'string').join('\n');
+  const set = new Set([...`${themeStyle(defaultTheme).css}\n${directionStyle(specimenDirections[0]!).css}\n${pageDesign.stylesheet}\n${css}`.matchAll(/(--[\w-]+):/g)].map(([, name]) => name));
+  const read = new Set([...css.matchAll(/var\((--[\w-]+)\)/g)].map(([, name]) => name));
+  assert.deepEqual([...read].filter((name) => !set.has(name)), []);
+  assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|\b(rgba?|hsla?|oklch|oklab)\(/i);
+});
+
+test('a reference page written with the new components is smaller than the same page written with today\'s', async () => {
+  const [today, components] = await Promise.all(['today', 'components'].map((name) => readFile(new URL(`fixtures/reference-page-${name}.html`, import.meta.url), 'utf8')));
+  valid(today!);
+  valid(components!);
+  const bytes = (text: string) => Buffer.byteLength(text);
+  assert.ok(bytes(components!) <= bytes(today!), `${bytes(components!)} bytes with the components against ${bytes(today!)} today`);
+});
+
+test('a code inside a new component follows the block rule: a block where it stands among blocks, inline code beside text', () => {
+  for (const source of ['<tabs><tab label="a"><code lang="sh">pnpm i</code></tab></tabs>', '<card title="t"><code lang="ts">const a = 1;</code></card>', '<steps><step title="s"><code lang="sh">pnpm i</code></step></steps>', '<compare><side label="a"><code lang="ts">a</code></side></compare>']) assert.match(body(source), /<figure class="code/, source);
+  for (const source of ['<steps><step title="s">Corre <code lang="en">x</code> ahora</step></steps>', '<callout title="x"><p>Usa <code lang="en">x</code></p></callout>']) assert.doesNotMatch(body(source), /class="code/, source);
+  for (const source of ['<tabs><tab label="a"><code lang="en">hello</code></tab></tabs>', '<card title="t"><code lang="en">hello</code></card>', '<steps><step title="s"><code lang="en">hello</code></step></steps>', '<compare><side label="a"><code lang="en">hello</code></side></compare>']) {
+    valid(source);
+    assert.match(body(source), /<code lang="en">hello<\/code>/, `${source} keeps a human language tag inline`);
+    assert.doesNotMatch(document(source), /th-code/, `${source} carries no code stylesheet`);
+  }
+  assert.deepEqual(messages('<steps><step title="s">Corre <code lang="sh" lines>x</code></step></steps>').map((message) => message.replace(/ at \d+:\d+/, '')), ['Attribute lines of <code> is not allowed, because this <code> is inline: a <code> is a block only when it holds only text and stands among blocks, outside <p> and <pre> and with no text or inline element beside it']);
 });

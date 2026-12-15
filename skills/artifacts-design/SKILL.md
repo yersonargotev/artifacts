@@ -30,9 +30,10 @@ Choose the element that carries the answer, give it the most space, and put its 
 
 | Purpose | Composition |
 | --- | --- |
-| Report or guide | A `<header>`, the conclusion first in `<stats>` or a `<note>`, then one `<section>` with an `<h2>` per topic. Put evidence beside its claim with `<sidebar>` or `<columns>`. |
-| Inventory, ledger, or status | `<stats>` with the counts, then `<rows>` with one `<details>` per record. The `<summary>` holds the identifier, the title, and a `<pill>` for the state; the rest of the record goes below it. |
-| Compare options | A `<table>` with one row per option and aligned criteria, and the tradeoff stated in words. |
+| Report or guide | A `<header>`, the conclusion first in `<stats>` or a `<note>`, a `<toc>` when it has four or more sections, then one `<section>` with an `<h2>` per topic. Put evidence beside its claim with `<sidebar>` or `<columns>`. |
+| Inventory, ledger, or status | `<stats>` with the counts, then `<rows>` with one `<details>` per record. The `<summary>` holds the identifier, the title, and a `<pill>` for the state; the rest of the record goes below it. A handful of records with a title and a state reads well as a `<grid>` of `<card>`. |
+| Process, plan, or history | `<steps>` for what to do in order, `<timeline>` for what happened when, and `<meter>` for progress. |
+| Compare options | A `<table>` with one row per option and aligned criteria, and the tradeoff stated in words. Two versions of one thing, such as before and after, go in `<compare>`. |
 | Explore data | A `<chart>` sized to carry the page, or a `<grid>` of `<panel>` cards with one chart each, and the figures in a `<table>`. |
 | Explain a concept | A sequence of `<figure>` elements with an `<svg>` diagram or an attached image and a short `<figcaption>`; read [visual explanations](references/visual-explanations.md). |
 
@@ -75,10 +76,30 @@ Each example below is a complete, valid page. `pageComponents` in `@yargote/arti
 <note tone="warn"><p><strong>Blocked.</strong> The budget still needs approval.</p></note>
 ```
 
-`<panel>` is a raised surface that groups related content, such as one card of a `<grid>`.
+Choose between the four boxes by what the content is. `<note>` sets apart one statement. `<callout>` holds a warning, a tip, or context the reader must not miss, with an icon and a title. `<panel>` groups content that has no structure of its own. `<card>` is one unit with a title and usually a state, such as a project, a ticket, or a person.
+
+```html
+<callout tone="warn" title="Check the dates">The boat does not run in heavy rain.</callout>
+```
+
+`<callout>` `tone` is `info` (the default), `ok`, `warn`, `bad`, or `tip`, and each tone draws its own icon. `title` is optional.
+
+`<panel>` is a raised surface that groups related content.
 
 ```html
 <panel><h3>Owner</h3><p>Platform team</p></panel>
+```
+
+`<card>` needs `title`, which shows as its heading. `eyebrow` sits above the title, `meta` below it, and `status` shows as a pill in the card's `tone`. `href` links the title, and `image` names an attached image shown across the top. The content goes below.
+
+```html
+<grid><card title="Guatapé trip" eyebrow="Project · Travel" meta="12 to 14 December" status="Confirmed" tone="ok" href="https://example.com/trip" image="photo.jpg"><p>Transport and lodging booked for four.</p></card><card title="Contrast review" eyebrow="#2087" status="In progress" tone="warn"><p>Secondary text in dark.</p></card></grid>
+```
+
+Components share four attributes, and each takes only the ones its entry in `pageComponents` lists. `tone` is `neutral`, `accent`, `ok`, `warn`, or `bad`, except that a `<note>` takes no `neutral` and a `<callout>` takes its own tones. `variant` is `subtle` (a soft tint of the tone), `solid` (filled with the tone), or `outline` (a border in the tone), on `<panel>`, `<card>`, and `<callout>`. `size` is `sm`, `md`, or `lg`, on `<card>` and `<meter>`. `span` is `1`, `2`, or `3` columns for a `<panel>`, `<card>`, or `<callout>` inside `<grid>` or `<columns>`; narrow screens keep one column. Leave them out unless one element must stand apart.
+
+```html
+<grid><panel variant="subtle" span="2"><h3>Summary</h3><p>Spend stayed under budget.</p></panel><card title="Launch" status="Next" tone="accent" variant="solid" size="lg"><p>January 2027</p></card></grid>
 ```
 
 `<details>` expands without scripts: its first child is the `<summary>` that stays visible. Alone it is a card; `open` starts it expanded.
@@ -116,6 +137,46 @@ Each example below is a complete, valid page. `pageComponents` in `@yargote/arti
 <code lang="python" diff> def remaining(budget, costs):
 -    return budget - sum(costs)
 +    return budget - sum(cost for cost in costs if cost &gt; 0)</code>
+```
+
+`<steps>` numbers what to do in order and holds only `<step>`. A step's `title` is optional, and its `tone` colors its number, such as `ok` for a finished step. `<timeline>` holds only `<event>`, each with a `date` as the reader reads it, an optional `title`, and a `tone` for its dot.
+
+```html
+<steps><step title="Book the bus" tone="ok">Leaves at six from the north terminal.</step><step title="Buy the ticket">The rock opens at eight.</step></steps>
+<timeline><event date="10 Dec 2026" title="Proposal">The team chose the trip.</event><event date="14 Dec 2026" title="Return">Back at four.</event></timeline>
+```
+
+`<tabs>` holds only `<tab>`, each with a `label`, for variants of the same content. A page shows every tab as a section titled by its label.
+
+```html
+<tabs><tab label="pnpm"><code lang="shell">pnpm add @yargote/artifacts-cli</code></tab><tab label="npm"><code lang="shell">npm install @yargote/artifacts-cli</code></tab></tabs>
+```
+
+`<meter>` draws a progress bar: `value` out of `max`, which is 100 when absent, with its text as the label and the percentage beside it. `tone` colors the bar.
+
+```html
+<grid><meter value="72">Test coverage</meter><meter value="3" max="8" tone="warn">Sprint tasks</meter></grid>
+```
+
+`<tree>` holds text: one entry per line, two spaces of indentation per level, a trailing `/` for a folder, and a note after `#`.
+
+```html
+<tree>src/
+  page/
+    components.ts  # new components
+README.md</tree>
+```
+
+`<compare>` holds only `<side>` elements, each with a `label` and an optional `tone`, set side by side.
+
+```html
+<compare><side label="Before" tone="bad"><p>Manual counts every Friday.</p></side><side label="After" tone="ok"><p>Scanner counts at every delivery.</p></side></compare>
+```
+
+`<toc></toc>` is a table of contents the platform builds from the page's `<h2>` headings, each linked to its section. Write it empty, after the header.
+
+```html
+<toc></toc><section><h2>Findings</h2><p>Two suppliers deliver late.</p></section><section><h2>Next steps</h2><p>Renegotiate the windows.</p></section>
 ```
 
 `<footer>` closes the page or a section with sources, dates, and credits in small muted text.
@@ -212,6 +273,9 @@ Saving validates the page and changes nothing when it fails. The error is `inval
 | `<chart type="bar"><data value="1">All</data></chart>` | `is missing its label attribute` | Name what the chart shows in `label`. |
 | `<svg viewBox="0 0 10 10" aria-label="Dot"><circle r="4" fill="#e11d48"></circle></svg>` | `must be fg, muted, accent` | Paint with a color token, `currentColor`, or `none`. |
 | `<p><pill tone="success">Done</pill></p>` | `must be neutral, accent, ok, warn or bad` | Map the state to one of the tones. |
+| `<panel tone="ok"><p>Done</p></panel>` | `Attribute tone of <panel> at 1:8 is not allowed` | Use only the attributes the message lists, or the component that takes it, such as `<card>` or `<callout>`. |
+| `<card title="Launch" size="xl"></card>` | `must be sm, md or lg` | Use one of the listed values. |
+| `<card status="Done"><p>Launch</p></card>` | `is missing its title attribute` | Give the card a `title`. |
 | `<nav><a href="#a">Summary</a></nav>` | `is not allowed in a page` | Use the allowed HTML above. `<main>`, `<nav>`, forms, `<iframe>` and `<canvas>` are not in it. |
 | `<a href="report.html">Report</a>` | `must be an http, https or mailto URL, or a #fragment` | Link an absolute URL or an `id` in the page. |
 

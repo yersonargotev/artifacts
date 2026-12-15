@@ -100,6 +100,10 @@ jobs:
       - uses: ./.github/actions/prepare-native
       - run: pnpm install --frozen-lockfile
       - uses: ./.github/actions/prepare-chrome
+      - id: shard
+        run: echo "webkit=$(node --import tsx scripts/browser-proofs.ts --shard ${{ matrix.shard }}/6 --webkit)" >> "$GITHUB_OUTPUT"
+      - if: steps.shard.outputs.webkit == 'true'
+        uses: ./.github/actions/prepare-webkit
       - run: pnpm test:browser --shard ${{ matrix.shard }}/6
       - if: matrix.shard == 1
         run: node --import tsx tests/rest-cli.browser.proof.ts

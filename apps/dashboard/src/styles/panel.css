@@ -725,14 +725,14 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-
   .reader-pagination { padding: 10px 16px; }
   .reader-static-notice { margin: 12px 16px 0; }
   .reader-document { height: 70dvh; min-height: 360px; flex: none; margin: 12px 16px 16px; }
-  /* With a selection the document fills the screen between the bars and the list becomes a sheet above the dock, so Lista stays where the thumb opened it. Without one the list stays in the page. */
-  .reader-shell .panel-main:has(.reader-dock) { display: flex; height: calc(100dvh - var(--bar)); }
-  .reader:has(> .reader-dock) { --dock: 57px; grid-template-rows: minmax(0, 1fr); padding-bottom: calc(var(--dock) + env(safe-area-inset-bottom)); }
-  .reader:has(> .reader-dock) .reader-document { height: auto; min-height: 0; flex: 1; margin: 8px max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left)); }
-  .reader:has(> .reader-dock) .reader-static-notice { margin: 8px max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); }
+  /* With a selection the document fills the screen between the bars and the list becomes a sheet above the dock, so Lista stays where the thumb opened it. Without one the list stays in the page. The server marks the reader data-docked because the dock comes after the list: a page parsed in chunks would otherwise style the list as page content first and then slide the sheet away. */
+  .reader-shell .panel-main:has(.reader[data-docked]) { display: flex; height: calc(100dvh - var(--bar)); }
+  .reader[data-docked] { --dock: 57px; grid-template-rows: minmax(0, 1fr); padding-bottom: calc(var(--dock) + env(safe-area-inset-bottom)); }
+  .reader[data-docked] .reader-document { height: auto; min-height: 0; flex: 1; margin: 8px max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left)); }
+  .reader[data-docked] .reader-static-notice { margin: 8px max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); }
   /* Closing (the base rule) drops back over --dur-2; opening rises over --dur-3, and visibility switches at once on open. */
-  .reader:has(> .reader-dock) .reader-list { position: fixed; inset: auto 0 calc(var(--dock) + env(safe-area-inset-bottom)); z-index: 19; max-height: 70dvh; padding: 6px env(safe-area-inset-right) 0 env(safe-area-inset-left); border: 1px solid var(--border); border-bottom: 0; border-radius: var(--r-lg) var(--r-lg) 0 0; background: var(--bg-chrome); box-shadow: var(--shadow-2); overscroll-behavior: contain; opacity: 0; visibility: hidden; translate: 0 100%; transition: translate var(--dur-2) var(--ease-drawer), opacity var(--dur-2) var(--ease-out), visibility var(--dur-2); }
-  .reader:has(> .reader-dock) .reader-rows { max-height: none; }
+  .reader[data-docked] .reader-list { position: fixed; inset: auto 0 calc(var(--dock) + env(safe-area-inset-bottom)); z-index: 19; max-height: 70dvh; padding: 6px env(safe-area-inset-right) 0 env(safe-area-inset-left); border: 1px solid var(--border); border-bottom: 0; border-radius: var(--r-lg) var(--r-lg) 0 0; background: var(--bg-chrome); box-shadow: var(--shadow-2); overscroll-behavior: contain; opacity: 0; visibility: hidden; translate: 0 100%; transition: translate var(--dur-2) var(--ease-drawer), opacity var(--dur-2) var(--ease-out), visibility var(--dur-2); }
+  .reader[data-docked] .reader-rows { max-height: none; }
   /* Visibility switches at once on open, so the current row can take the focus, and only after the fade on close. */
   .reader[data-sheet] .reader-list { opacity: 1; visibility: visible; translate: none; transition-property: translate, opacity; transition-duration: var(--dur-3), var(--dur-2); }
   .reader[data-sheet] > .reader-scrim { position: fixed; inset: 0; z-index: 18; display: block; background: var(--scrim); animation: fade var(--dur-2) var(--ease-out) both; }

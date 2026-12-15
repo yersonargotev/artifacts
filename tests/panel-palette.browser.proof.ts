@@ -313,10 +313,23 @@ try {
 
   const phone = await browser.newContext({ storageState: state, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   contexts.push(phone);
+  await phone.addInitScript(() => document.addEventListener('transitionrun', (event) => {
+    if (event.target instanceof Element && event.target.matches('.reader-list')) document.documentElement.dataset.sheetMoves = `${document.documentElement.dataset.sheetMoves ?? ''} ${event.propertyName}`.trim();
+  }, true));
   const touch = active = await phone.newPage();
   touch.on('pageerror', (error) => errors.push(error.message));
   await touch.goto(`${app.dashboard}/?project=Lectura`);
   await hydrated(touch);
+  // With the styles cached, a slow link hands the parser the page in chunks, as a loaded runner does, so the list is styled before the parser reaches the dock.
+  const link = await phone.newCDPSession(touch);
+  await link.send('Network.enable');
+  await link.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: 200 * 1024, uploadThroughput: 200 * 1024 });
+  await link.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  await touch.reload();
+  await hydrated(touch);
+  await link.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  await link.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  assert.equal(await touch.evaluate(() => document.documentElement.dataset.sheetMoves ?? ''), '', 'the closed list sheet is closed from the first paint and does not slide away while the page loads');
   assert.deepEqual(await visibleKbd(touch), [], 'the phone shows no keyboard hint');
   assert.equal(await touch.locator('.top-bar-walk').isVisible(), false, 'the phone bar drops the j and k walk');
   const phoneTrigger = touch.locator('#reader-list').getByRole('button', { name: /^Buscar artefactos/ });
@@ -334,7 +347,7 @@ try {
   await Promise.all([touch.waitForURL(/artifact=/), options(touch).filter({ hasText: 'Notas sin publicar' }).tap()]);
   assert.equal(new URL(touch.url()).searchParams.get('artifact'), draft.artifactId);
   await touch.screenshot({ path: join(evidence, 'phone-after-palette.png') });
-  checks.push('at 390 with touch the bar shows no keyboard hint or walk, the palette opens from Buscar artefactos at the top of the Lista sheet, fits the screen without the keyboard footer, and a tapped result navigates');
+  checks.push('at 390 with touch the list sheet is closed from the first paint of a page parsed in chunks, the bar shows no keyboard hint or walk, the palette opens from Buscar artefactos at the top of the Lista sheet, fits the screen without the keyboard footer, and a tapped result navigates');
 
   const plain = await browser.newContext({ storageState: state, viewport: { width: 1440, height: 900 }, javaScriptEnabled: false });
   contexts.push(plain);

@@ -2,9 +2,13 @@ import type { Snapshot } from '@yargote/artifacts-contracts';
 import { pageComponents, pagePaints, type PageChartType, type PageComponent, type PageComponentName } from '@yargote/artifacts-contracts/page';
 import { renderChart } from './chart.ts';
 import { codeSource, isCodeLanguage, lineRanges, renderCode } from './code.ts';
+import { calloutIcon, calloutStyle, cardStyle, compareStyle, meterStyle, renderMeter, renderToc, renderTree, spanStyle, stepsStyle, tabsStyle, timelineStyle, tocStyle, toneStyle, treeStyle, variantStyle, type Heading } from './components.ts';
 import { escapeText, tag } from './html.ts';
 
-export type PageContext = { readonly files: ReadonlyMap<string, Snapshot['files'][number]> };
+/** `headings` lists the page's h2 headings with their ids when the page holds a table of contents. */
+export type PageContext = { readonly files: ReadonlyMap<string, Snapshot['files'][number]>; readonly headings?: readonly Heading[] };
+/** CSS a document carries only when it holds an element that needs it, so a page that does not use a component serves the same bytes as before the component existed. A function builds it from the page's look. */
+export type Style = string | ((look: { readonly code: () => string }) => string);
 /** Returns why a value fails, worded to follow "Attribute NAME of <ELEMENT> at LINE:COLUMN", or nothing when it passes. `text` reads the element's text. */
 type Rule = (value: string, context: PageContext, text: () => string) => string | undefined;
 /** `text` admits text and no element. */
@@ -29,6 +33,7 @@ export type PageElement = {
   readonly expand?: (element: Expansion) => string;
   /** The element's block form, such as a code block, which alone takes its own attributes. `when` tells whether an attribute asks for it; where it applies is decided in `./index.ts`. */
   readonly block?: PageElement & { readonly when: (name: string, value: string) => boolean };
+  readonly styles?: readonly Style[];
 };
 
 const any: Rule = () => undefined;
@@ -43,6 +48,7 @@ const attachment: Rule = (value, { files }) => {
 };
 const decimal = '-?(\\d+\\.?\\d*|\\.\\d+)';
 const number = matches(new RegExp(`^${decimal}$`), 'a number');
+const positive: Rule = (value) => new RegExp(`^${decimal}$`).test(value) && Number(value) > 0 ? undefined : 'must be a number above zero';
 const length = matches(new RegExp(`^${decimal}(px|%)?$`), 'a number, optionally in px or %');
 const numbers = matches(new RegExp(`^\\s*${decimal}([\\s,]+${decimal})*\\s*$`), 'numbers separated by spaces or commas');
 const paints: readonly string[] = pagePaints;
@@ -55,8 +61,17 @@ export const globalAttributes: Readonly<Record<string, Rule>> = {
   title: any,
   lang: (value) => languageTag.test(value) ? undefined : 'must be a language tag such as es or en-US',
 };
-const globalsOf = (attributes: ReadonlyMap<string, string>) => [...attributes].filter(([name]) => Object.hasOwn(globalAttributes, name));
+/** The global attributes an element carries into its HTML, except those the component `own` takes for itself, such as the title a card shows as its heading. */
+const globalsOf = (attributes: ReadonlyMap<string, string>, own?: PageComponentName) => [...attributes].filter(([name]) => Object.hasOwn(globalAttributes, name) && !(own && Object.hasOwn(pageComponents[own].attributes, name)));
 const classed = (name: string, className: string, attributes: ReadonlyMap<string, string>, inner: string) => tag(name, [['class', className], ...globalsOf(attributes)], inner);
+const common = (attributes: ReadonlyMap<string, string>) => {
+  const [variant, size, span] = [attributes.get('variant'), attributes.get('size'), attributes.get('span')];
+  return [...(variant ? [variant] : []), ...(size && size !== 'md' ? [size] : []), ...(span && span !== '1' ? [`span-${span}`] : [])];
+};
+const classes = (...names: string[]) => ['class', names.join(' ')] as const;
+// A page frame cannot navigate the panel, so a web link opens a new tab, as in a Markdown page and an <a>.
+const linkAttributes = (href: string): [string, string][] => /^https?:/i.test(href) ? [['href', href], ['target', '_blank'], ['rel', 'noopener noreferrer']] : [['href', href]];
+export const attributeStyles: Readonly<Record<string, readonly Style[]>> = { variant: [toneStyle, variantStyle], span: [spanStyle] };
 
 function dataUri(file: Snapshot['files'][number]) {
   const base64 = file.encoding === 'base64' ? file.data : btoa(Array.from(new TextEncoder().encode(file.data), (byte) => String.fromCharCode(byte)).join(''));
@@ -99,7 +114,6 @@ const html: Readonly<Record<string, PageElement>> = {
   a: {
     ...inline,
     attributes: { href },
-    // A page frame cannot navigate the panel, so a web link opens a new tab, as in a Markdown page.
     expand: ({ attributes, inner }) => tag('a', /^https?:/i.test(attributes.get('href') ?? '') ? [...attributes, ['target', '_blank'], ['rel', 'noopener noreferrer']] : attributes, inner),
   },
   abbr: inline, b: inline, cite: inline, del: inline, em: inline, i: inline, ins: inline, kbd: inline,
@@ -184,7 +198,73 @@ const components: { readonly [Name in PageComponentName]: ComponentEntry<Name> }
       return tag('div', [['class', tone === 'accent' ? 'note' : `note ${tone}`], ['role', 'note'], ...globalsOf(attributes)], inner);
     },
   },
-  panel: { children: 'flow', expand: ({ attributes, inner }) => classed('div', 'panel', attributes, inner) },
+  panel: { children: 'flow', expand: ({ attributes, inner }) => tag('div', [classes('panel', ...common(attributes), ...(attributes.has('variant') ? ['neutral'] : [])), ...globalsOf(attributes)], inner) },
+  card: {
+    children: 'flow',
+    rules: { href, image: attachment },
+    styles: [toneStyle, cardStyle],
+    expand: ({ attributes, inner, context }) => {
+      const [tone, image, href, status, eyebrow, meta] = [attributes.get('tone') ?? 'neutral', attributes.get('image'), attributes.get('href'), attributes.get('status'), attributes.get('eyebrow'), attributes.get('meta')];
+      const title = escapeText(attributes.get('title')!);
+      const head = [
+        '<div class="card-head"><div>',
+        eyebrow ? `<p class="card-eyebrow">${escapeText(eyebrow)}</p>` : '',
+        `<h3>${href ? tag('a', linkAttributes(href), title) : title}</h3>`,
+        meta ? `<p class="card-meta">${escapeText(meta)}</p>` : '',
+        '</div>',
+        status ? `<span class="pill ${tone}">${escapeText(status)}</span>` : '',
+        '</div>',
+      ].join('');
+      const cover = image ? tag('img', [['class', 'card-image'], ['src', dataUri(context.files.get(image)!)], ['alt', '']]) : '';
+      return tag('div', [classes('card', tone, ...common(attributes)), ...globalsOf(attributes, 'card')], `${cover}${head}${inner.trim() ? `<div class="card-body">${inner}</div>` : ''}`);
+    },
+  },
+  steps: { children: ['step'], styles: [stepsStyle], expand: ({ attributes, inner }) => classed('ol', 'steps', attributes, inner) },
+  step: {
+    children: 'flow',
+    within: ['steps'],
+    styles: [toneStyle],
+    expand: ({ attributes, inner }) => {
+      const title = attributes.get('title');
+      return tag('li', [classes('step', attributes.get('tone') ?? 'accent'), ...globalsOf(attributes, 'step')], `${title ? `<p class="step-title">${escapeText(title)}</p>` : ''}${inner}`);
+    },
+  },
+  timeline: { children: ['event'], styles: [timelineStyle], expand: ({ attributes, inner }) => classed('ol', 'timeline', attributes, inner) },
+  event: {
+    children: 'flow',
+    within: ['timeline'],
+    styles: [toneStyle],
+    expand: ({ attributes, inner }) => {
+      const title = attributes.get('title');
+      return tag('li', [classes('event', attributes.get('tone') ?? 'accent'), ...globalsOf(attributes, 'event')], `<p class="event-date">${escapeText(attributes.get('date')!)}</p>${title ? `<p class="event-title">${escapeText(title)}</p>` : ''}${inner}`);
+    },
+  },
+  callout: {
+    children: 'flow',
+    styles: [toneStyle, calloutStyle],
+    expand: ({ attributes, inner }) => {
+      const tone = (attributes.get('tone') ?? 'info') as Parameters<typeof calloutIcon>[0];
+      const title = attributes.get('title');
+      return tag('div', [classes('callout', tone, ...common(attributes)), ['role', 'note'], ...globalsOf(attributes, 'callout')], `${calloutIcon(tone)}<div>${title ? `<p class="callout-title">${escapeText(title)}</p>` : ''}${inner}</div>`);
+    },
+  },
+  tabs: { children: ['tab'], styles: [tabsStyle], expand: ({ attributes, inner }) => classed('div', 'tabs', attributes, inner) },
+  tab: { children: 'flow', within: ['tabs'], expand: ({ attributes, inner }) => tag('section', [classes('tab'), ...globalsOf(attributes)], `<h3 class="tab-label">${escapeText(attributes.get('label')!)}</h3>${inner}`) },
+  meter: {
+    children: 'phrasing',
+    rules: { value: number, max: positive },
+    styles: [toneStyle, meterStyle],
+    expand: ({ attributes, inner }) => tag('div', [classes('meter', attributes.get('tone') ?? 'accent', ...common(attributes)), ...globalsOf(attributes)], renderMeter(Number(attributes.get('value')), Number(attributes.get('max') ?? 100), inner)),
+  },
+  tree: { children: 'text', styles: [treeStyle], expand: ({ attributes, text }) => renderTree(text, globalsOf(attributes)) },
+  compare: { children: ['side'], styles: [compareStyle], expand: ({ attributes, inner }) => classed('div', 'compare', attributes, inner) },
+  side: {
+    children: 'flow',
+    within: ['compare'],
+    styles: [toneStyle],
+    expand: ({ attributes, inner }) => tag('section', [classes('side', attributes.get('tone') ?? 'neutral'), ...globalsOf(attributes)], `<p class="side-label">${escapeText(attributes.get('label')!)}</p>${inner}`),
+  },
+  toc: { children: [], styles: [tocStyle], expand: ({ attributes, context }) => renderToc(context.headings ?? [], globalsOf(attributes)) },
   details: { children: 'flow' },
   rows: { children: ['details'], expand: ({ attributes, inner }) => classed('div', 'rows', attributes, inner) },
   table: { children: ['caption', 'thead', 'tbody', 'tfoot', 'tr'], expand: ({ attributes, inner }) => `<div class="table">${tag('table', attributes, inner)}</div>` },
@@ -195,6 +275,7 @@ const components: { readonly [Name in PageComponentName]: ComponentEntry<Name> }
       children: 'text',
       // lang is also the language tag of the text, so a human language such as en or pt-BR keeps a stored <code> inline.
       when: (name, value) => name === 'lang' ? isCodeLanguage(value) || !languageTag.test(value) : Object.hasOwn(pageComponents.code.attributes, name),
+      styles: [(look) => look.code()],
       expand: ({ attributes, text }) => renderCode(
         { code: text, lang: attributes.get('lang'), filename: attributes.get('filename'), lines: attributes.has('lines'), highlight: attributes.get('highlight'), diff: attributes.has('diff') },
         globalsOf(attributes).filter(([name]) => name !== 'lang'),

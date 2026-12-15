@@ -5,7 +5,7 @@ type Chart = { readonly type: PageChartType; readonly label: string; readonly un
 
 // A page is in Spanish, so its figures use Spanish grouping and decimals.
 const number = new Intl.NumberFormat('es', { maximumFractionDigits: 2, useGrouping: 'always' });
-const percent = new Intl.NumberFormat('es', { style: 'percent', maximumFractionDigits: 1 });
+export const percent = new Intl.NumberFormat('es', { style: 'percent', maximumFractionDigits: 1 });
 const coordinate = (value: number) => String(Math.round(value * 100) / 100);
 const list = (className: string, items: string[]) => `<ol aria-hidden="true" class="${className}">${items.join('')}</ol>`;
 const item = (text: string) => `<li>${escapeText(text)}</li>`;

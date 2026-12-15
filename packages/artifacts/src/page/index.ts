@@ -4,7 +4,8 @@ import { dataUris } from '@yargote/artifacts-contracts/lean';
 import { contentLook, fontFaceRules, pageDesign, type PageDesign } from './design.ts';
 import { escapeText, tag } from './html.ts';
 import type { PageTheme } from './palette.ts';
-import { globalAttributes, vocabulary, type Child, type PageContext, type PageElement } from './vocabulary.ts';
+import { slug, type Heading } from './components.ts';
+import { attributeStyles, globalAttributes, vocabulary, type Child, type PageContext, type PageElement, type Style } from './vocabulary.ts';
 
 export { defaultTheme, designVersion, directionStyle, pageDesign, specimenDirections, themeStyle, type PageDesign } from './design.ts';
 export { contrast, palette, paletteTokens, themePalette, type Palette, type PageTheme } from './palette.ts';
@@ -60,6 +61,7 @@ function entryOf(node: Element, siblings: readonly Node[], content: Content): Pa
 const contextOf = (files: Snapshot['files']): PageContext => ({ files: new Map(files.map((file) => [file.path, file])) });
 const named = (names: readonly string[], conjunction: 'and' | 'or') => names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} ${conjunction} ${names.at(-1)}`;
 const elements = (names: readonly string[], conjunction: 'and' | 'or') => named(names.map((name) => `<${name}>`), conjunction);
+const holding = (names: readonly string[]) => names.length ? `holds only ${elements(names, 'and')}` : 'holds nothing';
 const embedded = 'a page embeds no bytes, so attach them as a file and name its path';
 const elementHints: Record<string, string> = {
   style: 'a page takes its look from the platform',
@@ -87,7 +89,7 @@ function attributeProblem(element: string, entry: PageElement, { name, value }: 
 
 function placement(name: string, entry: PageElement, parent: string, content: Content): string | undefined {
   if (entry.within && !entry.within.includes(parent)) return `belongs inside ${elements(entry.within, 'or')}`;
-  if (Array.isArray(content) && !content.includes(name)) return `cannot be inside <${parent}>, which holds only ${elements(content, 'and')}`;
+  if (Array.isArray(content) && !content.includes(name)) return `cannot be inside <${parent}>, which ${holding(content)}`;
   if (content === 'phrasing' && !entry.phrasing) return `cannot be inside <${parent}>, which holds only text and inline elements`;
   if (content === 'text') return `cannot be inside <${parent}>, which holds only text`;
 }
@@ -110,7 +112,7 @@ export function validatePage(text: string, files: Snapshot['files']): PageIssue[
         report(node.at, (where) => `<${node.name}> at ${where} is not allowed: a page is body content only`);
       } else if (node.kind === 'text') {
         const start = node.text.search(/\S/);
-        if (start >= 0 && Array.isArray(content)) report(node.at + start, (where) => `Text at ${where} cannot be inside <${parent}>, which holds only ${elements(content, 'and')}`);
+        if (start >= 0 && Array.isArray(content)) report(node.at + start, (where) => `Text at ${where} cannot be inside <${parent}>, which ${holding(content)}`);
         let from = 0;
         for (const uri of dataUris(node.text)) {
           const index = node.text.indexOf(uri, from);
@@ -174,24 +176,58 @@ function render(nodes: Node[], context: PageContext, content: Content = 'flow'):
   }).join('');
 }
 
-const holdsCodeBlock = (nodes: Node[], content: Content = 'flow'): boolean => nodes.some((node) => {
-  if (node.kind !== 'element') return false;
-  const entry = entryOf(node, nodes, content);
-  return entry === vocabulary.code!.block || holdsCodeBlock(node.children, entry ? entry.children ?? [] : content);
-});
+/** The CSS the elements of a page need beyond the design's stylesheet. */
+function stylesOf(nodes: Node[], used = new Set<Style>(), content: Content = 'flow'): Set<Style> {
+  for (const node of nodes) {
+    if (node.kind !== 'element') continue;
+    const entry = entryOf(node, nodes, content);
+    for (const style of entry?.styles ?? []) used.add(style);
+    for (const { name } of node.attributes) if (entry?.attributes && Object.hasOwn(entry.attributes, name)) for (const style of attributeStyles[name] ?? []) used.add(style);
+    stylesOf(node.children, used, entry ? entry.children ?? [] : content);
+  }
+  return used;
+}
+
+const shownText = (nodes: Node[]): string => nodes.map((node) => node.kind === 'text' ? node.text : node.kind === 'element' && node.name !== 'svg' ? shownText(node.children) : '').join('');
+
+const elementsOf = (nodes: Node[]): Element[] => nodes.flatMap((node) => node.kind === 'element' ? [node, ...elementsOf(node.children)] : []);
+
+/** Gives every h2 an id, keeping the one its author wrote, and lists them for a table of contents. Only a page that holds a <toc> takes the ids, so any other page serves as before. */
+function anchorHeadings(nodes: Node[]): Heading[] {
+  const all = elementsOf(nodes);
+  if (!all.some(({ name }) => name === 'toc')) return [];
+  const taken = new Set(all.flatMap(({ attributes }) => attributes.filter(({ name }) => name === 'id').map(({ value }) => value)));
+  return all.filter(({ name }) => name === 'h2').map((heading) => {
+    const text = shownText(heading.children).replace(/\s+/g, ' ').trim();
+    const written = heading.attributes.find(({ name }) => name === 'id');
+    if (written) return { id: written.value, text };
+    const base = slug(text);
+    let id = base;
+    for (let count = 2; taken.has(id); count++) id = `${base}-${count}`;
+    taken.add(id);
+    heading.attributes.push({ name: 'id', value: id, at: heading.at });
+    return { id, text };
+  });
+}
+
+function draw(snapshot: Pick<Snapshot, 'content' | 'files'>) {
+  const nodes = parse(snapshot.content.text);
+  const context = { ...contextOf(snapshot.files), headings: anchorHeadings(nodes) };
+  return { html: render(nodes, context), styles: stylesOf(nodes) };
+}
 
 /** A page's body expanded into plain HTML, without the design's stylesheet or fonts. */
-export const expandPage = (snapshot: Pick<Snapshot, 'content' | 'files'>) => render(parse(snapshot.content.text), contextOf(snapshot.files));
+export const expandPage = (snapshot: Pick<Snapshot, 'content' | 'files'>) => draw(snapshot).html;
 
 /**
- * The whole document of a page: its source expanded into plain HTML with the design's stylesheet, its theme's colors, fonts and type, the code stylesheet when it holds a code block, and the images it names inlined, and no script.
+ * The whole document of a page: its source expanded into plain HTML with the design's stylesheet, its theme's colors, fonts and type, the CSS of the components it uses, and the images it names inlined, and no script.
  * A page that stored a direction renders with it as before themes existed; one with neither a theme nor a direction takes the default theme.
  * `theme` is the panel's theme and becomes `data-theme` on the root; without it the page follows the viewer's system appearance.
  */
 export function renderPage(snapshot: Pick<Snapshot, 'metadata' | 'content' | 'files'>, { theme, design = pageDesign }: { theme?: PageTheme; design?: PageDesign } = {}) {
   const look = contentLook(snapshot.content, '.page>header:first-child');
   const faces = fontFaceRules(design.faces.filter(({ family }) => look.families.has(family)));
-  const nodes = parse(snapshot.content.text);
-  const rules = `${look.rules && `\n${look.rules}`}${holdsCodeBlock(nodes) ? `\n${look.code()}` : ''}`;
-  return `<!doctype html><html lang="es"${theme === undefined ? '' : ` data-theme="${theme}"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>${escapeText(snapshot.metadata.title)}</title><style>\n${faces}\n${look.css}\n${design.stylesheet}${rules}\n</style></head><body><main class="page">${render(nodes, contextOf(snapshot.files))}</main></body></html>`;
+  const { html, styles } = draw(snapshot);
+  const rules = `${look.rules && `\n${look.rules}`}${[...styles].map((style) => `\n${typeof style === 'string' ? style : style(look)}`).join('')}`;
+  return `<!doctype html><html lang="es"${theme === undefined ? '' : ` data-theme="${theme}"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>${escapeText(snapshot.metadata.title)}</title><style>\n${faces}\n${look.css}\n${design.stylesheet}${rules}\n</style></head><body><main class="page">${html}</main></body></html>`;
 }
