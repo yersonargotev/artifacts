@@ -1,4 +1,5 @@
 import type { Direction, Theme } from '@yargote/artifacts-contracts';
+import { pageChartSeriesLimit } from '@yargote/artifacts-contracts/page';
 import { themeLooks, type ThemeColors } from './themes.ts';
 
 export type PageTheme = 'light' | 'dark';
@@ -247,4 +248,38 @@ export function themePalette(name: Theme['name'], accent: NonNullable<Theme['acc
   const result: Palette = { ...tokens, ...solids(tokens, appearance) };
   palettes.set(key, result);
   return result;
+}
+
+// The chart series after the accent follow the Catppuccin chart series, blue, peach, teal, mauve and yellow, and then pink, green and sky: by name in a theme with its own colors, and by hue in a theme or direction that derives them.
+const seriesNames = ['blue', 'peach', 'teal', 'mauve', 'yellow', 'pink', 'green', 'sky'];
+const seriesHues = [258, 48, 188, 302, 72, 348, 148, 218];
+// The distance of two colors in OKLab, where 0.1 separates two series a reader tells apart at a glance.
+const distance = (first: string, second: string) => {
+  const [a, b] = [oklch(first), oklch(second)].map(({ l, c, h }) => [l, c * Math.cos(h * radians), c * Math.sin(h * radians)] as const);
+  return Math.hypot(a![0] - b![0], a![1] - b![1], a![2] - b![2]);
+};
+
+/**
+ * The colors of a chart's series: the accent first, then each candidate in order that stands at least 0.1 apart from the colors already taken, and when too few do, the candidates farthest from those taken.
+ * Each is a mark that reaches 3:1 on page, surface and sunken, so it moves only as far as that needs before it is compared.
+ */
+function seriesColors(colors: Palette, candidates: readonly string[]): string[] {
+  const fitted = candidates.map((value) => fitHex(value, [colors.page, colors.surface, colors.sunken], 3));
+  const taken = [colors.accent];
+  const nearest = (value: string) => Math.min(...taken.map((color) => distance(color, value)));
+  for (const candidate of fitted) if (taken.length < pageChartSeriesLimit && nearest(candidate) >= 0.1) taken.push(candidate);
+  while (taken.length < pageChartSeriesLimit) taken.push(fitted.reduce((best, candidate) => nearest(candidate) > nearest(best) ? candidate : best));
+  return taken;
+}
+
+/** The chart series colors of a direction in one theme. */
+export const directionSeries = (direction: Pick<Direction, 'ground' | 'accent'>, theme: PageTheme) =>
+  seriesColors(palette(direction, theme), seriesHues.map((hue) => hex(color(theme === 'light' ? 0.6 : 0.72, 0.15, hue))));
+
+/** The chart series colors of a theme with one of its accents in one appearance. */
+export function themeSeries(name: Theme['name'], accent: NonNullable<Theme['accent']>, appearance: PageTheme): string[] {
+  const { colors } = themeLooks[name];
+  if ('ground' in colors) return directionSeries({ ground: colors.ground, accent: accent as Direction['accent'] }, appearance);
+  const accents: Readonly<Record<string, string>> = colors[appearance].accents;
+  return seriesColors(themePalette(name, accent, appearance), seriesNames.filter((series) => Object.hasOwn(accents, series)).map((series) => accents[series]!));
 }

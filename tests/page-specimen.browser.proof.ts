@@ -6,6 +6,7 @@ import { chromium, webkit, type BrowserContext, type Page } from 'playwright';
 import { specimenResponse } from '../apps/dashboard/src/specimen.ts';
 import { markdownPolicy } from '../apps/publication/src/document.ts';
 import { markdownDocument } from '../packages/artifacts/src/panel/markdown.ts';
+import { renderPage } from '../packages/artifacts/src/page/index.ts';
 import { specimen, specimens } from '../packages/artifacts/src/page/specimen.ts';
 import { themeNames } from '../packages/contracts/src/index.ts';
 import { restCliFixture } from './rest-cli-fixture.ts';
@@ -81,7 +82,7 @@ function readable() {
   for (const tree of trees) if (!getComputedStyle(tree).backgroundAttachment.split(', ').includes('local')) hidden.push(`a tree ${tree.scrollWidth - tree.clientWidth}px wider than its box has no scroll cue`);
   scrollTo(0, 0);
   const context = new OffscreenCanvas(1, 1).getContext('2d')!;
-  const swatches = [...document.querySelectorAll('.chart-legend li')].map((row) => {
+  const swatches = [...document.querySelectorAll('.chart-legend li, .chart-key li')].map((row) => {
     const swatch = row.querySelector('.chart-swatch')!.getBoundingClientRect();
     const label = row.children[1] as HTMLElement;
     const probe = document.createElement('span');
@@ -94,6 +95,30 @@ function readable() {
   });
   return { figures: figures.length, wideTrees: trees.length, hidden, swatchOffset: Math.max(...swatches) };
 }
+/** Runs in the page: where the pointer rests to show the tip of the chart named `label`: the first point of a scatter, the top of a donut's ring, and the middle of any other chart. */
+function chartTarget(label: string) {
+  const marks = [...document.querySelectorAll<SVGSVGElement>('svg.chart-marks')].find((svg) => svg.getAttribute('aria-label') === label)!;
+  marks.scrollIntoView({ block: 'center' });
+  const box = marks.getBoundingClientRect();
+  const chart = marks.closest('.chart')!;
+  if (chart.classList.contains('scatter')) {
+    const [, x, y] = /M([-\d.]+) ([-\d.]+)/.exec(marks.querySelector('path.chart-dots')!.getAttribute('d')!)!;
+    return { x: box.left + (Number(x) / marks.viewBox.baseVal.width) * box.width, y: box.top + (Number(y) / marks.viewBox.baseVal.height) * box.height };
+  }
+  if (chart.classList.contains('donut')) return { x: box.left + box.width / 2, y: box.top + box.height * 0.12 };
+  return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+}
+/** The tip each specimen chart shows where `chartTarget` rests the pointer, naming each value by its series when the chart has several. */
+const chartTips: Record<string, string> = {
+  'Gasto por día': 'Lunes: 42.000 COP',
+  'Variación frente a octubre': 'Hospedaje: 3,2 %',
+  'Visitas por mes': 'Jul: 2.100',
+  'Reparto del presupuesto': 'Transporte: 120.000 COP · 39,4\u00a0%',
+  'Visitas por canal': 'Abr: Web 1.040 · Móvil 760 · Correo 300',
+  'Horas por equipo': 'S3: Diseño 36 h · Plataforma 60 h · Soporte 26 h · Total 122 h',
+  'Gasto por día y concepto': 'Domingo: Transporte 25.000 COP · Comida 38.000 COP · Entradas 22.000 COP · Total 85.000 COP',
+  'Precio por noche frente a distancia al embalse': 'Hotel del Lago: Serie Hoteles · x 0,4 · y 210.000 COP',
+};
 /** Runs in the page: the font family of the theme's monospace face as the browser computes it. */
 function monoFamily() {
   const probe = document.createElement('span');
@@ -220,6 +245,34 @@ try {
     assert.equal(new Set(grouped.map(([, look]) => look)).size, grouped.length, `each ${group} has its own page color, heading font, box shape and link color: ${JSON.stringify(Object.fromEntries(grouped), null, 2)}`);
   }
   checks.push(`the specimen renders every component in the ${themeNames.length} themes (${themeNames.join(', ')}) and ${specimens.length - themeNames.length} legacy directions, light and dark, at 375 and 1280 px, with no horizontal overflow, no script, text contrast of at least 4.5, a ring of at least 3:1 around each pill on a subtle surface, every table figure whole or reachable by scrolling its table, a scroll cue on every tree wider than its box, legend swatches centered on their labels, a page color, heading font, box shape and link color of its own for each theme among the themes and each direction among the directions, ${charts.length} charts named for screen readers with their values as tables, an expandable row that opens without a script, and code blocks highlighted in their language in the theme's monospace face, with their file name, line numbers, marked lines and diff markers, an unknown language as plain text`);
+
+  // The specimen route serves the static page, so the tips are checked on the document the Chrome path serves, with the platform's enhancement script.
+  assert.deepEqual(Object.keys(chartTips), charts, 'a tip is expected for every specimen chart');
+  for (const theme of themes) {
+    for (const width of widths) {
+      const label = `enhanced ${specimens[0]!.name} ${theme} ${width}`;
+      context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme });
+      const page = await context.newPage();
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await page.setContent(renderPage(specimens[0]!.snapshot, { theme, enhanced: true }));
+      await page.evaluate(keepNames);
+      for (const chart of charts) {
+        const target = await page.evaluate(chartTarget, chart);
+        await page.mouse.move(target.x, target.y);
+        const frame = page.locator('.chart', { has: page.getByRole('img', { name: chart, exact: true }) });
+        const tip = frame.locator('.chart-tip');
+        await tip.waitFor({ state: 'visible' });
+        assert.equal(await tip.textContent(), chartTips[chart], `${label} shows the tip of ${chart}`);
+        await frame.locator('xpath=..').screenshot({ path: join(evidence, `tip-${theme}-${width}-${chart.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ /g, '-')}.png`) });
+        await page.mouse.move(0, 0);
+      }
+      assert.deepEqual(errors, [], `${label} logs no error`);
+      await context.close();
+      context = undefined;
+    }
+  }
+  checks.push(`in Chrome the enhancement shows a tip on each of the ${charts.length} specimen charts, bar, line, donut, multi-series line, area, stacked bars and scatter, naming each value by its series when the chart has several, light and dark, at 375 and 1280 px`);
 
   for (const theme of themes) {
     context = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: theme });

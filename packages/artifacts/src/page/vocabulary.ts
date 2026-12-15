@@ -1,6 +1,6 @@
 import type { Snapshot } from '@yargote/artifacts-contracts';
-import { pageComponents, pagePaints, type PageChartType, type PageComponent, type PageComponentName } from '@yargote/artifacts-contracts/page';
-import { renderChart } from './chart.ts';
+import { pageChartSeriesLimit, pageChartTypes, pageComponents, pageMultiSeriesChartTypes, pagePaints, type PageChartType, type PageComponent, type PageComponentName } from '@yargote/artifacts-contracts/page';
+import { chartStyle, renderChart } from './chart.ts';
 import { codeSource, isCodeLanguage, lineRanges, renderCode } from './code.ts';
 import { calloutIcon, calloutStyle, cardStyle, compareStyle, meterStyle, renderMeter, renderToc, renderTree, spanStyle, stepsStyle, tabsStyle, timelineStyle, tocStyle, toneStyle, treeStyle, variantStyle, type Heading } from './components.ts';
 import { escapeText, tag } from './html.ts';
@@ -8,13 +8,17 @@ import { escapeText, tag } from './html.ts';
 /** `headings` lists the page's h2 headings with their ids when the page holds a table of contents. */
 export type PageContext = { readonly files: ReadonlyMap<string, Snapshot['files'][number]>; readonly headings?: readonly Heading[] };
 /** CSS a document carries only when it holds an element that needs it, so a page that does not use a component serves the same bytes as before the component existed. A function builds it from the page's look. */
-export type Style = string | ((look: { readonly code: () => string; readonly solid: () => string }) => string);
+export type Style = string | ((look: { readonly code: () => string; readonly solid: () => string; readonly series: () => string }) => string);
 /** Returns why a value fails, worded to follow "Attribute NAME of <ELEMENT> at LINE:COLUMN", or nothing when it passes. `text` reads the element's text. */
 type Rule = (value: string, context: PageContext, text: () => string) => string | undefined;
 /** `text` admits text and no element. */
 type Content = 'flow' | 'phrasing' | 'text' | readonly string[];
-/** A child element with the attributes the vocabulary admits and its text, for a component that draws from its children. */
-export type Child = { readonly name: string; readonly attributes: ReadonlyMap<string, string>; readonly text: string };
+/** A child element with the attributes the vocabulary admits, its text and its own children, for a component that draws from its children. */
+export type Child = { readonly name: string; readonly attributes: ReadonlyMap<string, string>; readonly text: string; readonly children: () => readonly Child[] };
+/** An element as written, with its position, its attributes and its child elements, for a check that reads more than one element. */
+export type Outline = { readonly name: string; readonly at: number; readonly attributes: ReadonlyMap<string, string>; readonly children: readonly Outline[] };
+/** A problem a check finds, at a position, worded as a message that takes the position. */
+export type Issue = { readonly at: number; readonly message: (where: string) => string };
 export type Expansion = { readonly attributes: ReadonlyMap<string, string>; readonly inner: string; readonly text: string; readonly children: readonly Child[]; readonly context: PageContext };
 
 /**
@@ -33,7 +37,10 @@ export type PageElement = {
   readonly expand?: (element: Expansion) => string;
   /** The element's block form, such as a code block, which alone takes its own attributes. `when` tells whether an attribute asks for it; where it applies is decided in `./index.ts`. */
   readonly block?: PageElement & { readonly when: (name: string, value: string) => boolean };
-  readonly styles?: readonly Style[];
+  /** The CSS the element needs, or a function that picks it from the element's attributes. */
+  readonly styles?: readonly Style[] | ((attributes: ReadonlyMap<string, string>) => readonly Style[]);
+  /** Finds what the element's attributes and children cannot hold together, such as a chart type with more series than it draws. */
+  readonly check?: (element: Outline) => readonly Issue[];
 };
 
 const any: Rule = () => undefined;
@@ -173,6 +180,29 @@ const svg: Readonly<Record<string, PageElement>> = {
   desc: { children: 'text', within: svgParents },
 };
 
+const plainNumber = matches(/^-?\d+(\.\d+)?$/, 'a plain number with a dot for decimals and no grouping, such as 120000 or 98.6');
+const seriesColors: Style = (look) => look.series();
+const seriesStyles = [chartStyle, seriesColors];
+const singleSeriesTypes: readonly string[] = ['bar', 'line', 'donut'];
+const multiSeriesTypes: readonly string[] = pageMultiSeriesChartTypes;
+const chartTypes: readonly string[] = pageChartTypes;
+
+/** What a chart's children cannot hold together for its type: both forms at once, more series than the type draws or than the colors tell apart, and an x where the type has none or none where it needs one. */
+function checkChart({ at, attributes, children }: Outline): Issue[] {
+  const type = attributes.get('type');
+  const series = children.filter(({ name }) => name === 'series');
+  const issues: Issue[] = [];
+  if (series.length && children.some(({ name }) => name === 'data')) issues.push({ at, message: (where) => `<chart> at ${where} holds both <data> and <series>; put every <data> inside a <series>, or write no <series> for a single series` });
+  if (series.length > pageChartSeriesLimit) issues.push({ at, message: (where) => `<chart> at ${where} holds ${series.length} <series>, but a chart tells at most ${pageChartSeriesLimit} apart` });
+  if (!type || !chartTypes.includes(type)) return issues;
+  if (series.length > 1 && !multiSeriesTypes.includes(type)) issues.push({ at, message: (where) => `<chart> at ${where} holds ${series.length} <series>, but a ${type} chart draws one; use type ${multiSeriesTypes.slice(0, -1).join(', ')} or ${multiSeriesTypes.at(-1)} for several` });
+  for (const point of [...children, ...series.flatMap((each) => each.children)].filter(({ name }) => name === 'data')) {
+    if (type === 'scatter' && !point.attributes.has('x')) issues.push({ at: point.at, message: (where) => `<data> at ${where} is missing its x attribute, which every point of a scatter chart needs` });
+    if (type !== 'scatter' && point.attributes.has('x')) issues.push({ at: point.at, message: (where) => `<data> at ${where} takes x only in a scatter chart, and this chart is ${type}` });
+  }
+  return issues;
+}
+
 const lineRangeRule: Rule = (value, _context, text) => {
   const ranges = lineRanges(value);
   if (typeof ranges === 'string') return ranges;
@@ -288,18 +318,30 @@ const components: { readonly [Name in PageComponentName]: ComponentEntry<Name> }
   sidebar: { children: 'flow', expand: ({ attributes, inner }) => classed('div', 'sidebar', attributes, inner) },
   grid: { children: 'flow', expand: ({ attributes, inner }) => classed('div', 'grid', attributes, inner) },
   chart: {
-    children: ['data'],
-    expand: ({ attributes, children }) => renderChart({
-      type: attributes.get('type') as PageChartType,
-      label: attributes.get('label')!,
-      unit: attributes.get('unit'),
-      data: children.filter(({ name, attributes: data }) => name === 'data' && data.has('value')).map(({ attributes: data, text }) => ({ label: text.trim(), value: Number(data.get('value')) })),
-    }, globalsOf(attributes)),
+    children: ['data', 'series'],
+    // A single-series bar, line or donut keeps the shared stylesheet alone, so a stored page serves the same bytes; a <series> brings the styles itself.
+    styles: (attributes) => singleSeriesTypes.includes(attributes.get('type') ?? '') ? [] : seriesStyles,
+    check: checkChart,
+    expand: ({ attributes, children }) => {
+      const points = (items: readonly Child[]) => items.filter(({ name, attributes: data }) => name === 'data' && data.has('value')).map(({ attributes: data, text }) => ({
+        label: text.trim(),
+        value: Number(data.get('value')),
+        ...(data.has('x') ? { x: Number(data.get('x')) } : {}),
+      }));
+      const series = children.filter(({ name }) => name === 'series');
+      return renderChart({
+        type: attributes.get('type') as PageChartType,
+        label: attributes.get('label')!,
+        unit: attributes.get('unit'),
+        series: series.length ? series.map((each) => ({ name: each.attributes.get('name')!, data: points(each.children()) })) : [{ data: points(children) }],
+      }, globalsOf(attributes));
+    },
   },
+  series: { children: ['data'], within: ['chart'], styles: seriesStyles, expand: () => '' },
   data: {
     children: 'text',
-    within: ['chart'],
-    rules: { value: matches(/^-?\d+(\.\d+)?$/, 'a plain number with a dot for decimals and no grouping, such as 120000 or 98.6') },
+    within: ['chart', 'series'],
+    rules: { value: plainNumber, x: plainNumber },
     expand: () => '',
   },
   svg: {

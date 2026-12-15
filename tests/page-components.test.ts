@@ -145,9 +145,9 @@ test('the stylesheet paints only with colors the theme or the direction derives'
 
 test('a chart rejects data it cannot draw with a precise message', () => {
   assert.deepEqual(messages('<chart label="Gasto"><data value="1">Uno</data></chart>'), ['<chart> at 1:1 is missing its type attribute']);
-  assert.deepEqual(messages('<chart type="pie" label="Gasto"><data value="1">Uno</data></chart>'), ['Attribute type of <chart> at 1:8 must be bar, line or donut']);
+  assert.deepEqual(messages('<chart type="pie" label="Gasto"><data value="1">Uno</data></chart>'), ['Attribute type of <chart> at 1:8 must be bar, line, donut, area, stacked or scatter']);
   assert.deepEqual(messages('<chart type="bar" label="Gasto"><data value="120.000,50">Uno</data></chart>'), ['Attribute value of <data> at 1:39 must be a plain number with a dot for decimals and no grouping, such as 120000 or 98.6']);
-  assert.deepEqual(messages('<chart type="bar" label="Gasto"><p>Uno</p></chart><data value="1">Dos</data>'), ['<p> at 1:33 cannot be inside <chart>, which holds only <data>', '<data> at 1:51 belongs inside <chart>']);
+  assert.deepEqual(messages('<chart type="bar" label="Gasto"><p>Uno</p></chart><data value="1">Dos</data>'), ['<p> at 1:33 cannot be inside <chart>, which holds only <data> and <series>', '<data> at 1:51 belongs inside <chart> or <series>']);
   assert.deepEqual(messages('<chart type="bar" label="Gasto"><data value="1"><b>Uno</b></data></chart>'), ['<b> at 1:49 cannot be inside <data>, which holds only text']);
 });
 

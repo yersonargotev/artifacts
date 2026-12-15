@@ -3,11 +3,12 @@ import { pageCalloutTones, pagePaints } from '@yargote/artifacts-contracts/page'
 import { sha256Hex } from '@yargote/artifacts-contracts/serialization';
 import { typeScale } from '@artifacts/palette';
 import { darkRule } from '../panel/theme.ts';
+import { chartStyle } from './chart.ts';
 import { codeStyle, renderCode } from './code.ts';
 import * as components from './components.ts';
 import { enhancementScript } from './enhancement.ts';
 import { fontFaces } from './fonts.ts';
-import { palette, paletteTokens, solidTokens, themePalette, type PageTheme, type Palette } from './palette.ts';
+import { directionSeries, palette, paletteTokens, solidTokens, themePalette, themeSeries, type PageTheme, type Palette } from './palette.ts';
 import { directionShapes, pairings, themeGround, themeLooks } from './themes.ts';
 
 export type FontFace = { readonly family: string; readonly style: string; readonly weight: string; readonly sha256: string; readonly woff2: string };
@@ -81,7 +82,14 @@ export const themeRules = [
 /** The headings of a theme whose type pairing scales them, on the panel's type scale. */
 export const scaledHeadingRules = 'h1{font-size:calc(var(--text-2xl)*var(--display-scale))}\nh2{font-size:calc(var(--text-xl)*var(--display-scale))}\nh3{font-size:calc(var(--text-lg)*var(--display-scale))}';
 
-const colorsOf = (theme: Theme) => (appearance: PageTheme) => themePalette(theme.name, theme.accent ?? pageThemes.find(({ name }) => name === theme.name)!.accent, appearance);
+const accentOf = (theme: Theme) => theme.accent ?? pageThemes.find(({ name }) => name === theme.name)!.accent;
+const colorsOf = (theme: Theme) => (appearance: PageTheme) => themePalette(theme.name, accentOf(theme), appearance);
+
+/** The chart series colors as --s1 to --s6, in light by default and in dark under the dark rule. */
+const seriesStyle = (colors: (appearance: PageTheme) => readonly string[]) => {
+  const declare = (appearance: PageTheme) => colors(appearance).map((value, index) => `--s${index + 1}:${value}`).join(';');
+  return `:root{${declare('light')}}\n${darkRule(declare('dark'))}`;
+};
 
 /** The CSS custom properties a theme sets, in light by default and in dark under the dark rule, with the panel's type scale, and the font families it uses. */
 export function themeStyle(theme: Theme): { css: string; families: ReadonlySet<string> } {
@@ -97,13 +105,27 @@ const solidStyle = (dark: Palette) => darkRule(solidTokens.map((token) => `--${t
 
 /**
  * The look of a page or Markdown: a stored direction renders exactly as it did before themes, with the band rule at `bandSelector` for the band ground, and anything else renders its theme, or the default theme, with the theme's type rules.
- * `rules` follows the renderer's stylesheet, `code` builds the stylesheet of code blocks, which a document carries only when it holds one, and `solid` sets the dark solid fills, which a page carries only when a component takes a variant.
+ * `rules` follows the renderer's stylesheet, `code` builds the stylesheet of code blocks, which a document carries only when it holds one, `solid` sets the dark solid fills, which a page carries only when a component takes a variant, and `series` the colors of chart series, which it carries only when it holds a chart that needs them.
  */
-export function contentLook({ theme, direction }: Pick<Snapshot['content'], 'theme' | 'direction'>, bandSelector: string): { css: string; families: ReadonlySet<string>; rules: string; code: () => string; solid: () => string } {
-  if (direction) return { ...directionStyle(direction), rules: direction.ground === 'band' ? bandRule(bandSelector) : '', code: () => codeStyle((appearance) => palette(direction, appearance)), solid: () => solidStyle(palette(direction, 'dark')) };
+export function contentLook({ theme, direction }: Pick<Snapshot['content'], 'theme' | 'direction'>, bandSelector: string): { css: string; families: ReadonlySet<string>; rules: string; code: () => string; solid: () => string; series: () => string } {
+  if (direction) {
+    return {
+      ...directionStyle(direction),
+      rules: direction.ground === 'band' ? bandRule(bandSelector) : '',
+      code: () => codeStyle((appearance) => palette(direction, appearance)),
+      solid: () => solidStyle(palette(direction, 'dark')),
+      series: () => seriesStyle((appearance) => directionSeries(direction, appearance)),
+    };
+  }
   const look = theme ?? defaultTheme;
   const rules = [themeRules, ...(themeLooks[look.name].type.scale === 1 ? [] : [scaledHeadingRules]), ...(themeGround(look.name) === 'band' ? [bandRule(bandSelector)] : [])].join('\n');
-  return { ...themeStyle(look), rules, code: () => codeStyle(colorsOf(look), themeLooks[look.name].syntax), solid: () => solidStyle(colorsOf(look)('dark')) };
+  return {
+    ...themeStyle(look),
+    rules,
+    code: () => codeStyle(colorsOf(look), themeLooks[look.name].syntax),
+    solid: () => solidStyle(colorsOf(look)('dark')),
+    series: () => seriesStyle((appearance) => themeSeries(look.name, accentOf(look), appearance)),
+  };
 }
 
 export const fontFaceRules = (faces: readonly FontFace[]) => faces.map(({ family, style, weight, woff2 }) => `@font-face{font-family:"${family}";font-style:${style};font-weight:${weight};font-display:swap;src:url(data:font/woff2;base64,${woff2}) format("woff2")}`).join('\n');
@@ -255,9 +277,13 @@ const everySolidStyle = [
   ...grounds.flatMap((ground) => accents.map((accent) => contentLook({ direction: { ground, accent, type: 'grotesque', shape: 'bordered' } }, '').solid())),
   ...pageThemes.flatMap(({ name, accents: themeAccents }) => themeAccents.map((accent) => contentLook({ theme: { name, accent } }, '').solid())),
 ];
+const everySeriesStyle = [
+  ...grounds.flatMap((ground) => accents.map((accent) => contentLook({ direction: { ground, accent, type: 'grotesque', shape: 'bordered' } }, '').series())),
+  ...pageThemes.flatMap(({ name, accents: themeAccents }) => themeAccents.map((accent) => contentLook({ theme: { name, accent } }, '').series())),
+];
 const highlighted = renderCode({ code: 'const a = 1;', lang: 'ts', lines: true });
 
 const componentStyles = [...Object.values(components).filter((value) => typeof value === 'string'), ...pageCalloutTones.map(components.calloutIcon), components.renderMeter(1, 3, 'a'), components.renderTree('a/\n  b  # c', []), components.renderToc([{ id: 'a', text: 'A' }], [])];
 
-/** Names the stylesheet, the palettes, type pairings, themes, shapes, code styles, solid fills, the highlighter's markup, the component styles and markup, and the font faces every page renders with, so an export records which design baked it. */
-export const designVersion = sha256Hex(JSON.stringify([pageDesign.stylesheet, everyCodeStyle, everySolidStyle, highlighted, componentStyles, everyDirectionStyle, everyThemeStyle, themeRules, scaledHeadingRules, bandRule('.band'), pairings, everyDirectionShape, themeLooks, enhancementScript, pageDesign.faces.map(({ family, style, weight, sha256 }) => [family, style, weight, sha256])])).slice(0, 12);
+/** Names the stylesheet, the palettes, type pairings, themes, shapes, code styles, solid fills, chart series colors and styles, the highlighter's markup, the component styles and markup, and the font faces every page renders with, so an export records which design baked it. */
+export const designVersion = sha256Hex(JSON.stringify([pageDesign.stylesheet, everyCodeStyle, everySolidStyle, everySeriesStyle, chartStyle, highlighted, componentStyles, everyDirectionStyle, everyThemeStyle, themeRules, scaledHeadingRules, bandRule('.band'), pairings, everyDirectionShape, themeLooks, enhancementScript, pageDesign.faces.map(({ family, style, weight, sha256 }) => [family, style, weight, sha256])])).slice(0, 12);
