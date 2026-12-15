@@ -266,13 +266,20 @@ try {
         assert.equal(await tip.textContent(), chartTips[chart], `${label} shows the tip of ${chart}`);
         await frame.locator('xpath=..').screenshot({ path: join(evidence, `tip-${theme}-${width}-${chart.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ /g, '-')}.png`) });
         await page.mouse.move(0, 0);
+        // Keyboard focus reaches the chart's first point and shows the same tip a reader hears.
+        const first = frame.locator('.chart-point').first();
+        await first.focus();
+        await tip.waitFor({ state: 'visible' });
+        assert.equal(await tip.textContent(), await first.getAttribute('aria-label'), `${label} shows the tip of the focused first point of ${chart}`);
+        if (width === 1280 && theme === 'light') await frame.locator('xpath=..').screenshot({ path: join(evidence, `focus-${chart.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ /g, '-')}.png`) });
+        await first.blur();
       }
       assert.deepEqual(errors, [], `${label} logs no error`);
       await context.close();
       context = undefined;
     }
   }
-  checks.push(`in Chrome the enhancement shows a tip on each of the ${charts.length} specimen charts, bar, line, donut, multi-series line, area, stacked bars and scatter, naming each value by its series when the chart has several, light and dark, at 375 and 1280 px`);
+  checks.push(`in Chrome the enhancement shows a tip on each of the ${charts.length} specimen charts, bar, line, donut, multi-series line, area, stacked bars and scatter, naming each value by its series when the chart has several, and the same tip on its first point under keyboard focus, light and dark, at 375 and 1280 px`);
 
   for (const theme of themes) {
     context = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: theme });
