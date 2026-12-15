@@ -205,7 +205,7 @@ README.md</tree>
 
 The layouts stack into one column on narrow screens.
 
-`<chart>` is drawn by the platform as SVG in the theme's colors, with every value as text for screen readers. It holds only `<data>` for one series. `type` is `bar` (one horizontal bar per value), `line` (the values joined in order), `donut` (each value as a share of the total), `area` (filled from zero), `stacked` (one horizontal bar per label split by series), or `scatter` (points placed by `x` and `value`). `label` names the chart and `unit` follows each value. A `<data>` element's text is its label and its `value` is a plain number with a dot for decimals and no grouping: `120000`, `-3`, `98.6`.
+`<chart>` is drawn by the platform as SVG in the theme's colors, with every value as text for screen readers. It holds only `<data>`. `type` is `bar` (one horizontal bar per value), `line` (the values joined in order), or `donut` (each value as a share of the total). `label` names the chart and `unit` follows each value. A `<data>` element's text is its label and its `value` is a plain number with a dot for decimals and no grouping: `120000`, `-3`, `98.6`. For several series, `area`, `stacked`, or `scatter`, read [charts](references/charts.md).
 
 ```html
 <chart type="bar" label="Spend per day" unit="COP"><data value="120000">Saturday</data><data value="85000">Sunday</data><data value="42000">Monday</data></chart>
@@ -217,16 +217,6 @@ The layouts stack into one column on narrow screens.
 
 ```html
 <chart type="donut" label="Budget split" unit="%"><data value="55">Transport</data><data value="30">Food</data><data value="15">Lodging</data></chart>
-```
-
-To compare up to six series, put each in a `<series name>` that holds its `<data>`, with the same labels in every series. `line`, `area`, `stacked`, and `scatter` take several series, each in its own color with a legend; `bar` and `donut` take one. A `scatter` point also takes `x`, a plain number, and its text names the point.
-
-```html
-<chart type="line" label="Visits per channel"><series name="Web"><data value="820">Jan</data><data value="910">Feb</data></series><series name="Mobile"><data value="540">Jan</data><data value="620">Feb</data></series></chart>
-```
-
-```html
-<chart type="scatter" label="Price against distance" unit="COP"><series name="Hotels"><data x="0.4" value="210000">Lake Hotel</data><data x="4.1" value="120000">Hill Hotel</data></series></chart>
 ```
 
 `<svg>` draws a diagram in the theme's colors, in light and dark. It needs `viewBox` and `aria-label`, and takes `width` and `height` for its widest size. Inside, use `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `text`, `title`, and `desc`. `fill` and `stroke` take only a color token (`fg`, `muted`, `accent`, `ok`, `warn`, `bad`, `line`, `surface`, `sunken`, `page`), `currentColor`, or `none`. Keep labels inside the view box.
@@ -280,8 +270,6 @@ Saving validates the page and changes nothing when it fails. The error is `inval
 | `<code lang="ts" highlight="4">let total = 0;</code>` | `but the code has 1 line` | Mark only lines the block holds. |
 | `<chart type="bar" label="Spend"><data value="98,6">Total</data></chart>` | `must be a plain number` | Write `98.6` or `120000`, with no grouping. `120.000` is read as 120. |
 | `<chart type="pie" label="Spend"><data value="1">All</data></chart>` | `must be bar, line, donut, area, stacked or scatter` | Use `donut` for shares. |
-| `<chart type="bar" label="Spend"><series name="A">…</series><series name="B">…</series></chart>` | `but a bar chart draws one` | Use `stacked`, `line`, or `area` for several series. |
-| `<chart type="scatter" label="Price"><data value="1">Inn</data></chart>` | `is missing its x attribute` | Give every scatter point `x`, or use `line` for labeled values. |
 | `<chart type="bar"><data value="1">All</data></chart>` | `is missing its label attribute` | Name what the chart shows in `label`. |
 | `<svg viewBox="0 0 10 10" aria-label="Dot"><circle r="4" fill="#e11d48"></circle></svg>` | `must be fg, muted, accent` | Paint with a color token, `currentColor`, or `none`. |
 | `<p><pill tone="success">Done</pill></p>` | `must be neutral, accent, ok, warn or bad` | Map the state to one of the tones. |

@@ -7,7 +7,9 @@ import { pageThemes, shapes, snapshotSchema, themeNames } from '../packages/cont
 import { pageComponents } from '../packages/contracts/src/page.ts';
 
 const skill = await readFile(new URL('../skills/artifacts-design/SKILL.md', import.meta.url), 'utf8');
-const examples = [...skill.matchAll(/```html\n([\s\S]*?)```/g)].map(([, source]) => source!);
+// The skill sends an agent to its chart reference only for a chart with several series, area, stacked or scatter, so the examples and errors of both are checked.
+const charts = await readFile(new URL('../skills/artifacts-design/references/charts.md', import.meta.url), 'utf8');
+const examples = [skill, charts].flatMap((markdown) => [...markdown.matchAll(/```html\n([\s\S]*?)```/g)].map(([, source]) => source!));
 const photo = { path: 'photo.jpg', mediaType: 'image/jpeg', encoding: 'base64' as const, data: '/9j/4AAQ' };
 
 function section(heading: string) {
@@ -45,8 +47,8 @@ test('the design skill lists exactly the theme fields of the contract', () => {
 });
 
 test('each validation error the design skill lists is what saving reports', () => {
-  const rows = tableRows(section('Fix a rejected page'));
-  assert.ok(rows.length > 10);
+  const rows = [...tableRows(section('Fix a rejected page')), ...tableRows(charts)];
+  assert.ok(rows.length > 15);
   for (const [[source], [message]] of rows) {
     const messages = validatePage(source!, []).map((issue) => issue.message);
     assert.ok(messages.some((text) => text.includes(message!)), `${source} reports ${JSON.stringify(messages)}, not ${message}`);
