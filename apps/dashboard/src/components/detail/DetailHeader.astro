@@ -15,8 +15,8 @@ const path = `/artifacts/${encodeURIComponent(detail.artifactId)}`;
 // Each link sends what the native form sends, so a revision keeps the tab, the history page, and the comparison.
 const revisionHref = (revisionId: string) => `${path}?${new URLSearchParams({ ...(url.tab === 'preview' ? {} : { tab: url.tab }), ...(url.before === undefined ? {} : { before: String(url.before) }), ...(url.compareTo === undefined ? {} : { compareTo: url.compareTo }), revisionId })}`;
 const choices = JSON.stringify(detail.choices.map((ref) => ({ href: revisionHref(ref.revisionId), sequence: ref.sequence, createdAt: ref.createdAt.toISOString(), date: absoluteTime(ref.createdAt), published: ref.revisionId === detail.publication?.revision.revisionId, head: ref.revisionId === detail.head.revisionId, selected: ref.revisionId === revision.id })));
-// The Tema picker changes the head, so it returns to the detail page without a revision, which shows the new head.
-const theme = isDirectedKind(revision.snapshot.content.kind) ? themeHref(detail.artifactId, { revisionId: detail.head.revisionId, returnPath: detailHref({ artifactId: detail.artifactId, tab: url.tab }) }) : undefined;
+// The Tema picker changes the head, so the head's kind decides whether it shows, and it returns to the detail page without a revision, which shows the new head.
+const theme = isDirectedKind(detail.headKind) ? themeHref(detail.artifactId, { revisionId: detail.head.revisionId, returnPath: detailHref({ artifactId: detail.artifactId, tab: url.tab }) }) : undefined;
 const command = { artifactId: detail.artifactId, revisionId: revision.id, expectedPublicationVersion: detail.publication?.version ?? 0, requestId: crypto.randomUUID() };
 ---
 <header class="detail-header">

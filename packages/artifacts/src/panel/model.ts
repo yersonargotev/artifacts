@@ -96,6 +96,8 @@ export type ArtifactDetail = {
   readonly createdAt: Date;
   readonly selected: { readonly revision: Revision; readonly author: ClientRef };
   readonly head: RevisionRef;
+  /** The head's kind, which decides what acts on the head, such as the Tema picker, whichever revision is selected. */
+  readonly headKind: ContentKind;
   readonly publication: { readonly revision: RevisionRef; readonly version: number; readonly url: string } | null;
   readonly history: { readonly entries: readonly RevisionEntry[]; readonly before: number | null; readonly olderBefore: number | null };
   readonly choices: readonly RevisionRef[];
