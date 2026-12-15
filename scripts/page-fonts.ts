@@ -1,4 +1,4 @@
-// Writes packages/artifacts/src/page/fonts.ts, the faces a page embeds: the four Document families from skills/artifacts-design/fonts, and the page-only families from packages/artifacts/fonts, kept out of the skill so it does not ship them.
+// Writes packages/artifacts/src/page/fonts.ts, the faces a page embeds: the five Document families from skills/artifacts-design/fonts, and the page-only families from packages/artifacts/fonts, kept out of the skill so it does not ship them.
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 
@@ -11,8 +11,8 @@ const faces = [
   { family: 'JetBrains Mono', style: 'normal', weight: '400 700', directory: skillFonts, file: 'jetbrains-mono.woff2' },
   { family: 'Newsreader', style: 'normal', weight: '400 700', directory: skillFonts, file: 'newsreader.woff2' },
   { family: 'Newsreader', style: 'italic', weight: '400 700', directory: skillFonts, file: 'newsreader-italic.woff2' },
-  { family: 'Inter', style: 'normal', weight: '400 700', directory: packageFonts, file: 'inter.woff2' },
-  { family: 'Inter', style: 'italic', weight: '400 700', directory: packageFonts, file: 'inter-italic.woff2' },
+  { family: 'Inter', style: 'normal', weight: '400 700', directory: skillFonts, file: 'inter.woff2' },
+  { family: 'Inter', style: 'italic', weight: '400 700', directory: skillFonts, file: 'inter-italic.woff2' },
   { family: 'Space Grotesk', style: 'normal', weight: '400 700', directory: packageFonts, file: 'space-grotesk.woff2' },
   { family: 'Fraunces', style: 'normal', weight: '400 700', directory: packageFonts, file: 'fraunces.woff2' },
   { family: 'Instrument Serif', style: 'normal', weight: '400', directory: packageFonts, file: 'instrument-serif.woff2' },

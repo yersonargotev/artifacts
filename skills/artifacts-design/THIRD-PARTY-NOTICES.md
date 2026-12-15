@@ -152,7 +152,7 @@ SOFTWARE.
 
 ## Bundled fonts
 
-The files in [fonts](fonts) are Latin subsets of four font families. Each is licensed under the SIL Open Font License, Version 1.1, without a Reserved Font Name, as checked in its upstream repository on 2026-12-13. The copyright lines and the complete license text are in [fonts/OFL.txt](fonts/OFL.txt). `scripts/embed-fonts.mjs` embeds them in Documents. The platform also embeds them in pages and Markdown, with the families that only pages use, whose files and notices are in `packages/artifacts` of the Artifacts repository and do not ship with this skill.
+The files in [fonts](fonts) are Latin subsets of five font families. Each is licensed under the SIL Open Font License, Version 1.1, without a Reserved Font Name, as checked in its upstream repository on 2026-12-13. The copyright lines and the complete license text are in [fonts/OFL.txt](fonts/OFL.txt). `scripts/embed-fonts.mjs` embeds them in Documents. The platform also embeds them in pages and Markdown, with the families that only pages use, whose files and notices are in `packages/artifacts` of the Artifacts repository and do not ship with this skill.
 
 | Family | Files | Upstream repository | Source of the files |
 | --- | --- | --- | --- |
@@ -160,3 +160,6 @@ The files in [fonts](fonts) are Latin subsets of four font families. Each is lic
 | Public Sans | `public-sans.woff2`, `public-sans-italic.woff2` | [uswds/public-sans](https://github.com/uswds/public-sans) | Google Fonts, served on 2026-10-17 |
 | JetBrains Mono | `jetbrains-mono.woff2` | [JetBrains/JetBrainsMono](https://github.com/JetBrains/JetBrainsMono) | Google Fonts, served on 2026-10-17 |
 | Newsreader | `newsreader.woff2`, `newsreader-italic.woff2` | [productiontype/Newsreader](https://github.com/productiontype/Newsreader) | Google Fonts, served on 2026-10-17 |
+| Inter | `inter.woff2`, `inter-italic.woff2` | [rsms/inter](https://github.com/rsms/inter) | google/fonts, weights 400 to 700 at optical size 14 |
+
+The Inter files come from the TTFs in [google/fonts](https://github.com/google/fonts) at commit `97b86ff6f36da243cc5de16185f9e82eebec2970`. fontTools 4.69.1 `varLib.instancer` limited their axes as listed, and `pyftsubset` kept the Google Fonts Latin range (U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD) and the `tnum`, `lnum`, `pnum`, and `case` features, dropped hinting, and wrote WOFF2.
