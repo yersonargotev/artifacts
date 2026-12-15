@@ -3,8 +3,10 @@ import node from '@astrojs/node';
 import cloudflare from '@astrojs/cloudflare';
 import react from '@astrojs/react';
 import tailwindcss from '@tailwindcss/vite';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { viewTransitionGuard } from './src/view-transition-guard.ts';
 
 const worker = process.env.ARTIFACTS_BUILD_TARGET === 'worker';
 const manifest = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
@@ -25,7 +27,7 @@ export default defineConfig({
   security: {
     csp: {
       directives: ["default-src 'self'", "frame-src 'self'", "connect-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'"],
-      scriptDirective: { resources: ["'self'", { resource: "'none'", kind: 'attribute' }] },
+      scriptDirective: { resources: ["'self'", { resource: "'none'", kind: 'attribute' }], hashes: [`sha256-${createHash('sha256').update(viewTransitionGuard).digest('base64')}`] },
       styleDirective: { resources: ["'self'", "'unsafe-inline'"] },
     },
   },

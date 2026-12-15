@@ -143,6 +143,15 @@ try {
       await capture(`${tab}-${width}`);
     }
   }
+  // Chrome clears the previous page 4 s after a commit and, if the new page has not been revealed yet, skips its incoming view transition.
+  await page.addInitScript(() => addEventListener('pagereveal', (event) => { document.documentElement.dataset.reveal = event.viewTransition ? 'transition' : 'none'; }));
+  await page.route(/\.css$/, async (route) => { await new Promise((done) => setTimeout(done, 4_500)); await route.continue(); });
+  await Promise.all([page.waitForURL((current) => current.searchParams.get('tab') === 'files'), page.locator('.detail-tabs').getByRole('link', { name: 'Archivos' }).press('Enter')]);
+  await page.locator('#files').waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.reveal), 'none', 'Chrome skips the transition into a page held unrevealed past 4 s');
+  await page.unroute(/\.css$/);
+  await Promise.all([page.waitForURL((current) => !current.searchParams.has('tab')), page.locator('.detail-tabs').getByRole('link', { name: 'Vista previa', exact: true }).press('Enter')]);
+  await page.locator('.preview').waitFor();
   browsing = false;
   assert.deepEqual(browsingRequests, []);
   assert.deepEqual(errors, []);
