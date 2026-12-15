@@ -51,7 +51,7 @@ async function storeFixture(options: Parameters<typeof fixture>[0] = {}) {
   return { ...app, actor, store: createArtifactStore(app.db, { access: app.config.access, publishOrigin: 'https://published.example.test' }) };
 }
 
-test('every theme and each of its accents keeps text at 4.5:1 and interface marks at 3:1, in light and in dark', () => {
+test('every theme and each of its accents keeps text at 4.5:1 and interface marks at 3:1, in light and in dark, solid fills included', () => {
   const failures: string[] = [];
   for (const { name, accents } of pageThemes) {
     for (const accent of accents) {
@@ -70,6 +70,12 @@ test('every theme and each of its accents keeps text at 4.5:1 and interface mark
           for (const text of ['fg', 'muted', `${tone}-ink`] as const) check(colors[text], colors[`${tone}-soft`], 4.5, `${text} on ${tone}-soft`);
         }
         check(colors['on-accent'], colors['accent-ink'], 4.5, 'on-accent on accent-ink');
+        for (const tone of ['accent', 'ok', 'warn', 'bad', 'neutral'] as const) {
+          check(colors['on-solid'], colors[`${tone}-solid`], 4.5, `on-solid on ${tone}-solid`);
+          // In dark a solid fill stays a dark fill under light text; in light it is the tone's ink under the page color, as before.
+          if (appearance === 'dark') { if (ratio(colors[`${tone}-solid`], '#000000') >= ratio(colors['on-solid'], '#000000')) failures.push(`${name} ${accent} dark: ${tone}-solid is not darker than its text`); }
+          else if (colors[`${tone}-solid`] !== (tone === 'neutral' ? colors.fg : colors[`${tone}-ink`]) || colors['on-solid'] !== colors.page) failures.push(`${name} ${accent} light: the ${tone} solid fill is not the tone's ink under the page color`);
+        }
         const subtle = [...(['page', 'surface', 'sunken'] as const).map((background) => [`neutral-soft over ${background}`, composite(colors['neutral-soft'], colors[background])] as const), ...(['accent', 'ok', 'warn', 'bad'] as const).map((tone) => [`${tone}-soft`, colors[`${tone}-soft`]] as const)];
         for (const [name, surface] of subtle) {
           for (const ring of ['muted', 'accent-ink', 'ok-ink', 'warn-ink', 'bad-ink'] as const) check(colors[ring], surface, 3, `the ${ring} ring of a pill on its page fill against a subtle ${name} surface`);        }
