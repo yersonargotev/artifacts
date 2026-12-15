@@ -3,11 +3,15 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { eq } from 'drizzle-orm';
 import { strFromU8, unzipSync } from 'fflate';
 import { chromium, type BrowserContext, type Frame, type Page } from 'playwright';
 import { markdownPolicy, markdownPreviewSandbox, supportsInteractiveHtml } from '../apps/publication/src/document.ts';
-import { defaultDirection, palette } from '../packages/artifacts/src/page/index.ts';
+import { defaultTheme, palette, themePalette } from '../packages/artifacts/src/page/index.ts';
+import { revisionMetadata } from '../packages/artifacts/src/revision.ts';
 import type { Direction, Snapshot } from '../packages/contracts/src/index.ts';
+import { canonicalJson, sha256 } from '../packages/contracts/src/serialization.ts';
+import { artifact, artifactRevision } from '../packages/db/src/schema.ts';
 import { grant } from './helpers.ts';
 import { restCliFixture } from './rest-cli-fixture.ts';
 
@@ -37,7 +41,7 @@ const page: Snapshot = {
 <ul><li>Llevar efectivo.</li><li>Subir temprano a la piedra.</li></ul>
 <details><summary>Ver el itinerario</summary><ol><li>Salida a las seis.</li><li>Regreso a las ocho.</li></ol></details>
 <p>Más en <a href="https://example.com/guatape">la guía</a> y en <a href="#gastos">los gastos</a>.</p>
-<footer><p>Fuente: recibos del viaje.</p></footer>`, direction: defaultDirection },
+<footer><p>Fuente: recibos del viaje.</p></footer>` },
   files: [{ path: 'images/chart.svg', mediaType: 'image/svg+xml', encoding: 'utf8', data: chart }],
 };
 
@@ -45,7 +49,7 @@ const agents = { chrome: undefined, inert: 'Mozilla/5.0 (Macintosh; Intel Mac OS
 const themes = ['light', 'dark'] as const;
 const widths = [375, 1280] as const;
 const rgb = (hex: string) => `rgb(${[1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16)).join(', ')})`;
-const backgrounds = { light: rgb(palette(defaultDirection, 'light').page), dark: rgb(palette(defaultDirection, 'dark').page) };
+const backgrounds = { light: rgb(themePalette(defaultTheme.name, 'blue', 'light').page), dark: rgb(themePalette(defaultTheme.name, 'blue', 'dark').page) };
 
 /** Runs in the page frame: what a reader sees, and the lowest contrast of each kind of text against the surface it sits on. */
 function inspect() {
@@ -87,8 +91,8 @@ type Seen = ReturnType<typeof inspect>;
 
 function assertReadable(seen: Seen, theme: typeof themes[number], label: string) {
   assert.equal(seen.background, backgrounds[theme], `${label} paints the ${theme} background`);
-  assert.match(seen.heading, /^"?Bricolage Grotesque"?/, `${label} sets headings in the display face`);
-  for (const face of ['Bricolage Grotesque normal', 'Public Sans normal', 'JetBrains Mono normal']) assert(seen.fonts.includes(`${face} loaded`), `${label} loads ${face}`);
+  assert.match(seen.heading, /^"?Inter"?/, `${label} sets headings in the theme's display face`);
+  for (const face of ['Inter normal', 'JetBrains Mono normal']) assert(seen.fonts.includes(`${face} loaded`), `${label} loads ${face}`);
   assert.deepEqual(seen.fonts.filter((face) => face.endsWith(' error')), [], `${label} loads every face it embeds without error`);
   assert.deepEqual(seen.images, [640], `${label} shows the attached image`);
   assert.equal(seen.scripts, 0, `${label} runs no script`);
@@ -215,7 +219,12 @@ try {
   checks.push(`the exported ZIP's index.html equals the publication's document byte for byte, opens offline from file:// with no request, and renders readable in light and dark (designVersion ${manifest.rendered.designVersion})`);
 
   const contrasting: Direction = { ground: 'band', accent: 'magenta', type: 'literary', shape: 'soft' };
-  const other: { artifactId: string; headRevisionId: string } = await mcp('artifacts_create', { requestId: randomUUID(), snapshot: { ...page, content: { ...page.content, direction: contrasting } }, project: 'Viajes' });
+  // A write can no longer set a direction, so the page that kept one from before themes is stored as its head directly.
+  const plain: { artifactId: string; headRevisionId: string } = await mcp('artifacts_create', { requestId: randomUUID(), snapshot: page, project: 'Viajes' });
+  const directed: Snapshot = { ...page, content: { ...page.content, direction: contrasting } };
+  const other = { artifactId: plain.artifactId, headRevisionId: randomUUID() };
+  await app.db.insert(artifactRevision).values({ id: other.headRevisionId, artifactId: other.artifactId, parentRevisionId: plain.headRevisionId, sequence: 2, authorUserId: app.ownerId, authorClientId: 'page-proof', createdAt: new Date(), sha256: await sha256(canonicalJson(directed)), ...revisionMetadata(directed), snapshot: canonicalJson(directed) });
+  await app.db.update(artifact).set({ headRevisionId: other.headRevisionId }).where(eq(artifact.id, other.artifactId));
   await mcp('artifacts_publish', { requestId: randomUUID(), artifactId: other.artifactId, revisionId: other.headRevisionId, expectedPublicationVersion: 0 });
   const otherUrl: string = (await mcp('artifacts_read', { artifactId: other.artifactId, response: 'compact' })).publication.url;
   const differences: Record<string, number> = {};
@@ -239,9 +248,9 @@ try {
       const [first, second] = looks;
       assert.equal(first!.background, backgrounds[theme]);
       assert.equal(second!.background, rgb(palette(contrasting, theme).page));
-      for (const key of ['heading', 'box', 'link', 'header'] as const) assert.notEqual(first![key], second![key], `${theme} ${width}: the two directions differ in ${key}`);
+      for (const key of ['heading', 'box', 'link', 'header'] as const) assert.notEqual(first![key], second![key], `${theme} ${width}: the theme and the direction differ in ${key}`);
       assert.match(second!.heading, /^"?Fraunces"?/);
-      assert(second!.fonts.includes('Fraunces normal loaded') && second!.fonts.includes('Literata normal loaded') && !second!.fonts.some((face) => face.startsWith('Bricolage')), 'the contrasting page embeds only its own faces');
+      assert(second!.fonts.includes('Fraunces normal loaded') && second!.fonts.includes('Literata normal loaded') && !second!.fonts.some((face) => face.startsWith('Inter')), 'the contrasting page embeds only its own faces');
       await view.goto('about:blank');
       differences[`${theme} ${width}`] = await view.evaluate(async (sources) => {
         const pixels = await Promise.all(sources.map(async (source) => {
@@ -258,12 +267,12 @@ try {
         for (let index = 0; index < left.length; index += 4) if (Math.abs(left[index]! - right[index]!) + Math.abs(left[index + 1]! - right[index + 1]!) + Math.abs(left[index + 2]! - right[index + 2]!) > 30) changed++;
         return Math.round((changed / (left.length / 4)) * 1000) / 1000;
       }, shots.map((shot) => `data:image/png;base64,${shot.toString('base64')}`));
-      assert(differences[`${theme} ${width}`]! > 0.1, `${theme} ${width}: the two directions differ in ${differences[`${theme} ${width}`]} of the pixels`);
+      assert(differences[`${theme} ${width}`]! > 0.1, `${theme} ${width}: the theme and the direction differ in ${differences[`${theme} ${width}`]} of the pixels`);
       await context.close();
       context = undefined;
     }
   }
-  checks.push(`two pages with the default and a contrasting direction differ in heading face, box shape, link color and header band, keep text contrast of at least 4.5, and differ in this share of pixels: ${JSON.stringify(differences)}`);
+  checks.push(`a page in the default theme and one with a stored contrasting direction differ in heading face, box shape, link color and header band, keep text contrast of at least 4.5, and differ in this share of pixels: ${JSON.stringify(differences)}`);
 
   await writeFile(join(evidence, 'observations.json'), JSON.stringify(observations, null, 2));
   await writeFile(join(evidence, 'checks.json'), JSON.stringify(checks, null, 2));

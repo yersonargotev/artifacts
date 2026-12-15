@@ -426,7 +426,7 @@ test('MCP artifact tools use verified OAuth identity and individual operation sc
     const annotations = (name: string) => listed(name).annotations;
     assert.deepEqual(annotations('artifacts_move'), { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
     assert.deepEqual(annotations('artifacts_edit'), annotations('artifacts_update'));
-    assert.deepEqual(Object.keys(listed('artifacts_edit').inputSchema.properties).sort(), ['artifactId', 'direction', 'edits', 'expectedRevisionId', 'metadata', 'project', 'requestId', 'response', 'slug']);
+    assert.deepEqual(Object.keys(listed('artifacts_edit').inputSchema.properties).sort(), ['artifactId', 'direction', 'edits', 'expectedRevisionId', 'metadata', 'project', 'requestId', 'response', 'slug', 'theme']);
     assert.deepEqual(listed('artifacts_edit').inputSchema.required, ['requestId', 'expectedRevisionId']);
     assert.deepEqual(listed('artifacts_edit').inputSchema.properties.edits.items.required, ['old', 'new']);
     assert.deepEqual(annotations('projects_list'), { readOnlyHint: true, destructiveHint: false, openWorldHint: false });

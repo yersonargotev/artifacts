@@ -112,7 +112,7 @@ console.log(lean.revision.snapshot.content.text, full.revision.snapshot.files.ma
 `);
   await run(process.execPath, [join(root, 'node_modules/typescript/bin/tsc'), '--noEmit', '--strict', '--skipLibCheck', '--module', 'NodeNext', '--moduleResolution', 'NodeNext', '--target', 'ES2024', 'consumer.ts'], clientDirectory);
   const serverDirectory = await mkdtemp(join(directory, 'server-'));
-  await install(serverDirectory, ['contracts', 'config', 'db', 'artifacts', 'rest', 'client', 'cli']);
+  await install(serverDirectory, ['contracts', 'config', 'db', 'palette', 'artifacts', 'rest', 'client', 'cli']);
   const serverGraph = dependencies(JSON.parse(await run('npm', ['ls', '--json', '--all'], serverDirectory)));
   assert.equal(serverGraph.includes('tsx'), false);
   const configFile = join(serverDirectory, 'fixture.json');
@@ -194,7 +194,7 @@ console.log('Packed store and REST map store errors, real notify, quota, immutab
     const portable = await readInventory(join(portableOutput, 'manifest.json'));
     assert.equal(portable.profile, undefined);
     const originalServer = await mkdtemp(join(directory, 'portable-server-'));
-    await install(originalServer, ['contracts', 'config', 'db', 'artifacts', 'rest', 'client', 'cli'], portable, portableOutput);
+    await install(originalServer, ['contracts', 'config', 'db', 'palette', 'artifacts', 'rest', 'client', 'cli'], portable, portableOutput);
     await prepareInstalledApi(originalServer);
     let rejected = '';
     try { await run(process.execPath, ['--test', '--test-name-pattern=real auth failure', 'proof/invitation-concurrency.test.mjs'], originalServer); }

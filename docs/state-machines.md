@@ -23,7 +23,7 @@ Invariants:
 - Sequences are dense per artifact: 1, 2, …, n. The `artifact_revision_sequence_idx` unique index rejects a second revision with the same sequence.
 - The head and the parent of each revision belong to the same artifact (composite foreign keys `artifact_head_membership_fk` and `artifact_parent_membership_fk`, deferred).
 - The head is the revision with the highest sequence. Only create, update, edit, and batch write revisions, and each one moves the head in the same commit. Update and edit share one write path (`commitHead`).
-- A page or Markdown revision carries the direction its write named, or else its parent's, and none when its page or Markdown parent had none. Only a create, or an update that turns another kind into a page or Markdown, deals a new one (`restore.ts` `restoreSnapshot`).
+- A page or Markdown revision carries the theme its write named. A write without a theme keeps its page or Markdown parent's theme, or the direction that parent stored, and neither when the parent had neither. A create, or an update that turns another kind into a page or Markdown, stores `{ name: 'catppuccin' }` when it names no theme. A write with a theme drops the parent's direction, and a write that sends `direction` fails with `invalid_input` and writes nothing (`restore.ts` `restoreSnapshot`).
 - The search row mirrors the head snapshot. A trigger deletes it with the artifact (migration `0006`).
 
 | From | Event | Guard | To | Code |

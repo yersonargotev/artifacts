@@ -297,7 +297,7 @@ export function createArtifactStore(db: Database, options: { publishOrigin: stri
           replay(db, actor.userId, input.requestId, payloadHash, batchResultSchema),
           ownedProjects(db, actor.userId),
           ids.length || slugs.length
-            // Only an edit, or an update with markers, elided files or a page or Markdown without a direction, needs the head snapshot, so any other batch leaves the column unread.
+            // Only an edit, or an update with markers, elided files or a page or Markdown without a theme, needs the head snapshot, so any other batch leaves the column unread.
             ? db.select({ artifactId: artifact.id, project: artifact.project, slug: artifact.slug, headRevisionId: artifact.headRevisionId, sequence: artifactRevision.sequence, snapshot: heads ? artifactRevision.snapshot : sql<string>`''` }).from(artifact)
               .innerJoin(artifactRevision, and(eq(artifactRevision.artifactId, artifact.id), eq(artifactRevision.id, artifact.headRevisionId)))
               // A move that keeps its slug checks the destination under the slug that its artifact already holds.
@@ -560,7 +560,7 @@ export function createArtifactStore(db: Database, options: { publishOrigin: stri
       const extension = { html: 'html', markdown: 'md', text: 'txt', design: 'json', page: 'page.html' }[snapshot.content.kind];
       // A page renders with the current design, so its export carries the page as baked today and names that design.
       const page = snapshot.content.kind === 'page';
-      const manifest = { formatVersion: 1, artifactId: document.artifactId, ownerId: document.ownerId, revision: revisionMetadata, metadata: snapshot.metadata, content: { kind: snapshot.content.kind, path: `content.${extension}`, ...(snapshot.content.direction ? { direction: snapshot.content.direction } : {}) }, ...(page ? { rendered: { path: 'index.html', designVersion } } : {}), files: fileManifest };
+      const manifest = { formatVersion: 1, artifactId: document.artifactId, ownerId: document.ownerId, revision: revisionMetadata, metadata: snapshot.metadata, content: { kind: snapshot.content.kind, path: `content.${extension}`, ...(snapshot.content.theme ? { theme: snapshot.content.theme } : {}), ...(snapshot.content.direction ? { direction: snapshot.content.direction } : {}) }, ...(page ? { rendered: { path: 'index.html', designVersion } } : {}), files: fileManifest };
       const archive: Zippable = {
         'artifact.json': new TextEncoder().encode(`${canonicalJson(manifest)}\n`),
         [`content.${extension}`]: new TextEncoder().encode(snapshot.content.text),

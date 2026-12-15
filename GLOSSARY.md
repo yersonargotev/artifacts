@@ -9,12 +9,16 @@ A retained, versioned piece of content owned by one person, with an immutable hi
 _Avoid_: File, note, doc
 
 **Page**:
-An artifact whose content is the value and whose look comes from the platform, so it follows the platform's current design, shaped by its direction.
+An artifact whose content is the value and whose look comes from the platform, so it follows the platform's current design, shaped by its theme.
 _Avoid_: Wiki entry, note
 
+**Theme**:
+The named look of a page or Markdown, `catppuccin` by default, with an accent and a shape that it validates. The platform turns it into colors, fonts and shapes in both appearances.
+_Avoid_: Direction, style, skin
+
 **Direction**:
-The few choices that give a page its own look: a ground, an accent, a type pairing and a shape. The platform turns them into the page's colors, type and components.
-_Avoid_: Theme (the owner's light or dark choice), style, skin
+The legacy read format of a page's look: a ground, an accent, a type pairing and a shape. Pages written between #324 and themes stored one. It still renders, and no write takes it.
+_Avoid_: Theme
 
 **Document**:
 An artifact that carries its own look inside its content, so each revision renders the same forever.
@@ -34,9 +38,9 @@ _Avoid_: Library list, feed
 The part of read mode that shows one artifact's document with its status, revision and actions.
 _Avoid_: Viewer, preview pane
 
-**Theme**:
+**Appearance**:
 The light or dark look the owner picks in the panel. Documents shown in the panel take it, and pages outside the panel take the device's appearance.
-_Avoid_: Dark mode, light mode (a mode is read mode), color scheme
+_Avoid_: Theme (a page's named look), dark mode, light mode (a mode is read mode), color scheme
 
 **Preview grant**:
 A short-lived, single-use permission to read one revision of an artifact on the publication origin.

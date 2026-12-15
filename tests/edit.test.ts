@@ -54,7 +54,7 @@ test('the edit schema rejects empty or unchanged replacements, a missing change,
   for (const [input, message] of [
     [{ ...base, edits: [{ old: '', new: 'x' }] }, /old must not be empty/],
     [{ ...base, edits: [{ old: 'x', new: 'x' }] }, /new must differ from old/],
-    [{ ...base, edits: [] }, /at least one edit, a metadata change or a direction/],
+    [{ ...base, edits: [] }, /at least one edit, a metadata change or a theme/],
     [{ ...base, project: 'Wiki', edits: [{ old: 'a', new: 'b' }] }, /exactly one of artifactId or slug/],
     [{ ...base, edits: [{ old: 'a', new: 'b' }], snapshot: report }, /Unrecognized key/],
   ] as const) assert.throws(() => editSchema.parse(input), message);

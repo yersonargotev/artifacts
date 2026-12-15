@@ -2,6 +2,8 @@
 
 Status: accepted, 2026-12-13. Spec [#317](https://github.com/yersonargotev/artifacts/issues/317), tickets [#318](https://github.com/yersonargotev/artifacts/issues/318), [#319](https://github.com/yersonargotev/artifacts/issues/319), [#320](https://github.com/yersonargotev/artifacts/issues/320), [#321](https://github.com/yersonargotev/artifacts/issues/321), [#322](https://github.com/yersonargotev/artifacts/issues/322), [#323](https://github.com/yersonargotev/artifacts/issues/323).
 
+Partly superseded on 2026-12-14 by [Page themes](page-themes.md). A page now takes a named theme, Catppuccin by default, instead of a dealt direction, and that decision accepts the closed catalog of named themes rejected below. Stored directions still render as before. The rest of this decision stands.
+
 ## Problem
 
 On 2026-12-13 the owner's artifacts were measured: 122 of 126 were HTML Documents. The median document was 202 KB. 171 KB of that was one of two identical embedded font sets, and 13.5 KB was CSS, often byte-identical across documents. Visible text was about 5.5 KB. Reading the median document cost about 77,000 tokens, of which about 68,000 were fonts. An MCP update resent the whole snapshot, fonts included, because the server accepted only complete snapshots. And because every document carried its own look, a better design never reached existing artifacts.

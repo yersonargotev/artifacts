@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
-import { batchSchema, createSchema, editChangeSchema, editSchema, listSharesSchema, moveSchema, publishSchema, shareSchema, unshareSchema, updateSchema } from '@yargote/artifacts-contracts';
+import { batchSchema, createSchema, editChangeSchema, editSchema, listSharesSchema, moveSchema, pageThemes, publishSchema, shareSchema, unshareSchema, updateSchema } from '@yargote/artifacts-contracts';
 import { createArtifactHttpClient, HttpError } from '@yargote/artifacts-client';
 import { accessToken, login, logout, serverResource } from './auth.ts';
 import { CredentialStore } from './credentials.ts';
@@ -29,6 +29,7 @@ Commands:
   skills get --all [--full]
   skills path [NAME]
   skills install [NAME] [--agent claude] [--global] [--force]
+  themes
   login [--no-browser]
   logout
   whoami
@@ -66,14 +67,20 @@ batch JSON.
 Edit is the normal way to revise an artifact. The server applies exact
 replacements to the head content, so the CLI never sends the whole snapshot.
 The --edits file holds { "edits": [{ "old", "new", "all"? }], "metadata"?,
-"direction"? }.
+"theme"? }.
 Each old must appear exactly once in the text at that point, or at least once
 with all: true, which replaces every occurrence. Replacements apply in order,
 and if one fails nothing is written: the error is edit_mismatch with editIndex,
 reason not_found or ambiguous, and count. Replacements see the text a lean read
 shows, so old and new may carry its markers. Metadata changes title, description,
-or custom and keeps the fields it leaves out. Use update to change files or
+or custom and keeps the fields it leaves out. Theme { "name", "accent"?,
+"shape"? } changes the look of a page or Markdown. Use update to change files or
 the content kind.
+A page or Markdown takes content.theme; a create without one gets the default
+theme, and a write without one keeps the previous look. A write that sends
+the legacy direction fails with invalid_input and names theme.
+Themes prints the page themes with their accents and shapes as JSON. It works
+offline without a server, login, or private state.
 Mutation request IDs default to a random UUID. Commands are retained before
 submission. Retry sends the exact retained command for the same server and owner.
 Projects group artifacts by name without regard to letter case. A project
@@ -142,6 +149,7 @@ export const commandOptions: Record<string, readonly string[]> = {
   share: ['email', 'notify', 'request-id'], shares: [], unshare: ['request-id'],
   export: ['revision', 'out'], move: ['project', 'no-project', 'slug', 'no-slug', 'request-id'], retry: [],
   skills: ['full', 'all', 'agent', 'global', 'force'],
+  themes: [],
 };
 
 async function jsonFile(path: string): Promise<unknown> {
@@ -199,6 +207,10 @@ async function main(): Promise<unknown> {
   if (!command || !Object.hasOwn(commandOptions, command)) throw new UsageError('Specify a command. Use artifacts --help for the reference.');
   for (const option of seen) if (!['server', 'state-dir', 'help', ...commandOptions[command]].includes(option)) throw new UsageError(`Option --${option} is not supported by ${command}`);
   if (command === 'skills') return runSkillsCommand(arguments_, values, seen);
+  if (command === 'themes') {
+    if (arguments_.length) throw new UsageError('themes does not accept positional arguments');
+    return { themes: pageThemes };
+  }
   const stateDir = resolve(values['state-dir'] ?? process.env.ARTIFACTS_STATE_DIR ?? join(homedir(), '.local', 'state', 'artifacts'));
   let resourceValue = values.server ?? process.env.ARTIFACTS_SERVER;
   if (resourceValue === undefined) {

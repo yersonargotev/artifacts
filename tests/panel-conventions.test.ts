@@ -3,7 +3,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { transform, type Selector } from 'lightningcss';
-import { colors, projectPalette, projectTones } from '../packages/palette/src/index.ts';
+import { colors, fonts, projectPalette, projectTones, radii, typeScale } from '../packages/palette/src/index.ts';
 import { themeColors, themes } from '../apps/dashboard/src/theme.ts';
 
 const sourceRoot = resolve('apps/dashboard/src');
@@ -24,6 +24,16 @@ test('the shared palette holds the color tokens that tokens.css declares for eac
     const shared = Object.fromEntries(Object.entries(colors[theme]).map(([name, value]) => [name.replace(/[A-Z]|\d+/g, (part) => `-${part.toLowerCase()}`), value]));
     assert.deepEqual(shared, declared, theme);
   }
+});
+
+test('the shared palette holds the type scale, radii and font families that tokens.css declares', async () => {
+  const tokens = await readFile(resolve(styleRoot, 'tokens.css'), 'utf8');
+  const root = tokens.match(/:root \{([^}]*)\}/)?.[1] ?? '';
+  const declared = (prefix: string) => Object.fromEntries([...root.matchAll(new RegExp(`--${prefix}-([a-z0-9]+):\\s*(\\d+)px;`, 'g'))].map(([, step, value]) => [step, Number(value)]));
+  assert.deepEqual(declared('text'), typeScale);
+  assert.deepEqual(declared('r'), radii);
+  assert.match(root, new RegExp(`--font-sans: '${fonts.sans} Variable',`));
+  assert.match(root, new RegExp(`--font-mono: '${fonts.mono} Variable',`));
 });
 
 test('project tones ignore letter case', () => {

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { pageComponents } from '../packages/contracts/src/page.ts';
-import { defaultDirection, directionStyle, pageDesign, renderPage, validatePage } from '../packages/artifacts/src/page/index.ts';
+import { defaultTheme, directionStyle, pageDesign, renderPage, specimenDirections, themeStyle, validatePage } from '../packages/artifacts/src/page/index.ts';
+import { themeRules } from '../packages/artifacts/src/page/design.ts';
 import { specimen } from '../packages/artifacts/src/page/specimen.ts';
 import { vocabulary } from '../packages/artifacts/src/page/vocabulary.ts';
 
@@ -120,18 +121,20 @@ test('a chart draws the same SVG from the same data, and different SVG from diff
   assert.equal(svgOf(body(charts.bar)), '<svg class="chart-marks" viewBox="0 0 100 96" preserveAspectRatio="none" width="100%" height="96" role="img" aria-label="Gasto por día"><title>Gasto por día</title><rect class="chart-track" x="0" y="7" width="100" height="18"></rect><rect class="chart-bar" x="7.34" y="7" width="92.66" height="18"></rect><rect class="chart-track" x="0" y="39" width="100" height="18"></rect><rect class="chart-bar" x="7.34" y="39" width="65.64" height="18"></rect><rect class="chart-track" x="0" y="71" width="100" height="18"></rect><rect class="chart-bar" x="0" y="71" width="7.34" height="18"></rect><path class="chart-axis" d="M7.34 0V96" vector-effect="non-scaling-stroke"></path></svg>');
 });
 
-test('a chart takes its colours from the direction tokens only', () => {
+test('a chart takes its colours from the theme tokens only', () => {
   const rules = pageDesign.stylesheet.split('\n').filter((rule) => /\.(chart|c[1-6])\b/.test(rule));
   assert.ok(rules.length > 10);
   for (const rule of rules) assert.doesNotMatch(rule, /#[0-9a-f]{3,8}\b|\b(rgba?|hsla?)\(/i, rule);
   for (const source of Object.values(charts)) assert.doesNotMatch(svgOf(body(source)), /fill=|stroke=|style=/);
 });
 
-test('the stylesheet paints only with colors the direction derives', () => {
-  const set = new Set([...`${directionStyle(defaultDirection).css}\n${pageDesign.stylesheet}`.matchAll(/(--[\w-]+):/g)].map(([, name]) => name));
-  const read = new Set([...pageDesign.stylesheet.matchAll(/var\((--[\w-]+)\)/g)].map(([, name]) => name));
-  assert.deepEqual([...read].filter((name) => !set.has(name)), [], 'every custom property the stylesheet reads is set');
-  assert.doesNotMatch(pageDesign.stylesheet, /#[0-9a-f]{3,8}\b|\b(rgba?|hsla?|oklch|oklab)\(/i);
+test('the stylesheet paints only with colors the theme or the direction derives', () => {
+  for (const [look, css, stylesheet] of [['theme', themeStyle(defaultTheme).css, `${pageDesign.stylesheet}\n${themeRules}`], ['direction', directionStyle(specimenDirections[0]!).css, pageDesign.stylesheet]] as const) {
+    const set = new Set([...`${css}\n${stylesheet}`.matchAll(/(--[\w-]+):/g)].map(([, name]) => name));
+    const read = new Set([...stylesheet.matchAll(/var\((--[\w-]+)\)/g)].map(([, name]) => name));
+    assert.deepEqual([...read].filter((name) => !set.has(name)), [], `every custom property the stylesheet reads is set by the ${look}`);
+    assert.doesNotMatch(stylesheet, /#[0-9a-f]{3,8}\b|\b(rgba?|hsla?|oklch|oklab)\(/i);
+  }
 });
 
 test('a chart rejects data it cannot draw with a precise message', () => {

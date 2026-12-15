@@ -14,7 +14,9 @@ export function editSnapshot(snapshot: Snapshot, change: EditChange, index?: num
   const at = index === undefined ? {} : { index };
   const edited = applyEdits(elideDataUris(snapshot.content.text), change.edits);
   if (!edited.ok) throw new ArtifactError('edit_mismatch', `Edit ${edited.index} matched ${edited.count === 0 ? 'nothing' : `${edited.count} times; add context to old or set all`}`, { ...at, editIndex: edited.index, reason: edited.reason, count: edited.count });
-  const next = leanSnapshotSchema.safeParse({ metadata: { ...snapshot.metadata, ...change.metadata }, content: { ...snapshot.content, text: edited.text, ...(change.direction ? { direction: change.direction } : {}) }, files: snapshot.files });
+  const { direction, ...content } = snapshot.content;
+  const look = change.theme ? { theme: change.theme } : direction ? { direction } : {};
+  const next = leanSnapshotSchema.safeParse({ metadata: { ...snapshot.metadata, ...change.metadata }, content: { ...content, text: edited.text, ...look }, files: snapshot.files });
   if (!next.success) throw new z.ZodError(next.error.issues.map((issue) => ({ ...issue, path: [...(index === undefined ? [] : ['operations', index]), ...issue.path] })));
   return next.data;
 }

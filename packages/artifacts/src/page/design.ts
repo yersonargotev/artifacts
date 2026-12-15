@@ -1,19 +1,21 @@
-import { accents, grounds, shapes, typePairings, type Direction } from '@yargote/artifacts-contracts';
+import { accents, grounds, pageThemes, shapes, type Direction, type Snapshot, type Theme } from '@yargote/artifacts-contracts';
 import { pagePaints } from '@yargote/artifacts-contracts/page';
 import { sha256Hex } from '@yargote/artifacts-contracts/serialization';
+import { typeScale } from '@artifacts/palette';
 import { darkRule } from '../panel/theme.ts';
 import { fontFaces } from './fonts.ts';
-import { palette, paletteTokens, type PageTheme } from './palette.ts';
+import { palette, paletteTokens, themePalette, type PageTheme, type Palette } from './palette.ts';
+import { themeLooks } from './themes.ts';
 
 export type FontFace = { readonly family: string; readonly style: string; readonly weight: string; readonly sha256: string; readonly woff2: string };
 export type PageDesign = { readonly stylesheet: string; readonly faces: readonly FontFace[] };
 
-/** The look of a page or Markdown revision that was written before directions existed. */
-export const defaultDirection: Direction = { ground: 'cool', accent: 'blue', type: 'grotesque', shape: 'bordered' };
+/** The look of a page or Markdown that stores neither a theme nor a direction, and of every new one that names no theme. */
+export const defaultTheme: Theme = { name: 'catppuccin' };
 
 /** A handful of directions that together show the range, for the specimen page. */
 export const specimenDirections: readonly Direction[] = [
-  defaultDirection,
+  { ground: 'cool', accent: 'blue', type: 'grotesque', shape: 'bordered' },
   { ground: 'warm', accent: 'copper', type: 'literary', shape: 'soft' },
   { ground: 'white', accent: 'ink', type: 'technical', shape: 'hairline' },
   { ground: 'tinted', accent: 'teal', type: 'modern', shape: 'filled' },
@@ -22,14 +24,6 @@ export const specimenDirections: readonly Direction[] = [
   { ground: 'warm', accent: 'olive', type: 'book', shape: 'hairline' },
   { ground: 'tinted', accent: 'violet', type: 'plain', shape: 'soft' },
 ];
-
-const random = (size: number) => crypto.getRandomValues(new Uint32Array(1))[0]! % size;
-
-/** Deals each axis uniformly and independently, so every combination is equally likely. */
-export function dealDirection(next = random): Direction {
-  const pick = <T>(values: readonly T[]) => values[next(values.length)]!;
-  return { ground: pick(grounds), accent: pick(accents), type: pick(typePairings), shape: pick(shapes) };
-}
 
 const families = {
   'Bricolage Grotesque': '"Bricolage Grotesque","Avenir Next",system-ui,sans-serif',
@@ -59,25 +53,63 @@ const pairings: Record<Direction['type'], Pairing> = {
   plain: { display: 'Public Sans', body: 'Public Sans', mono: 'JetBrains Mono', weight: 800, tracking: '-.02em', scale: 1, size: 15 },
 };
 
-// A box is a surface that sets content apart, such as a table or an expandable row. A rule separates sections.
-const shapeTokens: Record<Direction['shape'], string> = {
-  hairline: '--radius:0px;--box-bg:transparent;--box-solid:var(--page);--box-border:1px solid var(--line);--box-shadow:none;--box-pad:16px;--rule:1px solid var(--line)',
-  bordered: '--radius:6px;--box-bg:var(--surface);--box-solid:var(--surface);--box-border:1px solid var(--line);--box-shadow:none;--box-pad:16px;--rule:1px solid var(--line)',
-  filled: '--radius:10px;--box-bg:var(--sunken);--box-solid:var(--sunken);--box-border:1px solid transparent;--box-shadow:none;--box-pad:18px;--rule:1px solid var(--line)',
-  soft: '--radius:18px;--box-bg:var(--surface);--box-solid:var(--surface);--box-border:1px solid transparent;--box-shadow:0 1px 2px #0000000d,0 10px 28px #00000014;--box-pad:22px;--rule:1px solid var(--line)',
-  block: '--radius:0px;--box-bg:var(--surface);--box-solid:var(--surface);--box-border:2px solid var(--fg);--box-shadow:none;--box-pad:16px;--rule:2px solid var(--fg)',
-};
+type Shape = typeof shapes[number];
+type ShapeSize = { radius: number; pad: number };
 
-const colors = (direction: Direction, theme: PageTheme) => {
-  const values = palette(direction, theme);
-  return `${paletteTokens.map((token) => `--${token}:${values[token]}`).join(';')};color-scheme:${theme}`;
+// A box is a surface that sets content apart, such as a table or an expandable row. A rule separates sections.
+const shapeTokens: Record<Shape, (size: ShapeSize) => string> = {
+  hairline: ({ radius, pad }) => `--radius:${radius}px;--box-bg:transparent;--box-solid:var(--page);--box-border:1px solid var(--line);--box-shadow:none;--box-pad:${pad}px;--rule:1px solid var(--line)`,
+  bordered: ({ radius, pad }) => `--radius:${radius}px;--box-bg:var(--surface);--box-solid:var(--surface);--box-border:1px solid var(--line);--box-shadow:none;--box-pad:${pad}px;--rule:1px solid var(--line)`,
+  filled: ({ radius, pad }) => `--radius:${radius}px;--box-bg:var(--sunken);--box-solid:var(--sunken);--box-border:1px solid transparent;--box-shadow:none;--box-pad:${pad}px;--rule:1px solid var(--line)`,
+  soft: ({ radius, pad }) => `--radius:${radius}px;--box-bg:var(--surface);--box-solid:var(--surface);--box-border:1px solid transparent;--box-shadow:0 1px 2px #0000000d,0 10px 28px #00000014;--box-pad:${pad}px;--rule:1px solid var(--line)`,
+  block: ({ radius, pad }) => `--radius:${radius}px;--box-bg:var(--surface);--box-solid:var(--surface);--box-border:2px solid var(--fg);--box-shadow:none;--box-pad:${pad}px;--rule:2px solid var(--fg)`,
 };
+const directionShapes: Record<Shape, ShapeSize> = { hairline: { radius: 0, pad: 16 }, bordered: { radius: 6, pad: 16 }, filled: { radius: 10, pad: 18 }, soft: { radius: 18, pad: 22 }, block: { radius: 0, pad: 16 } };
+
+const declarations = (values: Palette, theme: PageTheme) => `${paletteTokens.map((token) => `--${token}:${values[token]}`).join(';')};color-scheme:${theme}`;
+const colors = (direction: Direction, theme: PageTheme) => declarations(palette(direction, theme), theme);
 
 /** The CSS custom properties a direction sets, in light by default and in dark under the dark rule, and the font families it uses. */
 export function directionStyle(direction: Direction): { css: string; families: ReadonlySet<string> } {
   const { display, body, mono, weight, tracking, scale, size } = pairings[direction.type];
   const type = `--f-display:${families[display]};--f-body:${families[body]};--f-mono:${families[mono]};--display-weight:${weight};--display-tracking:${tracking};--display-scale:${scale};--body-size:${size}px`;
-  return { css: `:root{${colors(direction, 'light')};${type};${shapeTokens[direction.shape]}}\n${darkRule(colors(direction, 'dark'))}`, families: new Set([display, body, mono]) };
+  return { css: `:root{${colors(direction, 'light')};${type};${shapeTokens[direction.shape](directionShapes[direction.shape])}}\n${darkRule(colors(direction, 'dark'))}`, families: new Set([display, body, mono]) };
+}
+
+const textSizes = Object.entries(typeScale).map(([step, size]) => `--text-${step}:${size}px`).join(';');
+
+/**
+ * The type of a theme on the panel's scale, following the shared stylesheet. That stylesheet already sets labels, captions and table text at sizes on the scale, so these rules move only what it sets elsewhere.
+ */
+export const themeRules = [
+  'h1{font-size:var(--text-2xl);line-height:1.2}',
+  'h2{font-size:var(--text-xl);line-height:1.3}',
+  'h3{font-size:var(--text-lg);line-height:1.4}',
+  'h4,h5,h6{font-size:var(--text-md)}',
+  '.stat>dd{font-size:var(--text-2xl)}',
+  'footer{font-size:var(--text-xs)}',
+  '.pill{font-size:var(--text-2xs)}',
+].join('\n');
+
+/** The CSS custom properties a theme sets, in light by default and in dark under the dark rule, with the panel's type scale, and the font families it uses. */
+export function themeStyle(theme: Theme): { css: string; families: ReadonlySet<string> } {
+  const entry = pageThemes.find(({ name }) => name === theme.name)!;
+  const accent = theme.accent ?? entry.accent;
+  const shape = theme.shape ?? entry.shape;
+  const look = themeLooks[theme.name];
+  const { display, body, mono, weight, tracking } = look.type;
+  const type = `--f-display:${families[display]};--f-body:${families[body]};--f-mono:${families[mono]};--display-weight:${weight};--display-tracking:${tracking};--display-scale:1;${textSizes};--body-size:var(--text-md)`;
+  const themeColors = (appearance: PageTheme) => declarations(themePalette(theme.name, accent, appearance), appearance);
+  return { css: `:root{${themeColors('light')};${type};${shapeTokens[shape](look.shapes[shape])}}\n${darkRule(themeColors('dark'))}`, families: new Set([display, body, mono]) };
+}
+
+/**
+ * The look of a page or Markdown: a stored direction renders exactly as it did before themes, with the band rule at `bandSelector` for the band ground, and anything else renders its theme, or the default theme, with the theme's type rules.
+ * `rules` follows the renderer's stylesheet.
+ */
+export function contentLook({ theme, direction }: Pick<Snapshot['content'], 'theme' | 'direction'>, bandSelector: string): { css: string; families: ReadonlySet<string>; rules: string } {
+  if (direction) return { ...directionStyle(direction), rules: direction.ground === 'band' ? bandRule(bandSelector) : '' };
+  return { ...themeStyle(theme ?? defaultTheme), rules: themeRules };
 }
 
 export const fontFaceRules = (faces: readonly FontFace[]) => faces.map(({ family, style, weight, woff2 }) => `@font-face{font-family:"${family}";font-style:${style};font-weight:${weight};font-display:swap;src:url(data:font/woff2;base64,${woff2}) format("woff2")}`).join('\n');
@@ -217,6 +249,11 @@ const stylesheet = [
 export const pageDesign: PageDesign = { stylesheet, faces: fontFaces };
 
 const everyDirectionStyle = grounds.flatMap((ground) => accents.map((accent) => directionStyle({ ground, accent, type: 'grotesque', shape: 'bordered' }).css));
+const everyThemeStyle = pageThemes.flatMap(({ name, accents: themeAccents, shapes: themeShapes }) => [
+  ...themeAccents.map((accent) => themeStyle({ name, accent }).css),
+  ...themeShapes.map((shape) => themeStyle({ name, shape }).css),
+]);
+const everyDirectionShape = shapes.map((shape) => shapeTokens[shape](directionShapes[shape]));
 
-/** Names the stylesheet, the palettes, type pairings, shapes and font faces every page renders with, so an export records which design baked it. */
-export const designVersion = sha256Hex(JSON.stringify([pageDesign.stylesheet, everyDirectionStyle, bandRule('.band'), pairings, shapeTokens, pageDesign.faces.map(({ family, style, weight, sha256 }) => [family, style, weight, sha256])])).slice(0, 12);
+/** Names the stylesheet, the palettes, type pairings, themes, shapes and font faces every page renders with, so an export records which design baked it. */
+export const designVersion = sha256Hex(JSON.stringify([pageDesign.stylesheet, everyDirectionStyle, everyThemeStyle, themeRules, bandRule('.band'), pairings, everyDirectionShape, themeLooks, pageDesign.faces.map(({ family, style, weight, sha256 }) => [family, style, weight, sha256])])).slice(0, 12);

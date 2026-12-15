@@ -131,13 +131,13 @@ try {
       }
     }
   }
-  assert.equal(new Set(looks.values()).size, looks.size, `each direction has its own page color, heading font, box shape and link color: ${JSON.stringify(Object.fromEntries(looks), null, 2)}`);
-  checks.push(`the specimen renders every component in ${specimens.length} directions, light and dark, at 375 and 1280 px, with no horizontal overflow, no script, text contrast of at least 4.5, every table figure whole or reachable by scrolling its table, legend swatches centered on their labels, a page color, heading font, box shape and link color of its own for each direction, ${charts.length} charts named for screen readers with their values as tables, and an expandable row that opens without a script`);
+  assert.equal(new Set(looks.values()).size, looks.size, `the theme and each direction have their own page color, heading font, box shape and link color: ${JSON.stringify(Object.fromEntries(looks), null, 2)}`);
+  checks.push(`the specimen renders every component in the default theme and ${specimens.length - 1} legacy directions, light and dark, at 375 and 1280 px, with no horizontal overflow, no script, text contrast of at least 4.5, every table figure whole or reachable by scrolling its table, legend swatches centered on their labels, a page color, heading font, box shape and link color of its own for each theme and direction, ${charts.length} charts named for screen readers with their values as tables, and an expandable row that opens without a script`);
 
   context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const index = await context.newPage();
   await index.goto(`${origin}/specimen`);
-  assert.equal(await index.locator('iframe').count(), specimens.length * themes.length, 'the index frames each direction in light and dark');
+  assert.equal(await index.locator('iframe').count(), specimens.length * themes.length, 'the index frames the theme and each direction in light and dark');
   await index.screenshot({ path: join(evidence, 'index-1280.png') });
   await context.close();
   context = undefined;
