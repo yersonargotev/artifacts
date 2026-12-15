@@ -1,4 +1,5 @@
 import { followFrameLinks } from '../../frame-links.ts';
+import { enterFullscreen } from '../../fullscreen.ts';
 
 const preview = document.querySelector<HTMLElement>('.preview-card');
 if (preview?.querySelector('iframe.preview')) {
@@ -13,13 +14,7 @@ if (preview?.querySelector('iframe.preview')) {
   followFrameLinks(() => [frame()], (url) => location.assign(url.href));
   const opener = preview.querySelector<HTMLButtonElement>('[data-preview-fullscreen]')!;
   opener.addEventListener('click', () => {
-    const target = frame();
-    // The frame takes the focus in fullscreen, and leaving returns it to the button.
-    void target.requestFullscreen().then(() => {
-      target.focus();
-      const exit = () => { if (document.fullscreenElement) return; document.removeEventListener('fullscreenchange', exit); opener.focus(); };
-      document.addEventListener('fullscreenchange', exit);
-    }, () => { preview.querySelector<HTMLElement>('.preview-feedback')!.textContent = 'No se pudo abrir la pantalla completa.'; });
+    void enterFullscreen(frame(), () => [opener]).catch(() => { preview.querySelector<HTMLElement>('.preview-feedback')!.textContent = 'No se pudo abrir la pantalla completa.'; });
   });
 }
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy-id]')) {
