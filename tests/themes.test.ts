@@ -7,21 +7,17 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { eq } from 'drizzle-orm';
 import { strFromU8, unzipSync } from 'fflate';
-import { artifact, artifactRevision } from '../packages/db/src/schema.ts';
 import { createArtifactStore } from '../packages/artifacts/src/index.ts';
-import { revisionMetadata } from '../packages/artifacts/src/revision.ts';
 import { composite } from '../packages/artifacts/src/page/palette.ts';
 import { renderPage, specimenDirections, themePalette } from '../packages/artifacts/src/page/index.ts';
 import { markdownDocument } from '../packages/artifacts/src/panel/markdown.ts';
 import { createArtifactHttpClient } from '../packages/client/src/index.ts';
 import { catppuccinAccents, pageThemes, shapes, snapshotSchema, themeNames, themeSchema, type Actor, type Direction, type Snapshot } from '../packages/contracts/src/index.ts';
 import { restBase } from '../packages/contracts/src/http.ts';
-import { canonicalJson, sha256 } from '../packages/contracts/src/serialization.ts';
 import { publicationContent } from '../apps/publication/src/document.ts';
 import { previewResponse } from '../apps/dashboard/src/preview.ts';
-import { fixture, grant } from './helpers.ts';
+import { fixture, grant, storeHead } from './helpers.ts';
 
 const execFile = promisify(execFileCallback);
 const fullScope = 'openid profile offline_access artifacts:read artifacts:write artifacts:publish';
@@ -51,14 +47,6 @@ async function storeFixture(options: Parameters<typeof fixture>[0] = {}) {
   assert(signedIn);
   const actor: Actor = { userId: app.ownerId, sessionId: signedIn.session.id, clientId: 'themes-test', scopes: ['artifacts:read', 'artifacts:write'] };
   return { ...app, actor, store: createArtifactStore(app.db, { access: app.config.access, publishOrigin: 'https://published.example.test' }) };
-}
-
-// A revision written before this change, or before directions, is stored as is, bypassing the write path that would now refuse or complete it.
-async function storeLegacyHead(app: Awaited<ReturnType<typeof storeFixture>>, artifactId: string, parent: { id: string; sequence: number }, snapshot: Snapshot) {
-  const id = randomUUID();
-  await app.db.insert(artifactRevision).values({ id, artifactId, parentRevisionId: parent.id, sequence: parent.sequence + 1, authorUserId: app.actor.userId, authorClientId: app.actor.clientId, createdAt: new Date(), sha256: await sha256(canonicalJson(snapshot)), ...revisionMetadata(snapshot), snapshot: canonicalJson(snapshot) });
-  await app.db.update(artifact).set({ headRevisionId: id }).where(eq(artifact.id, artifactId));
-  return id;
 }
 
 test('every Catppuccin accent keeps text at 4.5:1 and interface marks at 3:1, in light and in dark', () => {
@@ -149,7 +137,7 @@ test('a write without a theme keeps the head\'s theme or stored direction, and a
     const edited = await app.store.edit(app.actor, { ...target, requestId: randomUUID(), expectedRevisionId: updated.headRevisionId, edits: [{ old: 'Dos', new: 'Tres' }] });
     assert.deepEqual(edited.revision.snapshot.content.theme, mauve, 'an edit of the text keeps the theme');
 
-    const legacyId = await storeLegacyHead(app, created.artifactId, edited.revision, { ...page('<h1>Tres</h1>'), content: { kind: 'page', text: '<h1>Tres</h1>', direction: legacy } });
+    const legacyId = await storeHead(app, created.artifactId, edited.revision, { ...page('<h1>Tres</h1>'), content: { kind: 'page', text: '<h1>Tres</h1>', direction: legacy } });
     const kept = await app.store.update(app.actor, { ...target, requestId: randomUUID(), expectedRevisionId: legacyId, snapshot: page('<h1>Cuatro</h1>') });
     assert.deepEqual(kept.revision.snapshot.content, { kind: 'page', text: '<h1>Cuatro</h1>', direction: legacy }, 'an update without a theme keeps a stored direction');
     const keptByEdit = await app.store.edit(app.actor, { ...target, requestId: randomUUID(), expectedRevisionId: kept.headRevisionId, edits: [{ old: 'Cuatro', new: 'Cinco' }] });
@@ -177,7 +165,7 @@ test('a Document turned into a page or Markdown gets the default theme, a Docume
     assert.deepEqual(converted.revision.snapshot.content.theme, { name: 'catppuccin' });
 
     const bare = markdown('# Antes');
-    const bareId = await storeLegacyHead(app, created.artifactId, converted.revision, bare);
+    const bareId = await storeHead(app, created.artifactId, converted.revision, bare);
     const updated = await app.store.update(app.actor, { requestId: randomUUID(), artifactId: created.artifactId, expectedRevisionId: bareId, snapshot: markdown('# Después') });
     assert.deepEqual(updated.revision.snapshot, markdown('# Después'), 'a head written before directions passes on no look');
     assertCatppuccin(markdownDocument(updated.revision.snapshot.content, []), 'a Markdown with neither');

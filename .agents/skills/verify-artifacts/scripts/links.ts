@@ -45,7 +45,8 @@ export async function driveLinks({ page, panel, checks, call, login, capture, re
   assert.equal(await frame.getByRole('listitem').count(), 2, 'The rendered list has two items');
   assert.equal(await frame.locator('strong').filter({ hasText: 'Talk' }).count(), 1, 'Emphasis renders');
   assert.equal(await frame.getByRole('cell', { name: 'Retrieval', exact: true }).count(), 1, 'The table renders');
-  assert.equal(await frame.locator('pre code').innerText(), '[not a link](../concepts/rag.md)\n', 'Fenced code stays code');
+  assert.equal(await frame.locator('pre code').innerText(), '[not a link](../concepts/rag.md)', 'Fenced code stays code');
+  assert.equal(await frame.locator('pre a').count(), 0, 'Fenced code holds no link');
   assert.equal(await frame.locator('script, img').count(), 0, 'Raw HTML creates no script or image element');
   assert.equal(await frame.getByText(hostile, { exact: true }).count(), 1, 'Raw script is shown as text');
   assert.equal(await frame.getByText(hostileImage, { exact: true }).count(), 1, 'Raw image is shown as text');

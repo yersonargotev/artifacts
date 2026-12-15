@@ -1,5 +1,6 @@
 import { Marked, type Tokens } from 'marked';
 import type { Snapshot } from '@yargote/artifacts-contracts';
+import { renderCode } from '../page/code.ts';
 import { contentLook, fontFaceRules, pageDesign } from '../page/design.ts';
 import { brokenLinkLabels, type PageLink } from './model.ts';
 
@@ -19,10 +20,18 @@ const style = [
   'img{max-width:100%;border-radius:var(--radius)}hr{border:0;border-top:var(--rule)}',
 ].join('');
 
-/** `theme` is the panel's theme. Without it the page follows the viewer's system theme. A Markdown revision takes its look as a page does: a stored direction as before themes, or else its theme or the default theme. */
+/**
+ * `theme` is the panel's theme. Without it the page follows the viewer's system theme. A Markdown revision takes its look as a page does: a stored direction as before themes, or else its theme or the default theme.
+ * A fenced or indented code block renders as a page's code block, highlighted in the language its fence names.
+ */
 export function markdownDocument(content: Pick<Snapshot['content'], 'text' | 'theme' | 'direction'>, links: readonly PageLink[], theme?: 'dark' | 'light') {
   const byHref = new Map(links.map((link) => [link.href, link]));
+  let holdsCode = false;
   const renderer = new Marked({ gfm: true, async: false, renderer: {
+    code({ text, lang }: Tokens.Code) {
+      holdsCode = true;
+      return `${renderCode({ code: text, lang: lang?.match(/^\S*/)?.[0] })}\n`;
+    },
     html: ({ text, block }: Tokens.HTML | Tokens.Tag) => block ? `<p>${escape(text.trimEnd())}</p>\n` : escape(text),
     link(token: Tokens.Link) {
       const body = this.parser.parseInline(token.tokens);
@@ -41,5 +50,5 @@ export function markdownDocument(content: Pick<Snapshot['content'], 'text' | 'th
   const body = renderer.parse(content.text) as string;
   const look = contentLook(content, 'main>h1:first-child');
   const faces = fontFaceRules(pageDesign.faces.filter(({ family }) => look.families.has(family)));
-  return `<!doctype html><html lang="es"${theme === undefined ? '' : ` data-theme="${theme}"`}><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><style>\n${faces}\n${look.css}\n${style}${look.rules}\n</style></head><body><main>${body}</main></body></html>`;
+  return `<!doctype html><html lang="es"${theme === undefined ? '' : ` data-theme="${theme}"`}><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><style>\n${faces}\n${look.css}\n${style}${look.rules}${holdsCode ? `\n${look.code()}` : ''}\n</style></head><body><main>${body}</main></body></html>`;
 }

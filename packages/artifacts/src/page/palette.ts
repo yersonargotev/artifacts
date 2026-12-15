@@ -181,7 +181,7 @@ export function palette({ ground, accent }: Pick<Direction, 'ground' | 'accent'>
 }
 
 // A theme color that already reaches the ratio stays exactly as its theme defines it.
-const fitHex = (value: string, backgrounds: readonly string[], ratio: number) => backgrounds.every((background) => contrast(value, background) >= ratio) ? value : fit(oklch(value), backgrounds, ratio);
+export const fitHex = (value: string, backgrounds: readonly string[], ratio: number) => backgrounds.every((background) => contrast(value, background) >= ratio) ? value : fit(oklch(value), backgrounds, ratio);
 
 /**
  * The colors of a theme with one of its accents in one appearance, as the same tokens a direction sets and with the same contrast guarantees.

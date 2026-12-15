@@ -6,6 +6,8 @@ export const pageTones = ['accent', 'ok', 'warn', 'bad'] as const;
 /** The colour tokens of the page's direction that an inline SVG may paint with, besides currentColor and none. */
 export const pagePaints = ['fg', 'muted', 'accent', 'ok', 'warn', 'bad', 'line', 'surface', 'sunken', 'page'] as const;
 export const pageChartTypes = ['bar', 'line', 'donut'] as const;
+/** The languages a code block highlights, each also named in any letter case or by an alias such as typescript, bash, sh or py. Any other `lang` shows the code as plain text. */
+export const pageCodeLanguages = ['apache', 'cmake', 'cpp', 'css', 'diff', 'dockerfile', 'ejs', 'env', 'go', 'html', 'http', 'js', 'json', 'jsx', 'markdown', 'mermaid', 'nginx', 'php', 'plaintext', 'python', 'scheme', 'shell', 'sql', 'svelte', 'toml', 'ts', 'tsrx', 'tsx', 'vue', 'yaml'] as const;
 
 const paint = (part: string): PageComponentAttribute => ({ description: `The colour of the ${part}: ${pagePaints.join(', ')}, currentColor or none.` });
 
@@ -22,6 +24,16 @@ export const pageComponents = {
   details: { description: 'An expandable block: its first child <summary> stays visible and the rest opens on click, without scripts. Alone it is a card; inside <rows> it is a row.', attributes: { open: { description: 'Present to start expanded.' } } },
   rows: { description: 'A list of expandable rows on one surface. Holds only <details>, each a row whose <summary> is the line that stays visible.', attributes: {} },
   table: { description: 'A data table on its own surface that scrolls sideways when it is wider than the screen. A cell holding only a number, such as 120 000 or 98,6 %, stays on one line with aligned figures.', attributes: {} },
+  code: {
+    description: 'Code. With filename, lines, highlight or diff, or a lang that names a code language or is not a language tag, it is a code block when it holds only text and stands among blocks: outside <p> and <pre>, with no text or inline element beside it except another such <code>. The platform highlights a code block in the colours of the theme and draws its file name, line numbers and marked lines. Its text is the code, with < written as &lt; and & as &amp;. Anywhere else, or with a lang such as en or pt-BR that is a language tag and names no code language and none of filename, lines, highlight or diff, it is inline code, which takes only id, title and lang as a language tag.',
+    attributes: {
+      lang: { description: `The language to highlight: ${pageCodeLanguages.join(', ')}, in any letter case, or an alias such as typescript, javascript, bash, sh, py, yml or md. A language tag such as en or pt-BR that names none of them keeps the code inline as the language of its text unless filename, lines, highlight or diff make it a block, and any other value, such as cobol, shows the code as plain text.` },
+      filename: { description: 'A file name shown above the code, such as src/app.ts.' },
+      lines: { description: 'Present to number the lines.' },
+      highlight: { description: 'The lines to mark, as line numbers or ranges separated by commas, such as 3 or 2,4-6.' },
+      diff: { description: 'Present to read the first character of each line as a diff marker: + for an added line, - for a removed one, and a space for an unchanged one. The block draws the marker beside the line.' },
+    },
+  },
   footer: { description: 'The closing note of the page or a section: sources, dates and credits in small muted text.', attributes: {} },
   columns: { description: 'One equal column per child, side by side; they stack into one column on narrow screens.', attributes: {} },
   sidebar: { description: 'Main content beside a narrower <aside> child, which takes the end side, or the start side when it comes first. They stack on narrow screens.', attributes: {} },

@@ -39,6 +39,20 @@ export const specimen: Pick<Snapshot, 'metadata' | 'content' | 'files'> = {
 <div><h3>Columna tres</h3><p>Funcionan sin scripts en cualquier navegador.</p></div>
 </columns>
 <sidebar><div><h3>Contenido principal</h3><p>La barra lateral pone el contenido principal junto a un aside más angosto. El aside va al final, o al inicio cuando aparece primero.</p><p>En pantallas angostas los dos se apilan.</p></div><aside><panel><h3>Ficha</h3><dl><dt>Dueño</dt><dd>Equipo de plataforma</dd><dt>Actualizado</dt><dd><time datetime="2026-12-13">13 de diciembre de 2026</time></dd></dl></panel></aside></sidebar></section>
+<section><h2>Código</h2><p>Un bloque de código se resalta en el servidor con los colores del tema, sin scripts.</p>
+<code lang="ts" filename="src/gastos.ts" lines highlight="4-5">import { convertir } from './moneda';
+
+export function total(gastos: Gasto[], moneda = 'COP'): number {
+  const pagados = gastos.filter((gasto) => gasto.estado === 'pagado');
+  return pagados.reduce((suma, gasto) => suma + convertir(gasto.valor, moneda), 0);
+}</code>
+<code lang="python" filename="presupuesto.py" diff lines> def restante(presupuesto, gastos):
+-    return presupuesto - sum(gastos)
++    usados = [gasto for gasto in gastos if gasto &gt; 0]
++    return presupuesto - sum(usados)</code>
+<code lang="shell">pnpm artifacts themes
+pnpm artifacts read --project viajes --slug guatape</code>
+<code lang="cobol">MOVE TOTAL-GASTOS TO SALDO.</code></section>
 <section><h2>Texto</h2><p>El texto corrido se queda cerca de 70 caracteres por línea. Usa <code>código</code> para identificadores, <kbd>⌘K</kbd> para teclas, <mark>resaltado</mark> para lo que importa y <a href="#tabla">enlaces</a> para ir a otra parte.</p>
 <blockquote><p>Una cita se aparta del texto con una línea a la izquierda.</p></blockquote>
 <ul><li>Llevar efectivo.</li><li>Subir temprano a la piedra.</li></ul>

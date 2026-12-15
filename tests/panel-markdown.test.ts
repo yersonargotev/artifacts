@@ -4,6 +4,7 @@ import { framedPreviewError, previewResponse } from '../apps/dashboard/src/previ
 import { frameLinkScript } from '../apps/dashboard/src/frame-links.ts';
 import { inertPreviewPolicy, markdownPreviewSandbox, previewDocument, previewPolicy } from '../apps/publication/src/document.ts';
 import { markdownDocument } from '../packages/artifacts/src/panel/markdown.ts';
+import { expandPage } from '../packages/artifacts/src/page/index.ts';
 import { brokenLinks, type PageLink } from '../packages/artifacts/src/panel/model.ts';
 
 const body = (markdown: string, links: readonly PageLink[] = []) => {
@@ -17,7 +18,8 @@ test('Markdown renders headings, lists, tables, code, and emphasis', () => {
   assert.match(html, /<h1>Title<\/h1>/);
   assert.match(html, /<ul>\s*<li>one<\/li>\s*<li>two<\/li>\s*<\/ul>/);
   assert.match(html, /<table>[\s\S]*<th>a<\/th>[\s\S]*<td>2<\/td>[\s\S]*<\/table>/);
-  assert.match(html, /<pre><code class="language-js">const x = 1 &lt; 2;\n<\/code><\/pre>/);
+  assert.ok(html.includes(expandPage({ content: { kind: 'page', text: '<code lang="js">const x = 1 &lt; 2;</code>' }, files: [] })), 'a fenced block with a language is highlighted as a page code block is');
+  assert.ok(markdownDocument({ text: '```js\nconst x = 1;\n```' }, []).includes('.th-keyword{color:var(--syntax-keyword)}'), 'Markdown with a code block carries the code stylesheet');
   assert.match(html, /<em>em<\/em> <strong>strong<\/strong> <code>&lt;code&gt;<\/code>/);
 });
 

@@ -16,13 +16,13 @@ const svgOf = (html: string) => html.slice(html.indexOf('<svg'), html.indexOf('<
 
 test('the contract lists every component with its attributes, and the vocabulary admits exactly those values', () => {
   for (const [name, spec] of Object.entries(pageComponents)) {
-    const entry = vocabulary[name];
-    assert.ok(entry, `the vocabulary has <${name}>`);
+    assert.ok(vocabulary[name], `the vocabulary has <${name}>`);
+    const entry = vocabulary[name].block ?? vocabulary[name];
     assert.deepEqual(Object.keys(entry.attributes ?? {}), Object.keys(spec.attributes), `<${name}> takes the attributes the contract lists`);
     assert.deepEqual(entry.required ?? [], Object.entries(spec.attributes).filter(([, attribute]) => 'required' in attribute).map(([attribute]) => attribute), `<${name}> requires what the contract requires`);
     for (const [attribute, { values }] of Object.entries(spec.attributes) as [string, { values?: readonly string[] }][]) {
-      for (const value of values ?? []) assert.equal(entry.attributes![attribute]!(value, { files: new Map() }), undefined, `<${name} ${attribute}="${value}"> passes`);
-      if (values) assert.match(entry.attributes![attribute]!('loud', { files: new Map() }) ?? '', /^must be /, `<${name} ${attribute}="loud"> fails`);
+      for (const value of values ?? []) assert.equal(entry.attributes![attribute]!(value, { files: new Map() }, () => ''), undefined, `<${name} ${attribute}="${value}"> passes`);
+      if (values) assert.match(entry.attributes![attribute]!('loud', { files: new Map() }, () => '') ?? '', /^must be /, `<${name} ${attribute}="loud"> fails`);
     }
   }
 });

@@ -102,6 +102,22 @@ Each example below is a complete, valid page. `pageComponents` in `@yargote/arti
 <table><caption>Trip expenses</caption><thead><tr><th scope="col">Day</th><th scope="col">Item</th><th scope="col">Total</th></tr></thead><tbody><tr><td>Saturday</td><td>Transport</td><td>120 000 COP</td></tr><tr><td>Sunday</td><td>Boat</td><td>85 000 COP</td></tr></tbody></table>
 ```
 
+`<code>` without attributes is inline code in text. With `filename`, `lines`, `highlight`, or `diff`, or a `lang` that names a code language or is not a language tag, it is a code block, which the platform highlights in the theme's colors, when it holds only text and stands among blocks: outside `<p>` and `<pre>`, with no text or inline element beside it except another code block. Put it straight in a `<section>`, `<li>`, or another block. Inside `<pre>` or beside text it stays plain inline code. `lang` names the language, such as `ts`, `tsx`, `js`, `json`, `html`, `css`, `python`, `go`, `php`, `cpp`, `sql`, `shell`, `yaml`, `toml`, `markdown`, `dockerfile`, or `diff`; `pageCodeLanguages` lists all 30, an alias such as `typescript`, `bash`, `sh`, or `py` works too. A human language tag such as `en` keeps the `<code>` inline unless `filename`, `lines`, `highlight`, or `diff` make it a block, and any other value, such as `cobol`, shows plain text. `filename` heads the block, `lines` numbers the lines, and `highlight` marks lines such as `3` or `2,4-6`. Inside the code, write `<` as `&lt;` and `&` as `&amp;`.
+
+```html
+<code lang="ts" filename="src/total.ts" lines highlight="2">export function total(items: number[]): number {
+  return items.reduce((sum, item) => sum + item, 0);
+}</code>
+```
+
+`diff` reads the first character of each line: `+` marks an added line, `-` a removed one, and a space an unchanged one. The block draws the marker beside the line.
+
+```html
+<code lang="python" diff> def remaining(budget, costs):
+-    return budget - sum(costs)
++    return budget - sum(cost for cost in costs if cost &gt; 0)</code>
+```
+
 `<footer>` closes the page or a section with sources, dates, and credits in small muted text.
 
 ```html
@@ -188,6 +204,9 @@ Saving validates the page and changes nothing when it fails. The error is `inval
 | `<stat value="3">Open</stat>` | `belongs inside <stats>` | Wrap it, as `<data>` goes in `<chart>` and `<li>` in a list. |
 | `<stats>Total: <stat value="3">Open</stat></stats>` | `cannot be inside <stats>, which holds only <stat>` | Move text and other elements out of `<stats>`, `<rows>`, `<chart>`, lists, and tables. |
 | `<p>See <panel>this</panel></p>` | `which holds only text and inline elements` | Close the paragraph before a block. |
+| `<pre><code lang="ts" lines>let total = 0;</code></pre>` | `because this <code> is inline` | Drop the `<pre>` and keep the code out of text. A `<code>` whose `lang` names a code language draws its own block. |
+| `<code lang="ts" highlight="5-3">let total = 0;</code>` | `which ends before it starts` | Write each range from its first line to its last, counting from 1. |
+| `<code lang="ts" highlight="4">let total = 0;</code>` | `but the code has 1 line` | Mark only lines the block holds. |
 | `<chart type="bar" label="Spend"><data value="98,6">Total</data></chart>` | `must be a plain number` | Write `98.6` or `120000`, with no grouping. `120.000` is read as 120. |
 | `<chart type="pie" label="Spend"><data value="1">All</data></chart>` | `must be bar, line or donut` | Use `donut` for shares. |
 | `<chart type="bar"><data value="1">All</data></chart>` | `is missing its label attribute` | Name what the chart shows in `label`. |
