@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { createArtifactStore } from '../packages/artifacts/src/index.ts';
 import type { Actor, ArtifactRead } from '../packages/contracts/src/index.ts';
-import { chosenTheme, parseThemeForm, submitTheme, themeView, type ThemeCommand } from '../apps/dashboard/src/theme-picker.ts';
+import { chosenTheme, lookLabel, parseThemeForm, submitTheme, themeView, type ThemeCommand } from '../apps/dashboard/src/theme-picker.ts';
 import { fixture } from './helpers.ts';
 
 type Content = ArtifactRead['revision']['snapshot']['content'];
@@ -100,4 +100,12 @@ test('the form takes exactly one choice and returns only to a local path', async
   for (const body of [[...fields], [...fields, ['theme', 'bold'], ['shape', 'block']], [...fields, ['theme', 'bold'], ['extra', '1']], [['requestId', 'short'], ['expectedRevisionId', 'r1'], ['theme', 'bold']]] as [string, string][][]) {
     await assert.rejects(parseThemeForm(form(body), 'a', origin), (error: unknown) => error instanceof Response && error.status === 400, JSON.stringify(body));
   }
+});
+
+test('the panel names a revision\'s look with the theme\'s defaults filled in, a legacy direction by its axes, and no look for a kind without a theme', () => {
+  assert.equal(lookLabel({ kind: 'page', text: '', theme: { name: 'catppuccin' } }), 'Catppuccin (acento Blue, forma Bordered)');
+  assert.equal(lookLabel({ kind: 'markdown', text: '' }), 'Catppuccin (acento Blue, forma Bordered)', 'a revision with neither renders Catppuccin');
+  assert.equal(lookLabel({ kind: 'page', text: '', theme: { name: 'editorial', shape: 'block' } }), 'Editorial (acento Copper, forma Block)');
+  assert.equal(lookLabel({ kind: 'page', text: '', direction: { ground: 'warm', accent: 'olive', type: 'book', shape: 'hairline' } }), 'un aspecto heredado (warm, olive, book, hairline)');
+  assert.equal(lookLabel({ kind: 'html', text: '' }), null);
 });

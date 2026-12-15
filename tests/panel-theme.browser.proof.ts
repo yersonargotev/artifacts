@@ -769,7 +769,9 @@ try {
   await settled.waitFor({ state: 'hidden' });
   assert.equal(picker.url(), pickerPage);
   assert.equal((await full(themedPage.artifactId)).revision.sequence, head.revision.sequence, 'choosing the current value writes nothing');
-  checks.push('with JavaScript, from the detail menu, Editorial, then Teal, then Hairline each write one revision whose metadata, text and files equal the previous one and whose theme is { name: editorial }, then adds accent teal, then shape hairline, read back through MCP; the preview re-renders with each theme, accent and radius; the picker checks the current values, and choosing the current one closes it and writes nothing');
+  await picker.goto(`${pickerPage}?tab=compare`);
+  assert.match(await picker.locator('#comparison').innerText(), /El texto no cambió\. El tema cambió de Editorial \(acento Teal, forma Soft\) a Editorial \(acento Teal, forma Hairline\)\./, 'the comparison of a theme-only revision with its parent names the theme it changed');
+  checks.push('with JavaScript, from the detail menu, Editorial, then Teal, then Hairline each write one revision whose metadata, text and files equal the previous one and whose theme is { name: editorial }, then adds accent teal, then shape hairline, read back through MCP; the preview re-renders with each theme, accent and radius; the picker checks the current values, and choosing the current one closes it and writes nothing; the comparison of the last revision with its parent names the theme it changed');
 
   await picker.goto(pickerRead);
   await settle(picker);
@@ -784,7 +786,7 @@ try {
     head = await expectWrite(themedNotes.artifactId, head, theme, `read mode ${group} ${name}`);
     await untilLook(picker, '[data-reader-frame]', look, `the read mode preview re-renders with ${JSON.stringify(theme)}`);
   }
-  checks.push('with JavaScript, from the read mode title menu and with the keyboard, a Markdown takes Technical, then Violet, then Filled, each one revision with only the theme changed, back to the same reading row, whose preview re-renders in each');
+  checks.push('with JavaScript, from the read mode title menu, opened with a click, its Tema item and each option chosen with Enter, a Markdown takes Technical, then Violet, then Filled, each one revision with only the theme changed, back to the same reading row, whose preview re-renders in each');
 
   const plainPicker = active = await plain.newPage();
   await plainPicker.goto(pickerRead);

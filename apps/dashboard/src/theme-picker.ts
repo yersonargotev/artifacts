@@ -27,6 +27,7 @@ type Store = Pick<ArtifactStore, 'read' | 'edit'>;
 type Snapshot = ArtifactRead['revision']['snapshot'];
 
 const axisLabels: Record<ThemeAxis, string> = { theme: 'Tema', accent: 'Acento', shape: 'Forma' };
+const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 const entryOf = (name: Theme['name']) => pageThemes.find((entry) => entry.name === name)!;
 
 /** The look a revision renders with: its theme with the theme's defaults filled in, Catppuccin when it stored neither a theme nor a direction, and `null` for a legacy direction. */
@@ -34,6 +35,14 @@ function currentTheme(content: Snapshot['content']): Required<Theme> | null {
   if (content.direction) return null;
   const entry = entryOf(content.theme?.name ?? 'catppuccin');
   return { name: entry.name, accent: content.theme?.accent ?? entry.accent, shape: content.theme?.shape ?? entry.shape } as Required<Theme>;
+}
+
+/** How the panel names a revision's look, with the theme's defaults filled in as the picker shows them, or `null` for a kind that takes no theme. */
+export function lookLabel(content: Snapshot['content']): string | null {
+  if (!isDirectedKind(content.kind)) return null;
+  const current = currentTheme(content);
+  if (!current) return `un aspecto heredado (${Object.values(content.direction!).join(', ')})`;
+  return `${capitalize(current.name)} (acento ${capitalize(current.accent)}, forma ${capitalize(current.shape)})`;
 }
 
 /**
