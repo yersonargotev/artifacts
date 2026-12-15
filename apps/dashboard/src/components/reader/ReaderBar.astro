@@ -1,6 +1,7 @@
 ---
 import { publicationStates } from '../../presentation.ts';
-import { deleteHref, detailHref, moveHref, shareHref } from '../../urls.ts';
+import { isDirectedKind } from '@yargote/artifacts-contracts';
+import { deleteHref, detailHref, moveHref, shareHref, themeHref } from '../../urls.ts';
 import type { MenuEntry } from '../menu.ts';
 import { menuLinks } from '../menu.ts';
 import type { ReaderRow } from './rows.ts';
@@ -27,6 +28,7 @@ const entries: MenuEntry[] = [
   ...(publication.state === 'unpublished' ? [] : [{ label: 'Abrir publicación', href: publication.url }]),
   { label: 'Pantalla completa', action: 'fullscreen', shortcut: 'f' },
   { label: 'Mover a proyecto…', href: moveHref([card.artifactId]), moveItems: JSON.stringify([{ artifactId: card.artifactId, title: card.title, project: card.project }]) },
+  ...(isDirectedKind(card.kind) ? [{ label: 'Tema…', name: 'Tema del artefacto…', href: themeHref(card.artifactId, { revisionId: head.revisionId, returnPath: href }), themePicker: true as const }] : []),
   { label: 'Eliminar…', href: deleteHref(card.artifactId, list), destructive: true },
 ];
 ---

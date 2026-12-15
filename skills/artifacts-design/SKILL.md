@@ -241,11 +241,11 @@ A page's look is its theme, `content.theme` `{ name, accent?, shape? }`. Leave i
 
 | Field | Values |
 | --- | --- |
-| `name` | `catppuccin`, the default. |
-| `accent` | `rosewater`, `flamingo`, `pink`, `mauve`, `red`, `maroon`, `peach`, `yellow`, `green`, `teal`, `sky`, `sapphire`, `blue`, or `lavender`. The default is blue. |
-| `shape` | `hairline` square corners and hairline rules without fills; `bordered` small radius and bordered surfaces, the default; `filled` medium radius and filled surfaces without borders; `soft` large radius, soft shadows, and generous padding; `block` square corners and 2 px rules in the text color. |
+| `name` | `catppuccin`, the default. Only when the user asks for one: `editorial` (warm ground, Fraunces and Literata, copper), `technical` (white, Geist Mono and Geist, ink, hairline), `modern` (tinted, Space Grotesk and Inter, teal, filled), `bold` (a deep accent band behind the opening, Newsreader and Public Sans, indigo), or `elegant` (white, Instrument Serif and Inter, magenta, soft). |
+| `accent` | Catppuccin: `rosewater`, `flamingo`, `pink`, `mauve`, `red`, `maroon`, `peach`, `yellow`, `green`, `teal`, `sky`, `sapphire`, `blue`, or `lavender`, blue by default. The other themes: `blue`, `indigo`, `violet`, `magenta`, `copper`, `olive`, `teal`, `cyan`, or `ink`, each with the default named above. |
+| `shape` | `hairline` square corners and hairline rules without fills; `bordered` small radius and bordered surfaces, the default; `filled` medium radius and filled surfaces without borders; `soft` large radius, soft shadows, and generous padding; `block` square corners and 2 px rules in the text color. Every theme takes every shape; leave it out for the theme's default. |
 
-Saving rejects an accent or a shape the theme does not take, and the error lists the valid values. To change the look later, send only `theme` in an edit; the text stays.
+Saving rejects an accent or a shape the theme does not take, and the error lists the values of that theme. To change the look later, send only `theme` in an edit; the text stays.
 
 A read of a page written before themes may show `content.direction` `{ ground, accent, type, shape }`. That is a legacy look: the server keeps it while edits leave the theme out, and every write rejects `direction`. To give such a page another look, send a `theme`.
 

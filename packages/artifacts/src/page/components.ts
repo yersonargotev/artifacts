@@ -12,13 +12,20 @@ export const toneStyle = [
 ].join('\n');
 
 // A pill on a subtle surface would share or darken that surface's tint, so it takes the page color, on which its text reaches 4.5:1, and a ring in its text color, which reaches 3:1 against every subtle surface.
-// A solid surface is the tone's ink, which reaches 4.5:1 against the page color, so its text takes the page color. A box inside it keeps its own surface, so it takes back the colors from outside.
+// A solid surface in light is the tone's ink, which reaches 4.5:1 against the page color, so its text takes the page color. Dark sets the tone's solid fill and the text on it, so a solid surface stays a dark fill there.
+// A box inside it keeps its own surface, so it takes back the colors from outside.
+// Only a page with a variant reads a tone's solid fill, so the variant style sets it and a page that only takes a tone serves as before.
 export const variantStyle = [
+  '.neutral{--tone-solid:var(--neutral-solid)}',
+  '.accent,.callout.info{--tone-solid:var(--accent-solid)}',
+  '.ok,.callout.tip{--tone-solid:var(--ok-solid)}',
+  '.warn{--tone-solid:var(--warn-solid)}',
+  '.bad{--tone-solid:var(--bad-solid)}',
   ':is(.panel,.card,.callout).subtle{background:var(--tone-soft);border:1px solid transparent;box-shadow:none}',
   ':is(.panel,.card,.callout).subtle .pill{background:var(--page);box-shadow:inset 0 0 0 1px currentColor}',
   ':is(.panel,.card,.callout).outline{background:transparent;border:1px solid var(--tone);box-shadow:none}',
-  ':is(.panel,.card,.callout).solid{background:var(--tone-ink);border:1px solid transparent;box-shadow:none;color:var(--page);--outer-fg:var(--fg);--outer-muted:var(--muted);--outer-line:var(--line)}',
-  ':is(.panel,.card,.callout).solid>*{--fg:var(--page);--muted:var(--page);--line:var(--page)}',
+  ':is(.panel,.card,.callout).solid{background:var(--tone-solid,var(--tone-ink));border:1px solid transparent;box-shadow:none;color:var(--on-solid,var(--page));--outer-fg:var(--fg);--outer-muted:var(--muted);--outer-line:var(--line)}',
+  ':is(.panel,.card,.callout).solid>*{--fg:var(--on-solid,var(--page));--muted:var(--on-solid,var(--page));--line:var(--on-solid,var(--page))}',
   '.solid :is(details,.table,.stats,.rows,.panel,.card,.callout,.tabs,.compare,.tree,.code,mark){--fg:var(--outer-fg);--muted:var(--outer-muted);--line:var(--outer-line)}',
   '.solid :is(details,.table,.stats,.rows,.panel,.card,.callout,.tabs,.compare,.tree,mark):not(.solid){color:var(--fg)}',
   '.solid :is(details,.table,.stats,.rows,.panel,.card,.tabs,.compare):not(.solid,.subtle,.outline,.rows>details){background-color:var(--box-solid)}',

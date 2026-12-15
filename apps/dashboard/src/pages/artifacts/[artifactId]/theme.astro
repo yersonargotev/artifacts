@@ -1,0 +1,65 @@
+---
+import Panel from '../../../layouts/Panel.astro';
+import { ThemeForm } from '../../../components/theme/ThemeForm.tsx';
+import { getRuntime } from '../../../runtime.ts';
+import { artifactErrorResponse, panelActor } from '../../../publication.ts';
+import { parseThemeForm, submitTheme, themeReturnPath, themeView } from '../../../theme-picker.ts';
+import { themeHref } from '../../../urls.ts';
+import { workspaceQuery } from '../../../presentation.ts';
+import { isDirectedKind, readByIdSchema } from '@yargote/artifacts-contracts';
+if (!['GET', 'POST'].includes(Astro.request.method)) return new Response('Método no permitido.', { status: 405, headers: { allow: 'GET, POST' } });
+if (!Astro.locals.identity) return new Response('Acceso denegado.', { status: 401 });
+const { panel, artifacts, config } = await getRuntime();
+const actor = panelActor(Astro.locals.identity);
+const result = await (async () => {
+  const artifactId = readByIdSchema.shape.artifactId.parse(Astro.params.artifactId);
+  if (Astro.request.method === 'POST') {
+    const command = await parseThemeForm(Astro.request, artifactId, config.origin);
+    const outcome = await submitTheme(artifacts, actor, artifactId, command);
+    if (outcome.kind === 'saved' || outcome.kind === 'unchanged') return Astro.redirect(command.returnPath, 303);
+    const workspace = await panel.library(actor, workspaceQuery).then(({ workspace }) => workspace, () => undefined);
+    return { kind: 'outcome' as const, artifactId, command, outcome, workspace };
+  }
+  const revisionId = Astro.url.searchParams.get('revisionId');
+  const read = await artifacts.read(actor, { artifactId, ...(revisionId ? { revisionId } : {}) });
+  if (!isDirectedKind(read.revision.snapshot.content.kind)) return new Response('Este artefacto no admite tema.', { status: 400 });
+  const view = themeView(read, themeReturnPath(Astro.url.searchParams.get('return'), artifactId, config.origin));
+  if (Astro.request.headers.get('accept') === 'application/json') return Response.json(view, { headers: { 'cache-control': 'private, no-store' } });
+  const { workspace } = await panel.library(actor, workspaceQuery);
+  return { kind: 'view' as const, view, workspace };
+})().catch((error: unknown) => error instanceof Response ? error : artifactErrorResponse(error));
+if (result instanceof Response) return result;
+const submitted = result.kind === 'outcome' ? result : undefined;
+if (submitted) Astro.response.status = { saved: 200, unchanged: 200, invalid: 400, conflict: 409, uncertain: 503 }[submitted.outcome.kind];
+const view = result.kind === 'view' ? result.view : undefined;
+const heading = submitted ? { saved: 'Tema', unchanged: 'Tema', invalid: 'Esa elección no vale para este tema', conflict: 'El artefacto cambió', uncertain: 'No pudimos confirmar el tema' }[submitted.outcome.kind] : 'Tema';
+const fresh = submitted && themeHref(submitted.artifactId, { returnPath: submitted.command.returnPath });
+---
+<Panel title={view ? `Tema de ${view.title}` : heading} workspace={result.workspace}>
+  <section class="move-card theme-card" data-theme-result={submitted?.outcome.kind ?? 'choose'}>
+    <h1>{heading}</h1>
+    {view && <>
+      <p class="move-title">{view.title} · Revisión {view.sequence}</p>
+      <p>Cada elección crea una revisión nueva que solo cambia el tema.</p>
+      <ThemeForm view={view} />
+    </>}
+    {submitted?.outcome.kind === 'invalid' && <>
+      <p role="alert">El tema, el acento o la forma no vale para este artefacto. Abre el selector de nuevo y elige entre sus opciones.</p>
+      <div class="move-actions"><a class="button" data-variant="primary" href={fresh}>Elegir de nuevo</a><a class="button secondary" href={submitted.command.returnPath}>Volver</a></div>
+    </>}
+    {submitted?.outcome.kind === 'conflict' && <>
+      <p role="alert">Se guardó otra revisión después de abrir el selector, así que no cambió nada. Abre el selector de nuevo para elegir sobre la revisión más reciente.</p>
+      <div class="move-actions"><a class="button" data-variant="primary" href={fresh}>Elegir de nuevo</a><a class="button secondary" href={submitted.command.returnPath}>Volver</a></div>
+    </>}
+    {submitted?.outcome.kind === 'uncertain' && <>
+      <p role="alert">La solicitud pudo haberse completado. Reintenta la misma elección para confirmar el resultado.</p>
+      <form method="post" action={themeHref(submitted.artifactId)}>
+        <input type="hidden" name="requestId" value={submitted.command.requestId} />
+        <input type="hidden" name="expectedRevisionId" value={submitted.command.expectedRevisionId} />
+        <input type="hidden" name="return" value={submitted.command.returnPath} />
+        <input type="hidden" name={submitted.command.choice.axis} value={submitted.command.choice.value} />
+        <div class="move-actions"><button data-variant="primary" type="submit">Reintentar</button><a class="button secondary" href={submitted.command.returnPath}>Volver</a></div>
+      </form>
+    </>}
+  </section>
+</Panel>

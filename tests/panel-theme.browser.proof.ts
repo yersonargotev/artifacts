@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import { chromium, type BrowserContext, type Locator, type Page } from 'playwright';
 import { observeMoveReadiness, waitForMoveReadiness } from '../.agents/skills/verify-artifacts/scripts/move-readiness.ts';
 import { defaultTheme, themePalette } from '../packages/artifacts/src/page/index.ts';
+import { themeLooks } from '../packages/artifacts/src/page/themes.ts';
 import { projectPalette } from '../packages/palette/src/index.ts';
 
 const execute = promisify(execFile);
@@ -670,6 +671,146 @@ try {
   assert.equal((await post({ theme: 'light', return: '/' }, 'https://attacker.example')).status(), 403);
   assert.match((await (await plain.request.get(instance.panel, { headers: { cookie: 'panel_theme=sepia' } })).text()), /<html lang="es" data-theme="dark">/);
   checks.push('the theme endpoint returns only to same-origin paths, rejects other themes and fields, and refuses cross-origin posts; an unknown cookie renders dark');
+
+  const attachment = { path: 'notes.txt', mediaType: 'text/plain', encoding: 'utf8', data: 'Adjunto.\n' };
+  const themedPage = await call('artifacts_create', { requestId: randomUUID(), project: 'Temas', snapshot: { metadata: { title: 'Guía de temas', description: 'Una Page para el selector Tema.' }, content: { kind: 'page', text: '<h1>Guía de temas</h1><p>Cada elección del selector Tema escribe una revisión nueva.</p>' }, files: [attachment] } });
+  const themedNotes = await call('artifacts_create', { requestId: randomUUID(), project: 'Temas', snapshot: { metadata: { title: 'Notas de temas', description: 'Un Markdown para el selector Tema.' }, content: { kind: 'markdown', text: '# Notas de temas\n\nCuerpo en Markdown.\n' }, files: [attachment] } });
+  type Head = { revision: { id: string; sequence: number; snapshot: { metadata: unknown; content: Record<string, unknown>; files: unknown[] } } };
+  const full = async (artifactId: string) => await call('artifacts_read', { artifactId, response: 'full' }) as Head;
+  const withoutTheme = ({ theme: _, ...content }: Record<string, unknown>) => content;
+  const expectWrite = async (artifactId: string, before: Head, theme: Record<string, string>, label: string) => {
+    const after = await full(artifactId);
+    assert.equal(after.revision.sequence, before.revision.sequence + 1, `${label} writes one revision`);
+    assert.deepEqual(after.revision.snapshot.content.theme, theme, `${label} writes the theme ${JSON.stringify(theme)}`);
+    assert.deepEqual([after.revision.snapshot.metadata, withoutTheme(after.revision.snapshot.content), after.revision.snapshot.files], [before.revision.snapshot.metadata, withoutTheme(before.revision.snapshot.content), before.revision.snapshot.files], `${label} keeps the metadata, the text and the files`);
+    return after;
+  };
+  const pickerPage = `${instance.panel}/artifacts/${encodeURIComponent(themedPage.artifactId)}`;
+  const pickerRead = `${instance.panel}/?project=Temas&artifact=${encodeURIComponent(themedNotes.artifactId)}`;
+  const openPicker = async (target: Page, from: 'detail' | 'read') => {
+    const trigger = from === 'detail' ? target.getByRole('button', { name: 'Menú de Guía de temas', exact: true }) : target.locator('header.top-bar').getByRole('heading', { level: 1 }).getByRole('button', { name: 'Notas de temas', exact: true });
+    await trigger.click();
+    const item = target.getByRole('menu').getByRole('menuitem', { name: from === 'detail' ? 'Tema del artefacto' : 'Tema del artefacto…', exact: true });
+    assert.equal((await item.textContent())?.trim(), from === 'detail' ? 'Tema' : 'Tema…', `the ${from} menu shows Tema and names it Tema del artefacto, apart from the panel's light and dark theme`);
+    await item.press('Enter');
+    const dialog = target.getByRole('dialog', { name: 'Tema', exact: true });
+    await dialog.getByRole('group', { name: 'Tema', exact: true }).waitFor();
+    await target.waitForFunction(() => { const content = document.querySelector('.dialog-content'); return content !== null && !content.hasAttribute('data-starting-style') && getComputedStyle(content).opacity === '1'; });
+    return { dialog, trigger };
+  };
+  const marked = (dialog: Locator) => dialog.locator('fieldset').evaluateAll((groups) => groups.map((group) => [group.querySelector('legend')!.textContent, [...group.querySelectorAll('button[aria-current=true] .move-option-name')].map((name) => name.textContent)]));
+  const option = (dialog: Locator, group: string, name: string) => dialog.getByRole('group', { name: group, exact: true }).getByRole('button', { name: new RegExp(`^${name}\\b`) });
+  const choose = async (target: Page, control: Locator, keyboard: boolean, back: string) => {
+    const [response] = await Promise.all([target.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/theme')), keyboard ? control.focus().then(() => target.keyboard.press('Enter')) : control.click()]);
+    assert.equal(response.status(), 303, 'a confirmed choice redirects');
+    await target.waitForURL(back);
+    await settle(target);
+  };
+  const expectedLook = (name: keyof typeof themeLooks, accent: string, shape: string, mode: Theme) => {
+    const colors = themePalette(name, accent as never, mode);
+    return { page: colors.page.toLowerCase(), accent: colors.accent.toLowerCase(), radius: `${(themeLooks[name].shapes as Record<string, { radius: number }>)[shape]!.radius}px` };
+  };
+  const untilLook = async (target: Page, frame: string, expected: ReturnType<typeof expectedLook>, message: string) => {
+    let last: unknown;
+    for (const deadline = Date.now() + 10_000; Date.now() < deadline; await target.waitForTimeout(100)) {
+      last = await target.frameLocator(frame).locator('body').evaluate((body) => { const style = getComputedStyle(body); return { page: style.getPropertyValue('--page').trim().toLowerCase(), accent: style.getPropertyValue('--accent').trim().toLowerCase(), radius: style.getPropertyValue('--radius').trim() }; }).catch((error: Error) => error.message);
+      if (JSON.stringify(last) === JSON.stringify(expected)) return;
+    }
+    assert.deepEqual(last, expected, message);
+  };
+
+  for (const theme of themes) for (const width of [1440, 390] as const) {
+    const viewer = await context(theme, { storageState: owner, viewport: { width, height: 900 } });
+    const target = active = await viewer.newPage();
+    await target.goto(pickerPage);
+    await settle(target);
+    const { dialog, trigger } = await openPicker(target, 'detail');
+    if (width === 390) {
+      const box = (await dialog.boundingBox())!;
+      assert(box.x >= 0 && box.x + box.width <= 390 && box.y >= 0 && box.y + box.height <= 900, `${theme} 390: the picker opens as a sheet inside the viewport: ${JSON.stringify(box)}`);
+    }
+    await target.mouse.move(0, 0);
+    await target.screenshot({ path: join(evidence, `theme-picker-${theme}-${width}.png`) });
+    await measure(target, theme, 'theme-dialog', 'static', dialog);
+    for (const control of await dialog.getByRole('button').all()) { await control.hover(); await measure(target, theme, 'theme-dialog', 'hover', control); await control.focus(); await measure(target, theme, 'theme-dialog', 'focus', control); }
+    await target.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await trigger.evaluate((element) => element === document.activeElement), true, `${theme} ${width}: Escape closes the picker and returns focus to the artifact menu`);
+    await target.goto(`${pickerPage}/theme`);
+    await measure(target, theme, 'theme-page', 'static');
+    await target.screenshot({ path: join(evidence, `theme-page-${theme}-${width}.png`), fullPage: true });
+    await viewer.close();
+  }
+  const pickerFailing = measured.filter((row) => row.page.startsWith('theme-') && row.ratio < minimum);
+  await writeFile(join(evidence, 'theme-picker-contrast.json'), JSON.stringify({ minimum, nodes: measured.filter((row) => row.page.startsWith('theme-')).length, failing: pickerFailing }, null, 1));
+  assert.deepEqual(pickerFailing.map(({ theme, width, page, state, ratio, fg, bg, element, text }) => `${theme} ${width} ${page} ${state} ${ratio} ${fg} on ${bg} ${element} "${text}"`), [], `every text node of the Tema picker measures at least ${minimum}`);
+  checks.push('the Tema picker opens from the detail menu in light and dark at 1440 and 390, as a sheet inside the viewport at 390; every text node of the dialog and of its server page measures at least 4.5 at rest, hovered and focused; Escape returns focus to the menu; screenshots theme-picker-{light,dark}-{1440,390}.png and theme-page-{light,dark}-{1440,390}.png');
+
+  const scripted = await context('light', { storageState: owner });
+  const picker = active = await scripted.newPage();
+  await picker.goto(pickerPage);
+  await settle(picker);
+  await untilLook(picker, 'iframe.preview', expectedLook('catppuccin', 'blue', 'bordered', 'light'), 'a new page renders in Catppuccin');
+  let head = await full(themedPage.artifactId);
+  for (const [group, name, theme, look] of [
+    ['Tema', 'Editorial', { name: 'editorial' }, expectedLook('editorial', 'copper', 'soft', 'light')],
+    ['Acento', 'Teal', { name: 'editorial', accent: 'teal' }, expectedLook('editorial', 'teal', 'soft', 'light')],
+    ['Forma', 'Hairline', { name: 'editorial', accent: 'teal', shape: 'hairline' }, expectedLook('editorial', 'teal', 'hairline', 'light')],
+  ] as const) {
+    const { dialog } = await openPicker(picker, 'detail');
+    assert.equal(await picker.evaluate(() => document.activeElement?.closest('.theme-list') !== null && document.activeElement?.getAttribute('aria-current') === 'true'), true, 'the picker opens with focus on the current theme');
+    await choose(picker, option(dialog, group, name), false, pickerPage);
+    head = await expectWrite(themedPage.artifactId, head, theme, `detail ${group} ${name}`);
+    await untilLook(picker, 'iframe.preview', look, `the detail preview re-renders with ${JSON.stringify(theme)}`);
+  }
+  const { dialog: settled } = await openPicker(picker, 'detail');
+  assert.deepEqual(await marked(settled), [['Tema', ['Editorial']], ['Acento', ['Teal']], ['Forma', ['Hairline']]], 'the picker checks the current theme, accent and shape');
+  await option(settled, 'Forma', 'Hairline').click();
+  await settled.waitFor({ state: 'hidden' });
+  assert.equal(picker.url(), pickerPage);
+  assert.equal((await full(themedPage.artifactId)).revision.sequence, head.revision.sequence, 'choosing the current value writes nothing');
+  await picker.goto(`${pickerPage}?tab=compare`);
+  assert.match(await picker.locator('#comparison').innerText(), /El texto no cambió\. El tema cambió de Editorial \(acento Teal, forma Soft\) a Editorial \(acento Teal, forma Hairline\)\./, 'the comparison of a theme-only revision with its parent names the theme it changed');
+  checks.push('with JavaScript, from the detail menu, Editorial, then Teal, then Hairline each write one revision whose metadata, text and files equal the previous one and whose theme is { name: editorial }, then adds accent teal, then shape hairline, read back through MCP; the preview re-renders with each theme, accent and radius; the picker checks the current values, and choosing the current one closes it and writes nothing; the comparison of the last revision with its parent names the theme it changed');
+
+  await picker.goto(pickerRead);
+  await settle(picker);
+  head = await full(themedNotes.artifactId);
+  for (const [group, name, theme, look] of [
+    ['Tema', 'Technical', { name: 'technical' }, expectedLook('technical', 'ink', 'hairline', 'light')],
+    ['Acento', 'Violet', { name: 'technical', accent: 'violet' }, expectedLook('technical', 'violet', 'hairline', 'light')],
+    ['Forma', 'Filled', { name: 'technical', accent: 'violet', shape: 'filled' }, expectedLook('technical', 'violet', 'filled', 'light')],
+  ] as const) {
+    const { dialog } = await openPicker(picker, 'read');
+    await choose(picker, option(dialog, group, name), true, pickerRead);
+    head = await expectWrite(themedNotes.artifactId, head, theme, `read mode ${group} ${name}`);
+    await untilLook(picker, '[data-reader-frame]', look, `the read mode preview re-renders with ${JSON.stringify(theme)}`);
+  }
+  checks.push('with JavaScript, from the read mode title menu, opened with a click, its Tema item and each option chosen with Enter, a Markdown takes Technical, then Violet, then Filled, each one revision with only the theme changed, back to the same reading row, whose preview re-renders in each');
+
+  const plainPicker = active = await plain.newPage();
+  await plainPicker.goto(pickerRead);
+  await plainPicker.locator('header.top-bar summary[aria-label="Acciones de Notas de temas"]').click();
+  assert.equal(await plainPicker.getByRole('navigation', { name: 'Acciones de Notas de temas', exact: true }).getByRole('link', { name: 'Tema del artefacto…', exact: true }).getAttribute('href'), `/artifacts/${encodeURIComponent(themedNotes.artifactId)}/theme?${new URLSearchParams({ revisionId: head.revision.id, return: `/?project=Temas&artifact=${themedNotes.artifactId}` })}`, 'without JavaScript the read mode menu links to the Tema page for the head it shows');
+  await plainPicker.goto(pickerPage);
+  await plainPicker.getByRole('link', { name: 'Tema del artefacto', exact: true }).click();
+  await plainPicker.getByRole('heading', { level: 1, name: 'Tema', exact: true }).waitFor();
+  head = await full(themedPage.artifactId);
+  await Promise.all([plainPicker.waitForURL(pickerPage), plainPicker.getByRole('group', { name: 'Tema', exact: true }).getByRole('button', { name: /^Modern\b/ }).click()]);
+  head = await expectWrite(themedPage.artifactId, head, { name: 'modern' }, 'the server page');
+  await plainPicker.getByRole('link', { name: 'Tema del artefacto', exact: true }).click();
+  await plainPicker.getByRole('heading', { level: 1, name: 'Tema', exact: true }).waitFor();
+  const moved = await call('artifacts_edit', { requestId: randomUUID(), artifactId: themedPage.artifactId, expectedRevisionId: head.revision.id, theme: { name: 'bold' } });
+  const [stale] = await Promise.all([plainPicker.waitForResponse((response) => response.request().method() === 'POST'), plainPicker.getByRole('group', { name: 'Tema', exact: true }).getByRole('button', { name: /^Elegant\b/ }).click()]);
+  assert.equal(stale.status(), 409, 'a choice on a head that moved answers 409');
+  await plainPicker.getByRole('heading', { level: 1, name: 'El artefacto cambió', exact: true }).waitFor();
+  const conflictLog = (error: string) => error.includes('status of 409') && error.includes('/theme');
+  for (const deadline = Date.now() + 5_000; !errors.some(conflictLog) && Date.now() < deadline;) await plainPicker.waitForTimeout(100);
+  assert(errors.some(conflictLog), 'the console logs the 409 the stale choice answers');
+  errors.splice(errors.findIndex(conflictLog), 1);
+  const after = await full(themedPage.artifactId);
+  assert.deepEqual([after.revision.id, after.revision.snapshot.content.theme], [moved.revision.id, { name: 'bold' }], 'a stale choice writes nothing');
+  checks.push('without JavaScript, the detail page links to the Tema page, whose Modern button posts one revision with only the theme changed and returns to the detail page; the read mode menu links to it for the head it shows; a choice made after another write moved the head answers 409 El artefacto cambió and writes nothing');
 
   assert.deepEqual(errors, []);
   await writeFile(join(evidence, 'result.json'), JSON.stringify({ status: 'passed', browser: browser.version(), checks, nodes: measured.length, errors }, null, 2));

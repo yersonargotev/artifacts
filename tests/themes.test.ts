@@ -10,10 +10,12 @@ import { promisify } from 'node:util';
 import { strFromU8, unzipSync } from 'fflate';
 import { createArtifactStore } from '../packages/artifacts/src/index.ts';
 import { composite } from '../packages/artifacts/src/page/palette.ts';
-import { renderPage, specimenDirections, themePalette } from '../packages/artifacts/src/page/index.ts';
+import { palette, renderPage, specimenDirections, themePalette } from '../packages/artifacts/src/page/index.ts';
+import { scaledHeadingRules } from '../packages/artifacts/src/page/design.ts';
+import { pairings } from '../packages/artifacts/src/page/themes.ts';
 import { markdownDocument } from '../packages/artifacts/src/panel/markdown.ts';
 import { createArtifactHttpClient } from '../packages/client/src/index.ts';
-import { catppuccinAccents, pageThemes, shapes, snapshotSchema, themeNames, themeSchema, type Actor, type Direction, type Snapshot } from '../packages/contracts/src/index.ts';
+import { accents, catppuccinAccents, pageThemes, shapes, snapshotSchema, themeNames, themeSchema, type Actor, type Direction, type Snapshot } from '../packages/contracts/src/index.ts';
 import { restBase } from '../packages/contracts/src/http.ts';
 import { publicationContent } from '../apps/publication/src/document.ts';
 import { previewResponse } from '../apps/dashboard/src/preview.ts';
@@ -49,7 +51,7 @@ async function storeFixture(options: Parameters<typeof fixture>[0] = {}) {
   return { ...app, actor, store: createArtifactStore(app.db, { access: app.config.access, publishOrigin: 'https://published.example.test' }) };
 }
 
-test('every Catppuccin accent keeps text at 4.5:1 and interface marks at 3:1, in light and in dark', () => {
+test('every theme and each of its accents keeps text at 4.5:1 and interface marks at 3:1, in light and in dark, solid fills included', () => {
   const failures: string[] = [];
   for (const { name, accents } of pageThemes) {
     for (const accent of accents) {
@@ -68,24 +70,41 @@ test('every Catppuccin accent keeps text at 4.5:1 and interface marks at 3:1, in
           for (const text of ['fg', 'muted', `${tone}-ink`] as const) check(colors[text], colors[`${tone}-soft`], 4.5, `${text} on ${tone}-soft`);
         }
         check(colors['on-accent'], colors['accent-ink'], 4.5, 'on-accent on accent-ink');
+        for (const tone of ['accent', 'ok', 'warn', 'bad', 'neutral'] as const) {
+          check(colors['on-solid'], colors[`${tone}-solid`], 4.5, `on-solid on ${tone}-solid`);
+          // In dark a solid fill stays a dark fill under light text; in light it is the tone's ink under the page color, as before.
+          if (appearance === 'dark') { if (ratio(colors[`${tone}-solid`], '#000000') >= ratio(colors['on-solid'], '#000000')) failures.push(`${name} ${accent} dark: ${tone}-solid is not darker than its text`); }
+          else if (colors[`${tone}-solid`] !== (tone === 'neutral' ? colors.fg : colors[`${tone}-ink`]) || colors['on-solid'] !== colors.page) failures.push(`${name} ${accent} light: the ${tone} solid fill is not the tone's ink under the page color`);
+        }
         const subtle = [...(['page', 'surface', 'sunken'] as const).map((background) => [`neutral-soft over ${background}`, composite(colors['neutral-soft'], colors[background])] as const), ...(['accent', 'ok', 'warn', 'bad'] as const).map((tone) => [`${tone}-soft`, colors[`${tone}-soft`]] as const)];
         for (const [name, surface] of subtle) {
           for (const ring of ['muted', 'accent-ink', 'ok-ink', 'warn-ink', 'bad-ink'] as const) check(colors[ring], surface, 3, `the ${ring} ring of a pill on its page fill against a subtle ${name} surface`);        }
+        check(colors['on-band'], colors.band, 4.5, 'on-band on band');
+        check(colors['on-band-muted'], colors.band, 4.5, 'on-band-muted on band');
       }
     }
   }
   assert.deepEqual(failures, []);
-  assert.equal(new Set(catppuccinAccents.map((accent) => themePalette('catppuccin', accent, 'light').accent)).size, catppuccinAccents.length, 'every accent has its own color');
+  for (const { name, accents } of pageThemes) assert.equal(new Set(accents.map((accent) => themePalette(name, accent, 'light').accent)).size, accents.length, `every ${name} accent has its own color`);
 });
 
 test('the theme contract lists each theme with its accents and shapes, and names the valid values when one is wrong', () => {
-  assert.deepEqual(themeNames, ['catppuccin']);
-  assert.deepEqual(pageThemes, [{ name: 'catppuccin', accents: catppuccinAccents, shapes, accent: 'blue', shape: 'bordered' }]);
+  assert.deepEqual(themeNames, ['catppuccin', 'editorial', 'technical', 'modern', 'bold', 'elegant']);
+  assert.deepEqual(pageThemes, [
+    { name: 'catppuccin', accents: catppuccinAccents, shapes, accent: 'blue', shape: 'bordered' },
+    { name: 'editorial', accents, shapes, accent: 'copper', shape: 'soft' },
+    { name: 'technical', accents, shapes, accent: 'ink', shape: 'hairline' },
+    { name: 'modern', accents, shapes, accent: 'teal', shape: 'filled' },
+    { name: 'bold', accents, shapes, accent: 'indigo', shape: 'bordered' },
+    { name: 'elegant', accents, shapes, accent: 'magenta', shape: 'soft' },
+  ]);
   assert.deepEqual(themeSchema.parse({ name: 'catppuccin', accent: 'mauve', shape: 'soft' }), { name: 'catppuccin', accent: 'mauve', shape: 'soft' });
-  const issue = (input: unknown) => themeSchema.safeParse(input).error?.issues[0]?.message ?? '';
-  assert.equal(issue({ name: 'catppuccin', accent: 'cyan' }), `Use an accent: ${catppuccinAccents.join(', ')}`);
-  assert.equal(issue({ name: 'catppuccin', shape: 'round' }), `Use a shape: ${shapes.join(', ')}`);
-  assert.equal(issue({ name: 'dracula' }), 'Use a theme name: catppuccin');
+  assert.deepEqual(themeSchema.parse({ name: 'editorial', accent: 'olive', shape: 'block' }), { name: 'editorial', accent: 'olive', shape: 'block' });
+  const issue = (input: unknown) => themeSchema.safeParse(input).error?.issues.map(({ message }) => message) ?? [];
+  assert.deepEqual(issue({ name: 'catppuccin', accent: 'cyan' }), [`Use an accent: ${catppuccinAccents.join(', ')}`], 'a Catppuccin accent error lists only the Catppuccin accents');
+  assert.deepEqual(issue({ name: 'technical', accent: 'mauve' }), [`Use an accent: ${accents.join(', ')}`], 'an alternative theme accent error lists only its own accents');
+  assert.deepEqual(issue({ name: 'catppuccin', shape: 'round' }), [`Use a shape: ${shapes.join(', ')}`]);
+  assert.deepEqual(issue({ name: 'dracula' }), ['Use a theme name: catppuccin, editorial, technical, modern, bold, elegant']);
 });
 
 test('a page or Markdown without a theme or a direction renders Catppuccin, and a theme sets its accent and shape', () => {
@@ -97,7 +116,21 @@ test('a page or Markdown without a theme or a direction renders Catppuccin, and 
   const plain = renderPage(page('<h1>Uno</h1>'));
   const styled = renderPage({ ...page('<h1>Uno</h1>'), content: { kind: 'page', text: '<h1>Uno</h1>', theme: { name: 'catppuccin', accent: 'mauve', shape: 'soft' } } });
   assert.ok(styled.includes('--accent:#8839ef;') && styled.includes('--radius:12px;') && plain.includes('--radius:8px;'), 'mauve takes the Latte mauve and soft the large radius');
-  assert.ok(plain.includes('h1{font-size:var(--text-2xl)'), 'headings follow the panel scale');
+  assert.ok(plain.includes('h1{font-size:var(--text-2xl)') && !plain.includes(scaledHeadingRules), 'headings follow the panel scale');
+});
+
+test('each alternative theme renders its ground and accent, its type pairing on the panel scale and its shape, in a page and in Markdown', () => {
+  const starts = { editorial: ['warm', 'literary', 'Fraunces', 'Literata', '18px'], technical: ['white', 'technical', 'Geist Mono', 'Geist', '0px'], modern: ['tinted', 'modern', 'Space Grotesk', 'Inter', '10px'], bold: ['band', 'editorial', 'Newsreader', 'Public Sans', '6px'], elegant: ['white', 'elegant', 'Instrument Serif', 'Inter', '18px'] } as const;
+  for (const { name, accent } of pageThemes.filter((entry) => entry.name !== 'catppuccin')) {
+    const [ground, pairing, display, body, radius] = starts[name as keyof typeof starts];
+    const colors = { light: palette({ ground, accent }, 'light'), dark: palette({ ground, accent }, 'dark') };
+    for (const document of [renderPage({ ...page('<header><h1>Uno</h1></header>'), content: { kind: 'page', text: '<header><h1>Uno</h1></header>', theme: { name } } }), markdownDocument({ text: '# Uno', theme: { name } }, [])]) {
+      for (const value of [`--page:${colors.light.page};`, `--accent:${colors.light.accent};`, `--page:${colors.dark.page};`, `--accent-ink:${colors.dark['accent-ink']};`, `--radius:${radius};`, '--text-md:14px', 'h1{font-size:var(--text-2xl)']) assert.ok(document.includes(value), `${name} carries ${value}`);
+      assert.ok(facesIn(document).has(display) && facesIn(document).has(body), `${name} inlines ${display} and ${body}`);
+      assert.equal(document.includes('border-image:conic-gradient(var(--band)'), name === 'bold', `only bold draws the band behind the opening element`);
+      assert.ok(document.includes(`--display-scale:${pairings[pairing].scale};`) && document.includes(scaledHeadingRules), `${name} scales its headings as its pairing does`);
+    }
+  }
 });
 
 test('a create without a theme over MCP, REST and the CLI stores Catppuccin, served in the panel, the publication and the export', async () => {
@@ -258,9 +291,8 @@ test('MCP describes each theme with its accents and shapes, and takes theme inst
     const body = await response.text();
     const { tools } = JSON.parse(body.startsWith('event:') ? body.split('\n').find((line) => line.startsWith('data:'))!.slice(5) : body).result as { tools: { name: string; description: string; inputSchema: { properties: Record<string, unknown> } }[] };
     const tool = (name: string) => tools.find((candidate) => candidate.name === name)!;
-    const listing = `catppuccin, with accent ${catppuccinAccents.join('|')} (default blue) and shape ${shapes.join('|')} (default bordered)`;
     for (const name of ['artifacts_create', 'artifacts_update', 'artifacts_edit']) {
-      assert.ok(tool(name).description.includes(listing), `${name} lists the themes`);
+      for (const theme of pageThemes) assert.ok(tool(name).description.includes(`${theme.name}, with accent ${theme.accents.join('|')} (default ${theme.accent}) and shape ${theme.shapes.join('|')} (default ${theme.shape})`), `${name} lists ${theme.name} with its accents and shapes`);
       assert.match(tool(name).description, /direction[^.]*fails with invalid_input[^.]*theme/, `${name} says a direction write fails and names theme`);
     }
     assert.match(tool('artifacts_create').description, /default catppuccin, unless the user asks for another/);

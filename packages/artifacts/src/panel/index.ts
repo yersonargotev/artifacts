@@ -143,7 +143,7 @@ export function createPanel(db: Database, options: { publishOrigin: string; acce
         await access.authorize(connection, actor, 'artifacts:read');
         const [owned] = await connection.select({
           artifactId: artifact.id, project: artifact.project, slug: artifact.slug, createdAt: artifact.createdAt,
-          head: { revisionId: artifactRevision.id, sequence: artifactRevision.sequence, createdAt: artifactRevision.createdAt },
+          head: { revisionId: artifactRevision.id, sequence: artifactRevision.sequence, createdAt: artifactRevision.createdAt }, headKind: artifactRevision.kind,
           publication: { version: artifactPublication.version },
           published: { revisionId: publishedRevision.id, sequence: publishedRevision.sequence, createdAt: publishedRevision.createdAt },
         }).from(artifact).innerJoin(artifactRevision, headJoin).leftJoin(artifactPublication, publicationJoin)
@@ -181,7 +181,7 @@ export function createPanel(db: Database, options: { publishOrigin: string; acce
         return { workspace: await readWorkspace(connection, actor.userId), detail: {
           artifactId: owned.artifactId, project: owned.project as ProjectName | null, slug: owned.slug, createdAt: owned.createdAt,
           selected: { revision: selectedRevision, author: { clientId: selectedRevision.authorClientId, name: selected.name } },
-          head: owned.head, publication: owned.publication && owned.published ? { revision: owned.published, version: owned.publication.version, url: access.publicationUrl(owned.artifactId) } : null,
+          head: owned.head, headKind: owned.headKind as ContentKind, publication: owned.publication && owned.published ? { revision: owned.published, version: owned.publication.version, url: access.publicationUrl(owned.artifactId) } : null,
           history: { entries, before: input.before ?? null, olderBefore: history.length > 5 ? entries.at(-1)!.sequence : null },
           choices: [...choices.values()].sort((left, right) => right.sequence - left.sequence), compared: compared ?? null, comparison, links,
         } };

@@ -1,12 +1,15 @@
 import type { Direction, Theme } from '@yargote/artifacts-contracts';
-import { themeLooks } from './themes.ts';
+import { themeLooks, type ThemeColors } from './themes.ts';
 
 export type PageTheme = 'light' | 'dark';
-export type Palette = Readonly<Record<typeof paletteTokens[number], string>>;
+export type Palette = Readonly<Record<typeof paletteTokens[number] | typeof solidTokens[number], string>>;
 type Oklch = { l: number; c: number; h: number };
 type Ground = { page: Oklch; surface: Oklch; sunken: Oklch; line: Oklch; band?: Oklch };
 
 export const paletteTokens = ['page', 'surface', 'sunken', 'line', 'line-strong', 'fg', 'muted', 'accent', 'accent-ink', 'accent-soft', 'on-accent', 'ok', 'ok-ink', 'ok-soft', 'warn', 'warn-ink', 'warn-soft', 'bad', 'bad-ink', 'bad-soft', 'neutral-soft', 'band', 'on-band', 'on-band-muted'] as const;
+
+/** The fill of a solid component in each tone and the text on it. In light they are the tone's ink under the page color, which the tokens above already give, so only dark sets them. */
+export const solidTokens = ['accent-solid', 'ok-solid', 'warn-solid', 'bad-solid', 'neutral-solid', 'on-solid'] as const;
 
 const accentHues: Record<Direction['accent'], number> = { blue: 258, indigo: 278, violet: 302, magenta: 348, copper: 48, olive: 112, teal: 188, cyan: 218, ink: 258 };
 const statusHues = { ok: 148, warn: 72, bad: 26 } as const;
@@ -119,10 +122,18 @@ function fit(start: Oklch, backgrounds: readonly string[], ratio: number): strin
 
 const palettes = new Map<string, Palette>();
 
+// A solid fill in dark is the tone's mark darkened, keeping its hue and chroma, until fg reaches 4.5:1 on it, so it reads as a strong fill that stays dark.
+function solids(colors: Omit<Palette, typeof solidTokens[number]>, appearance: PageTheme): Pick<Palette, typeof solidTokens[number]> {
+  if (appearance === 'light') return { 'accent-solid': colors['accent-ink'], 'ok-solid': colors['ok-ink'], 'warn-solid': colors['warn-ink'], 'bad-solid': colors['bad-ink'], 'neutral-solid': colors.fg, 'on-solid': colors.page };
+  const fill = (mark: string) => fit(oklch(mark), [colors.fg], 4.5);
+  return { 'accent-solid': fill(colors.accent), 'ok-solid': fill(colors.ok), 'warn-solid': fill(colors.warn), 'bad-solid': fill(colors.bad), 'neutral-solid': fill(colors['line-strong']), 'on-solid': colors.fg };
+}
+
 /**
  * The colors of a direction in one theme. Text (fg, muted and every ink) reaches 4.5:1 on page, surface and sunken, an ink also on its own soft, fg and muted on every soft, on-accent on accent-ink and on-band and on-band-muted on band.
  * neutral-soft is fg at 10% opacity, so it shows on whatever box it sits; fg and muted reach 4.5:1 on it over page, surface and sunken.
  * Marks that carry meaning (accent, ok, warn, bad and line-strong) reach 3:1 on page, surface and sunken. Line only separates and carries no meaning.
+ * on-solid reaches 4.5:1 on every solid fill.
  */
 export function palette({ ground, accent }: Pick<Direction, 'ground' | 'accent'>, theme: PageTheme): Palette {
   const key = `${ground}/${accent}/${theme}`;
@@ -150,7 +161,7 @@ export function palette({ ground, accent }: Pick<Direction, 'ground' | 'accent'>
   const inkOn = (hue: number, chroma: number, own: string) => fit(color(light ? 0.5 : 0.8, light ? chroma : chroma * 0.8, hue), [...backgrounds, own], 4.5);
   const accentInk = ink ? fg : inkOn(h, accentChroma, softs.accent);
   const band = base.band ? hex(base.band) : page;
-  const result: Palette = {
+  const tokens = {
     page,
     surface,
     sunken,
@@ -176,6 +187,7 @@ export function palette({ ground, accent }: Pick<Direction, 'ground' | 'accent'>
     'on-band': base.band ? fit(color(0.98, 0.01, h), [band], 4.5) : fg,
     'on-band-muted': base.band ? fit(color(0.86, 0.03 * (ink ? 0 : 1), h), [band], 4.5) : fg,
   };
+  const result: Palette = { ...tokens, ...solids(tokens, theme) };
   palettes.set(key, result);
   return result;
 }
@@ -186,12 +198,15 @@ export const fitHex = (value: string, backgrounds: readonly string[], ratio: num
 /**
  * The colors of a theme with one of its accents in one appearance, as the same tokens a direction sets and with the same contrast guarantees.
  * Each token starts from the theme's color and moves away from the backgrounds only as far as its ratio needs. A soft is its color at a low opacity over page.
+ * A theme that starts from a direction's ground takes the palette that direction derives from that ground and the accent.
  */
 export function themePalette(name: Theme['name'], accent: NonNullable<Theme['accent']>, appearance: PageTheme): Palette {
+  const { colors } = themeLooks[name];
+  if ('ground' in colors) return palette({ ground: colors.ground, accent: accent as Direction['accent'] }, appearance);
   const key = `${name}/${accent}/${appearance}`;
   const known = palettes.get(key);
   if (known) return known;
-  const source = themeLooks[name].colors[appearance];
+  const source: ThemeColors<string> = colors[appearance];
   const { page, surface, sunken, line } = source;
   const backgrounds = [page, surface, sunken];
   const soft = (value: string) => composite(`${value}${appearance === 'light' ? '26' : '33'}`, page);
@@ -203,7 +218,7 @@ export function themePalette(name: Theme['name'], accent: NonNullable<Theme['acc
   const mark = (value: string) => fitHex(value, backgrounds, 3);
   const inkOn = (value: string, own: string) => fitHex(value, [...backgrounds, own], 4.5);
   const accentInk = inkOn(source.accents[accent], softs.accent);
-  const result: Palette = {
+  const tokens = {
     page,
     surface,
     sunken,
@@ -229,6 +244,7 @@ export function themePalette(name: Theme['name'], accent: NonNullable<Theme['acc
     'on-band': fg,
     'on-band-muted': fg,
   };
+  const result: Palette = { ...tokens, ...solids(tokens, appearance) };
   palettes.set(key, result);
   return result;
 }

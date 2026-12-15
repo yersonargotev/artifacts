@@ -8,7 +8,7 @@ import { escapeText, tag } from './html.ts';
 /** `headings` lists the page's h2 headings with their ids when the page holds a table of contents. */
 export type PageContext = { readonly files: ReadonlyMap<string, Snapshot['files'][number]>; readonly headings?: readonly Heading[] };
 /** CSS a document carries only when it holds an element that needs it, so a page that does not use a component serves the same bytes as before the component existed. A function builds it from the page's look. */
-export type Style = string | ((look: { readonly code: () => string }) => string);
+export type Style = string | ((look: { readonly code: () => string; readonly solid: () => string }) => string);
 /** Returns why a value fails, worded to follow "Attribute NAME of <ELEMENT> at LINE:COLUMN", or nothing when it passes. `text` reads the element's text. */
 type Rule = (value: string, context: PageContext, text: () => string) => string | undefined;
 /** `text` admits text and no element. */
@@ -71,7 +71,8 @@ const common = (attributes: ReadonlyMap<string, string>) => {
 const classes = (...names: string[]) => ['class', names.join(' ')] as const;
 // A page frame cannot navigate the panel, so a web link opens a new tab, as in a Markdown page and an <a>.
 const linkAttributes = (href: string): [string, string][] => /^https?:/i.test(href) ? [['href', href], ['target', '_blank'], ['rel', 'noopener noreferrer']] : [['href', href]];
-export const attributeStyles: Readonly<Record<string, readonly Style[]>> = { variant: [toneStyle, variantStyle], span: [spanStyle] };
+const solidStyle: Style = (look) => look.solid();
+export const attributeStyles: Readonly<Record<string, readonly Style[]>> = { variant: [toneStyle, variantStyle, solidStyle], span: [spanStyle] };
 
 function dataUri(file: Snapshot['files'][number]) {
   const base64 = file.encoding === 'base64' ? file.data : btoa(Array.from(new TextEncoder().encode(file.data), (byte) => String.fromCharCode(byte)).join(''));

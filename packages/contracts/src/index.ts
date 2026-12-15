@@ -18,20 +18,27 @@ export const directionSchema = z.strictObject({ ground: z.enum(grounds), accent:
   .meta({ description: 'The legacy look of a page or Markdown: a ground, an accent, a type pairing and a shape. A revision that stored one keeps it; a write cannot set it.' });
 export type Direction = z.infer<typeof directionSchema>;
 export const catppuccinAccents = ['rosewater', 'flamingo', 'pink', 'mauve', 'red', 'maroon', 'peach', 'yellow', 'green', 'teal', 'sky', 'sapphire', 'blue', 'lavender'] as const;
-/** The named themes of a page or Markdown, each with the accents and shapes it takes and the accent and shape it uses when the theme leaves them out. */
-export const pageThemes = [{ name: 'catppuccin', accents: catppuccinAccents, shapes, accent: 'blue', shape: 'bordered' }] as const;
+/**
+ * The named themes of a page or Markdown, each with the accents and shapes it takes and the accent and shape it uses when the theme leaves them out.
+ * Catppuccin is the default. The others start from a ground, an accent, a type pairing and a shape of the legacy directions, and take every direction accent.
+ */
+export const pageThemes = [
+  { name: 'catppuccin', accents: catppuccinAccents, shapes, accent: 'blue', shape: 'bordered' },
+  { name: 'editorial', accents, shapes, accent: 'copper', shape: 'soft' },
+  { name: 'technical', accents, shapes, accent: 'ink', shape: 'hairline' },
+  { name: 'modern', accents, shapes, accent: 'teal', shape: 'filled' },
+  { name: 'bold', accents, shapes, accent: 'indigo', shape: 'bordered' },
+  { name: 'elegant', accents, shapes, accent: 'magenta', shape: 'soft' },
+] as const;
 export const themeNames = pageThemes.map(({ name }) => name);
-const themeAccents = [...new Set(pageThemes.flatMap(({ accents }) => accents))];
-const themeShapes = [...new Set(pageThemes.flatMap(({ shapes }) => shapes))];
-export const themeSchema = z.strictObject({
-  name: z.enum(themeNames, { error: `Use a theme name: ${themeNames.join(', ')}` }),
+type ThemeEntry = typeof pageThemes[number];
+// One object per theme, so an invalid accent or shape fails with the values of the theme it names and no other.
+const themeVariant = ({ name, accents: themeAccents, shapes: themeShapes }: ThemeEntry) => z.strictObject({
+  name: z.literal(name),
   accent: z.enum(themeAccents, { error: `Use an accent: ${themeAccents.join(', ')}` }).optional(),
   shape: z.enum(themeShapes, { error: `Use a shape: ${themeShapes.join(', ')}` }).optional(),
-}).superRefine((theme, context) => {
-  const { name, accents, shapes } = pageThemes.find((entry) => entry.name === theme.name)!;
-  if (theme.accent !== undefined && !(accents as readonly string[]).includes(theme.accent)) context.addIssue({ code: 'custom', path: ['accent'], message: `The ${name} theme takes accent ${accents.join(', ')}` });
-  if (theme.shape !== undefined && !(shapes as readonly string[]).includes(theme.shape)) context.addIssue({ code: 'custom', path: ['shape'], message: `The ${name} theme takes shape ${shapes.join(', ')}` });
-}).meta({ description: `The look of a page or Markdown: a theme name, and optionally one of its accents and shapes. ${pageThemes.map(({ name, accents, shapes, accent, shape }) => `${name} takes accent ${accents.join('|')} (default ${accent}) and shape ${shapes.join('|')} (default ${shape})`).join('; ')}.` });
+});
+export const themeSchema = z.discriminatedUnion('name', pageThemes.map(themeVariant) as [ReturnType<typeof themeVariant>, ...ReturnType<typeof themeVariant>[]], { error: `Use a theme name: ${themeNames.join(', ')}` }).meta({ description: `The look of a page or Markdown: a theme name, and optionally one of its accents and shapes. ${pageThemes.map(({ name, accents, shapes, accent, shape }) => `${name} takes accent ${accents.join('|')} (default ${accent}) and shape ${shapes.join('|')} (default ${shape})`).join('; ')}.` });
 export type Theme = z.infer<typeof themeSchema>;
 // A write rejects direction by name, so the caller learns that theme replaced it. Its type still admits a direction so that a snapshot read back type-checks as a write; the parse refuses it.
 const directionRejected: z.ZodType<Direction> = z.never({ error: 'direction is a legacy read format that a write cannot set; use theme { name, accent?, shape? } instead' });

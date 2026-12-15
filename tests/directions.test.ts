@@ -49,6 +49,7 @@ test('every direction keeps text at 4.5:1 and the marks that carry meaning at 3:
         for (const text of ['fg', 'muted', `${tone}-ink`] as const) check(text, `${tone}-soft`, 4.5);
       }
       check('on-accent', 'accent-ink', 4.5);
+      for (const tone of ['accent', 'ok', 'warn', 'bad', 'neutral'] as const) check('on-solid', `${tone}-solid`, 4.5);
       check('on-band', 'band', 4.5);
       check('on-band-muted', 'band', 4.5);
     }

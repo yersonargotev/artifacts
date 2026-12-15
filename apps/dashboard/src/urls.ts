@@ -118,6 +118,12 @@ export function readMoveUrl(url: URL): string[] {
   return panelMoveIdsSchema.parse(ids);
 }
 
+/** The Tema picker for `revisionId`, the head a page showed, or for the current head without it. A choice returns to `returnPath`. */
+export function themeHref(artifactId: string, { revisionId, returnPath }: { revisionId?: string; returnPath?: string } = {}): string {
+  const params = new URLSearchParams({ ...(revisionId ? { revisionId } : {}), ...(returnPath ? { return: returnPath } : {}) });
+  return `/artifacts/${encodeURIComponent(artifactId)}/theme${params.size ? `?${params}` : ''}`;
+}
+
 export const shareHref = (artifactId: string) => `/artifacts/${encodeURIComponent(artifactId)}/share`;
 
 /** `returnPath` is the page the confirmation goes back to, on Cancelar and after the deletion. */

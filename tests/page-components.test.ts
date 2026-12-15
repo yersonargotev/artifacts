@@ -6,7 +6,7 @@ import { publicationContent } from '../apps/publication/src/document.ts';
 import { pageComponents } from '../packages/contracts/src/page.ts';
 import { defaultTheme, directionStyle, pageDesign, renderPage, specimenDirections, themeStyle, validatePage } from '../packages/artifacts/src/page/index.ts';
 import * as componentStyles from '../packages/artifacts/src/page/components.ts';
-import { themeRules } from '../packages/artifacts/src/page/design.ts';
+import { contentLook, themeRules } from '../packages/artifacts/src/page/design.ts';
 import { specimen } from '../packages/artifacts/src/page/specimen.ts';
 import { vocabulary } from '../packages/artifacts/src/page/vocabulary.ts';
 
@@ -280,6 +280,8 @@ test('a page carries the CSS of a component only when it uses it, so a page with
   const used = document('<toc></toc><h2>A</h2><grid><card title="B" variant="subtle">C</card><card title="D">E</card></grid>');
   for (const style of [componentStyles.tocStyle, componentStyles.toneStyle, componentStyles.cardStyle, componentStyles.variantStyle]) assert.equal(used.split(style).length, 2, 'each style once');
   assert.equal(used.includes(componentStyles.spanStyle), false);
+  assert.equal(plain.includes('--accent-solid:'), false, 'only a page with a variant carries the dark solid fills');
+  assert.equal(used.split('--accent-solid:').length, 3, 'a page with a variant sets the dark solid fills once, in the system and the forced dark rule');
   // Captured at 0611d31, before the new components, by rendering this fixture's page in each look.
   const golden = JSON.parse(await readFile(new URL('fixtures/component-renders.json', import.meta.url), 'utf8')) as { page: string; looks: Record<string, object>; renders: Record<string, string> };
   const digest = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -294,7 +296,7 @@ test('a page carries the CSS of a component only when it uses it, so a page with
 
 test('the component styles paint only with tokens the theme, the direction or the tone sets', () => {
   const css = Object.values(componentStyles).filter((value): value is string => typeof value === 'string').join('\n');
-  const set = new Set([...`${themeStyle(defaultTheme).css}\n${directionStyle(specimenDirections[0]!).css}\n${pageDesign.stylesheet}\n${css}`.matchAll(/(--[\w-]+):/g)].map(([, name]) => name));
+  const set = new Set([...`${themeStyle(defaultTheme).css}\n${contentLook({ theme: defaultTheme }, '').solid()}\n${directionStyle(specimenDirections[0]!).css}\n${pageDesign.stylesheet}\n${css}`.matchAll(/(--[\w-]+):/g)].map(([, name]) => name));
   const read = new Set([...css.matchAll(/var\((--[\w-]+)\)/g)].map(([, name]) => name));
   assert.deepEqual([...read].filter((name) => !set.has(name)), []);
   assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|\b(rgba?|hsla?|oklch|oklab)\(/i);

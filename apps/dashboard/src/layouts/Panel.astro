@@ -7,6 +7,7 @@ import type { Workspace } from '@artifacts/artifacts/panel/model';
 import { scopeHref } from '../urls.ts';
 import ShareDialog from '../components/share/ShareDialog.tsx';
 import MoveDialog from '../components/move/MoveDialog.tsx';
+import ThemeDialog from '../components/theme/ThemeDialog.tsx';
 import Breadcrumb from '../components/shell/Breadcrumb.astro';
 import GlobalControls from '../components/shell/GlobalControls.astro';
 import Icon from '../components/Icon.astro';
@@ -18,10 +19,10 @@ import { getRuntime } from '../runtime.ts';
 import { readTheme, themeColors, themeCookie } from '../theme.ts';
 /**
  * The bar's regions come from named slots: `trail` replaces the breadcrumb, `walk` holds the controls that step through a list, and `actions` the page's own actions.
- * `artifacts` are the page's own artifacts for the command palette.
+ * `artifacts` are the page's own artifacts for the command palette. `themePicker` mounts the Tema picker for the artifact menus' Tema links.
  */
-interface Props { title?: string | undefined; workspace?: Workspace; location?: NavLocation; move?: boolean; share?: boolean; flush?: boolean; artifacts?: PaletteData['artifacts'] }
-const { title, workspace, location = { kind: 'task' }, move = false, share = false, flush = false, artifacts = [] } = Astro.props;
+interface Props { title?: string | undefined; workspace?: Workspace; location?: NavLocation; move?: boolean; share?: boolean; themePicker?: boolean; flush?: boolean; artifacts?: PaletteData['artifacts'] }
+const { title, workspace, location = { kind: 'task' }, move = false, share = false, themePicker = false, flush = false, artifacts = [] } = Astro.props;
 const identity = Astro.locals.identity;
 const authUrl = identity ? (await getRuntime()).config.auth : '';
 const theme = readTheme(Astro.cookies.get(themeCookie)?.value);
@@ -45,6 +46,7 @@ const palette: PaletteData = { artifacts, projects: (workspace?.projects ?? []).
     <main class="panel-main" id="main-content" tabindex="-1" data-flush={flush ? '' : undefined}><slot /></main>
     {identity && <><Palette data={JSON.stringify(palette)} client:load /><dialog class="publish-dialog" aria-labelledby="publish-dialog-title" data-publish-dialog></dialog></>}
     {share && <ShareDialog client:load />}
+    {themePicker && <ThemeDialog client:load />}
     {move && workspace && <MoveDialog projects={JSON.stringify(workspace.projects.map(({ name, count }) => ({ name, count, tone: tone(name) })))} client:load />}
   </body>
 </html>

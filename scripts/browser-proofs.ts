@@ -14,7 +14,7 @@ const proofs: { file: string; seconds: number; test?: true; webkit?: true }[] = 
   { file: 'tests/publication-network.proof.ts', seconds: 13 },
   { file: 'tests/design-canvas.browser.proof.ts', seconds: 9 },
   { file: 'tests/page.browser.proof.ts', seconds: 25 },
-  { file: 'tests/page-specimen.browser.proof.ts', seconds: 40, webkit: true },
+  { file: 'tests/page-specimen.browser.proof.ts', seconds: 65, webkit: true },
   { file: 'tests/retained-verification.browser.proof.ts', seconds: 28, test: true },
   { file: 'tests/retained-browser.proof.ts', seconds: 19 },
   { file: 'tests/panel-detail.browser.proof.ts', seconds: 22 },
@@ -23,7 +23,7 @@ const proofs: { file: string; seconds: number; test?: true; webkit?: true }[] = 
   { file: 'tests/panel-move.browser.proof.ts', seconds: 10 },
   { file: 'tests/panel-dialog.browser.proof.ts', seconds: 26 },
   { file: 'tests/panel-share.browser.proof.ts', seconds: 32 },
-  { file: 'tests/panel-theme.browser.proof.ts', seconds: 62 },
+  { file: 'tests/panel-theme.browser.proof.ts', seconds: 99 },
   { file: 'tests/invitations.browser.proof.ts', seconds: 17 },
 ];
 

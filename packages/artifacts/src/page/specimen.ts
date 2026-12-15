@@ -1,5 +1,5 @@
-import type { Snapshot } from '@yargote/artifacts-contracts';
-import { defaultTheme, specimenDirections } from './design.ts';
+import { pageThemes, type Snapshot } from '@yargote/artifacts-contracts';
+import { specimenDirections } from './design.ts';
 
 /** A page that uses every component, so a design change can be reviewed in each theme and direction, light and dark, before it reaches every page. */
 export const specimen: Pick<Snapshot, 'metadata' | 'content' | 'files'> = {
@@ -62,7 +62,7 @@ pnpm artifacts read --project viajes --slug guatape</code>
 <card title="Lanzamiento" eyebrow="Hito" meta="Enero de 2027" status="Próximo" tone="accent" variant="solid" size="lg"><p>Una tarjeta sólida destaca un solo elemento.</p></card>
 <card title="Resumen del trimestre" eyebrow="Ancho doble" span="2"><p>Con span, una tarjeta ocupa dos o tres columnas de la cuadrícula cuando caben.</p></card>
 </grid>
-<grid><panel variant="subtle"><h3>Panel suave</h3><p>Agrupa contenido sin estructura.</p></panel><panel variant="outline"><h3>Panel con borde</h3><p>Solo un borde en el tono neutro.</p></panel><panel variant="solid"><h3>Panel sólido</h3><p>El texto toma el color de la página.</p><details><summary>Una caja dentro</summary><p>Conserva su propia superficie.</p></details></panel></grid></section>
+<grid><panel variant="subtle"><h3>Panel suave</h3><p>Agrupa contenido sin estructura.</p></panel><panel variant="outline"><h3>Panel con borde</h3><p>Solo un borde en el tono neutro.</p></panel><panel variant="solid"><h3>Panel sólido</h3><p>El texto contrasta con el relleno.</p><details><summary>Una caja dentro</summary><p>Conserva su propia superficie.</p></details></panel></grid></section>
 <section><h2>Pasos y línea de tiempo</h2><columns>
 <steps><step title="Reservar el transporte" tone="ok">Bus de las seis desde la terminal del norte.</step><step title="Comprar la entrada">La piedra abre a las ocho.</step><step title="Subir los 740 escalones" tone="neutral">Llevar agua y bloqueador.</step></steps>
 <timeline><event date="10 dic 2026" title="Propuesta" tone="neutral">El equipo eligió el destino.</event><event date="12 dic 2026" title="Reservas" tone="ok">Hotel y lancha confirmados.</event><event date="14 dic 2026" title="Regreso">Salida a las cuatro de la tarde.</event></timeline>
@@ -107,9 +107,9 @@ open http://127.0.0.1:4321/specimen</code></pre></section>
   files: [{ path: 'portada.svg', mediaType: 'image/svg+xml', encoding: 'utf8', data: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><rect width="320" height="180" fill="#1e66f5"/><circle cx="250" cy="40" r="90" fill="#7287fd"/><circle cx="60" cy="170" r="110" fill="#04a5e5"/><path d="M0 130 C80 90 160 170 320 110 V180 H0Z" fill="#179299"/></svg>' }],
 };
 
-/** The specimen in the default theme, named by the theme, and then in each of the legacy specimen directions, named by its axes, such as cool-blue-grotesque-bordered. */
+/** The specimen in each theme, the default first, named by the theme, and then in each of the legacy specimen directions, named by its axes, such as cool-blue-grotesque-bordered. */
 export const specimens = [
-  { name: defaultTheme.name, snapshot: { ...specimen, content: { ...specimen.content, theme: defaultTheme } } },
+  ...pageThemes.map(({ name }) => ({ name, snapshot: { ...specimen, content: { ...specimen.content, theme: { name } } } })),
   ...specimenDirections.map((direction) => ({
     name: [direction.ground, direction.accent, direction.type, direction.shape].join('-'),
     snapshot: { ...specimen, content: { ...specimen.content, direction } },
