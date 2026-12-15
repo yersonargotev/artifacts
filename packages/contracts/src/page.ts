@@ -12,7 +12,11 @@ export const pageSpans = ['1', '2', '3'] as const;
 export const pageCalloutTones = ['info', 'ok', 'warn', 'bad', 'tip'] as const;
 /** The colour tokens of the page's direction that an inline SVG may paint with, besides currentColor and none. */
 export const pagePaints = ['fg', 'muted', 'accent', 'ok', 'warn', 'bad', 'line', 'surface', 'sunken', 'page'] as const;
-export const pageChartTypes = ['bar', 'line', 'donut'] as const;
+export const pageChartTypes = ['bar', 'line', 'donut', 'area', 'stacked', 'scatter'] as const;
+/** The chart types that draw several series; bar and donut draw one. */
+export const pageMultiSeriesChartTypes = ['line', 'area', 'stacked', 'scatter'] as const;
+/** The most series a chart tells apart, one colour each. */
+export const pageChartSeriesLimit = 6;
 /** The languages a code block highlights, each also named in any letter case or by an alias such as typescript, bash, sh or py. Any other `lang` shows the code as plain text. */
 export const pageCodeLanguages = ['apache', 'cmake', 'cpp', 'css', 'diff', 'dockerfile', 'ejs', 'env', 'go', 'html', 'http', 'js', 'json', 'jsx', 'markdown', 'mermaid', 'nginx', 'php', 'plaintext', 'python', 'scheme', 'shell', 'sql', 'svelte', 'toml', 'ts', 'tsrx', 'tsx', 'vue', 'yaml'] as const;
 
@@ -88,14 +92,21 @@ export const pageComponents = {
   sidebar: { description: 'Main content beside a narrower <aside> child, which takes the end side, or the start side when it comes first. They stack on narrow screens.', attributes: {} },
   grid: { description: 'Its children as cells, as many per row as fit at 240 px or more, and one per row on narrow screens.', attributes: {} },
   chart: {
-    description: 'A chart the platform draws as SVG from its <data> children, in the colours of the direction, with every value as text for screen readers. Holds only <data>.',
+    description: 'A chart the platform draws as SVG in the colours of the theme, with every value as text for screen readers. Holds only <data> for one series, or only <series> for several, each in its own colour with a legend.',
     attributes: {
-      type: { description: 'bar draws one horizontal bar per value, line joins the values in order, and donut shows each value as a share of their total.', values: pageChartTypes, required: true },
+      type: { description: 'bar draws one horizontal bar per value, line joins the values in order, donut shows each value as a share of their total, area fills under the line and stacks its series, stacked stacks each label\'s series in one horizontal bar, and scatter places each point at its x and value. line, area, stacked and scatter take up to six <series>; bar and donut draw one.', values: pageChartTypes, required: true },
       label: { description: 'What the chart shows, such as Gasto por día; it names the chart for screen readers.', required: true },
       unit: { description: 'Text shown after each value, such as COP or %.' },
     },
   },
-  data: { description: 'One value of a <chart>. Its text is the label, such as a day or a category.', attributes: { value: { description: 'A plain number with a dot for decimals and no grouping, such as 120000, -3 or 98.6. A donut counts only values above zero.', required: true } } },
+  series: { description: 'One named series of a <chart>, holding its <data>. Series line up by the text of their <data>, so each series repeats the same labels.', attributes: { name: { description: 'The name the legend and the screen-reader table show for the series, such as Ingresos.', required: true } } },
+  data: {
+    description: 'One value of a <chart> or a <series>. Its text is the label, such as a day or a category; in a scatter chart it names the point.',
+    attributes: {
+      value: { description: 'A plain number with a dot for decimals and no grouping, such as 120000, -3 or 98.6. A donut, an area and a stacked bar count only values above zero.', required: true },
+      x: { description: 'Only in a scatter chart, where every <data> takes it: the position along the horizontal axis, a plain number such as 3.5.' },
+    },
+  },
   svg: {
     description: `An inline diagram drawn with g, path, rect, circle, ellipse, line, polyline, polygon, text, title and desc. Paint takes a colour token (${pagePaints.join(', ')}), currentColor or none, so it follows the direction and the theme. It takes no links, images, foreignObject, style or data: URIs.`,
     attributes: {

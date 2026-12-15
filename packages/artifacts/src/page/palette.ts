@@ -1,4 +1,5 @@
 import type { Direction, Theme } from '@yargote/artifacts-contracts';
+import { pageChartSeriesLimit } from '@yargote/artifacts-contracts/page';
 import { themeLooks, type ThemeColors } from './themes.ts';
 
 export type PageTheme = 'light' | 'dark';
@@ -247,4 +248,47 @@ export function themePalette(name: Theme['name'], accent: NonNullable<Theme['acc
   const result: Palette = { ...tokens, ...solids(tokens, appearance) };
   palettes.set(key, result);
   return result;
+}
+
+// The chart series after the accent follow the Catppuccin chart series, blue, peach, teal, mauve and yellow, and then pink, green, sky and red: by name in a theme with its own colors, and by hue in a theme or direction that derives them, which also tries lime.
+const seriesNames = ['blue', 'peach', 'teal', 'mauve', 'yellow', 'pink', 'green', 'sky', 'red'];
+const seriesHues = [258, 48, 188, 302, 72, 348, 148, 218, 26, 100];
+// The distance of two colors in OKLab, where 0.1 separates two series a reader tells apart at a glance, even as small legend swatches.
+const distance = (first: string, second: string) => {
+  const [a, b] = [oklch(first), oklch(second)].map(({ l, c, h }) => [l, c * Math.cos(h * radians), c * Math.sin(h * radians)] as const);
+  return Math.hypot(a![0] - b![0], a![1] - b![1], a![2] - b![2]);
+};
+/** The OKLab distance every pair of a look's series colors keeps. Catppuccin Mocha's pastels with the flamingo accent allow no more than 0.09, so 0.1 is the aim and 0.09 the floor. */
+export const seriesGap = { aim: 0.1, floor: 0.09 } as const;
+
+/**
+ * The colors of a chart's series: the accent first, then the first five candidates, in order, that stand at least seriesGap.aim apart from each other and from the accent, or else seriesGap.floor apart.
+ * Each candidate is a mark fitted to 3:1 on page, surface and sunken before it is compared. The search tries the next candidate whenever a choice leaves too few that stand apart.
+ */
+function seriesColors(colors: Palette, candidates: readonly string[]): string[] {
+  const fitted = [...new Set(candidates.map((value) => fitHex(value, [colors.page, colors.surface, colors.sunken], 3)))];
+  const pick = (taken: readonly string[], from: number, gap: number): readonly string[] | undefined => {
+    if (taken.length === pageChartSeriesLimit) return taken;
+    for (let index = from; index < fitted.length; index++) {
+      const candidate = fitted[index]!;
+      const found = taken.every((color) => distance(color, candidate) >= gap) ? pick([...taken, candidate], index + 1, gap) : undefined;
+      if (found) return found;
+    }
+    return undefined;
+  };
+  const found = pick([colors.accent], 0, seriesGap.aim) ?? pick([colors.accent], 0, seriesGap.floor);
+  if (!found) throw new Error(`No ${pageChartSeriesLimit} series colors stand ${seriesGap.floor} apart for the accent ${colors.accent}`);
+  return [...found];
+}
+
+/** The chart series colors of a direction in one theme. */
+export const directionSeries = (direction: Pick<Direction, 'ground' | 'accent'>, theme: PageTheme) =>
+  seriesColors(palette(direction, theme), seriesHues.map((hue) => hex(color(theme === 'light' ? 0.6 : 0.72, 0.15, hue))));
+
+/** The chart series colors of a theme with one of its accents in one appearance. */
+export function themeSeries(name: Theme['name'], accent: NonNullable<Theme['accent']>, appearance: PageTheme): string[] {
+  const { colors } = themeLooks[name];
+  if ('ground' in colors) return directionSeries({ ground: colors.ground, accent: accent as Direction['accent'] }, appearance);
+  const accents: Readonly<Record<string, string>> = colors[appearance].accents;
+  return seriesColors(themePalette(name, accent, appearance), seriesNames.filter((series) => Object.hasOwn(accents, series)).map((series) => accents[series]!));
 }

@@ -17,7 +17,7 @@ const css = [
   '.code-copy{position:absolute;top:5px;right:6px;padding:4px 8px;font:500 12px/1.3 var(--f-body);color:var(--muted);background:var(--page);border:1px solid var(--line);border-radius:min(var(--radius),6px);cursor:pointer}',
   '.code-copy:hover{color:var(--fg)}',
   '@media (hover:hover) and (pointer:fine){.code:not(:hover,:focus-within) .code-copy{opacity:0}}',
-  '.chart-tip{position:absolute;z-index:1;pointer-events:none;transform:translate(-50%,calc(-100% - 12px));padding:6px 8px;font:500 12px/1.35 var(--f-body);white-space:nowrap;color:var(--page);background:var(--fg);border-radius:min(var(--radius),6px)}',
+  '.chart-tip{position:absolute;z-index:1;pointer-events:none;transform:translate(-50%,calc(-100% - 12px));padding:6px 8px;font:500 12px/1.35 var(--f-body);width:max-content;max-width:min(320px,80vw);color:var(--page);background:var(--fg);border-radius:min(var(--radius),6px)}',
   '.chart-points{position:absolute;inset:0;pointer-events:none}',
   '.chart-points>.chart-point{position:absolute;margin:0;border-radius:50%}',
   '.chart.bar .chart-point{border-radius:min(var(--radius),4px)}',
@@ -146,6 +146,8 @@ function enhanceCode(block: HTMLElement) {
 function enhanceChart(chart: HTMLElement) {
   const marks = chart.querySelector<SVGSVGElement>('svg.chart-marks');
   const rows = [...chart.querySelectorAll('table tbody tr')].map((row) => [...row.children].map((cell) => cell.textContent!.trim()));
+  // A chart of several series, or a scatter, heads its table's columns, and the tip names each value by its column.
+  const head = [...chart.querySelectorAll('table thead tr > *')].map((cell) => cell.textContent!.trim());
   if (!marks || !rows.length) return;
   const tip = document.createElement('div');
   tip.className = 'chart-tip';
@@ -154,8 +156,13 @@ function enhanceChart(chart: HTMLElement) {
   chart.append(tip);
   const values = figures(rows.map((row) => row[1] ?? ''), document.documentElement.lang).map((value) => Math.max(0, value || 0));
   const total = values.reduce((sum, value) => sum + value, 0);
-  const kind = chart.classList.contains('bar') ? 'bar' : chart.classList.contains('donut') ? 'donut' : 'line';
-  const describe = (row: string[]) => row[0] + ': ' + row.slice(1).join(' · ');
+  // A scatter draws each series' points as one path of dots, in the order of the table's rows.
+  const view = marks.viewBox.baseVal;
+  const dots = chart.classList.contains('scatter')
+    ? [...marks.querySelectorAll('path.chart-dots')].flatMap((path) => [...path.getAttribute('d')!.matchAll(/M([-\d.]+) ([-\d.]+)/g)].map(([, x, y]) => [Number(x) / view.width, Number(y) / view.height] as const))
+    : undefined;
+  const kind = dots ? 'scatter' : chart.classList.contains('bar') ? 'bar' : chart.classList.contains('donut') ? 'donut' : 'line';
+  const describe = (row: string[]) => row[0] + ': ' + row.slice(1).map((cell, index) => head[index + 1] ? head[index + 1] + ' ' + cell : cell).join(' · ');
   // The tooltip centers over its point but stays inside the chart, so a point near an edge never widens the page.
   const show = (index: number, x: number, y: number) => {
     tip.textContent = describe(rows[index]!);
@@ -169,8 +176,16 @@ function enhanceChart(chart: HTMLElement) {
     show(index, point.offsetLeft + point.offsetWidth / 2, point.offsetTop + point.offsetHeight / 2);
   };
 
-  // A bar chart stacks its rows from the top, a donut runs clockwise from twelve o'clock, and any other chart spreads its points over equal columns.
+  // A scatter shows the point nearest the pointer, a bar chart stacks its rows from the top, a donut runs clockwise from twelve o'clock, and any other chart spreads its points over equal columns.
   function pointAt(x: number, y: number, box: DOMRect): number | undefined {
+    if (dots) {
+      let [nearest, distance] = [-1, 24];
+      dots.forEach(([px, py], index) => {
+        const away = Math.hypot(px * box.width - x, py * box.height - y);
+        if (away <= distance) [nearest, distance] = [index, away];
+      });
+      return nearest === -1 ? undefined : nearest;
+    }
     if (kind === 'bar') return Math.floor((y / box.height) * rows.length);
     if (kind === 'line') return Math.floor((x / box.width) * rows.length);
     const [dx, dy] = [x - box.width / 2, y - box.height / 2];
@@ -189,10 +204,17 @@ function enhanceChart(chart: HTMLElement) {
       return { x: track.left - box.left, y: track.top - box.top, width: track.width, height: track.height };
     }
     let [x, y] = [0, 0];
-    if (kind === 'line') {
-      const point = marks!.querySelector<SVGPolylineElement>('.chart-line')!.points.getItem(index);
-      const view = marks!.viewBox.baseVal;
+    const line = marks!.querySelector<SVGPolylineElement>('.chart-line');
+    if (dots) {
+      [x, y] = [dots[index]![0] * box.width, dots[index]![1] * box.height];
+    } else if (kind === 'line' && line) {
+      const point = line.points.getItem(index);
       [x, y] = [(point.x / view.width) * box.width, (point.y / view.height) * box.height];
+    } else if (kind === 'line') {
+      // A chart of several series or an area marks a column by the highest point any series draws in it.
+      const column = index * 100 + 50;
+      const tops = [...marks!.querySelectorAll('path.chart-trace')].flatMap((path) => [...path.getAttribute('d')!.matchAll(/[ML]([-\d.]+) ([-\d.]+)/g)].filter(([, px]) => Math.abs(Number(px) - column) < 0.01).map(([, , py]) => Number(py)));
+      [x, y] = [(column / view.width) * box.width, ((tops.length ? Math.min(...tops) : view.height / 2) / view.height) * box.height];
     } else {
       const turn = 2 * Math.PI * (values.slice(0, index).reduce((sum, value) => sum + value, 0) + values[index]! / 2) / (total || 1);
       const radius = (box.width * 46) / 120;
@@ -324,7 +346,8 @@ function enhanceToc(toc: HTMLElement) {
   update();
 }
 
-document.querySelectorAll<HTMLTableElement>('table:not(.sr-only)').forEach(enhanceTable);
+// A table only screen readers read, or a chart's table of values, gets no sort buttons or filter box, which a keyboard would reach unseen.
+document.querySelectorAll<HTMLTableElement>('table').forEach((table) => { if (!table.closest('.sr-only, .chart')) enhanceTable(table); });
 document.querySelectorAll<HTMLElement>('figure.code').forEach(enhanceCode);
 document.querySelectorAll<HTMLElement>('.chart').forEach(enhanceChart);
 document.querySelectorAll<HTMLElement>('.tabs').forEach(enhanceTabs);

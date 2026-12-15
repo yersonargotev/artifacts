@@ -205,7 +205,7 @@ README.md</tree>
 
 The layouts stack into one column on narrow screens.
 
-`<chart>` is drawn by the platform as SVG in the theme's colors, with every value as text for screen readers. It holds only `<data>`. `type` is `bar` (one horizontal bar per value), `line` (the values joined in order), or `donut` (each value as a share of the total). `label` names the chart and `unit` follows each value. A `<data>` element's text is its label and its `value` is a plain number with a dot for decimals and no grouping: `120000`, `-3`, `98.6`.
+`<chart>` is drawn by the platform as SVG in the theme's colors, with every value as text for screen readers. It holds only `<data>`. `type` is `bar` (one horizontal bar per value), `line` (the values joined in order), or `donut` (each value as a share of the total). `label` names the chart and `unit` follows each value. A `<data>` element's text is its label and its `value` is a plain number with a dot for decimals and no grouping: `120000`, `-3`, `98.6`. For several series, `area`, `stacked`, or `scatter`, read [charts](references/charts.md).
 
 ```html
 <chart type="bar" label="Spend per day" unit="COP"><data value="120000">Saturday</data><data value="85000">Sunday</data><data value="42000">Monday</data></chart>
@@ -269,7 +269,7 @@ Saving validates the page and changes nothing when it fails. The error is `inval
 | `<code lang="ts" highlight="5-3">let total = 0;</code>` | `which ends before it starts` | Write each range from its first line to its last, counting from 1. |
 | `<code lang="ts" highlight="4">let total = 0;</code>` | `but the code has 1 line` | Mark only lines the block holds. |
 | `<chart type="bar" label="Spend"><data value="98,6">Total</data></chart>` | `must be a plain number` | Write `98.6` or `120000`, with no grouping. `120.000` is read as 120. |
-| `<chart type="pie" label="Spend"><data value="1">All</data></chart>` | `must be bar, line or donut` | Use `donut` for shares. |
+| `<chart type="pie" label="Spend"><data value="1">All</data></chart>` | `must be bar, line, donut, area, stacked or scatter` | Use `donut` for shares. |
 | `<chart type="bar"><data value="1">All</data></chart>` | `is missing its label attribute` | Name what the chart shows in `label`. |
 | `<svg viewBox="0 0 10 10" aria-label="Dot"><circle r="4" fill="#e11d48"></circle></svg>` | `must be fg, muted, accent` | Paint with a color token, `currentColor`, or `none`. |
 | `<p><pill tone="success">Done</pill></p>` | `must be neutral, accent, ok, warn or bad` | Map the state to one of the tones. |

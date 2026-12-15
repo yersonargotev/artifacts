@@ -7,7 +7,7 @@ import { enhancementScript } from './enhancement.ts';
 import { escapeText, tag } from './html.ts';
 import type { PageTheme } from './palette.ts';
 import { slug, type Heading } from './components.ts';
-import { attributeStyles, globalAttributes, vocabulary, type Child, type PageContext, type PageElement, type Style } from './vocabulary.ts';
+import { attributeStyles, globalAttributes, vocabulary, type Child, type Outline, type PageContext, type PageElement, type Style } from './vocabulary.ts';
 
 export { defaultTheme, designVersion, directionStyle, pageDesign, specimenDirections, themeStyle, type PageDesign } from './design.ts';
 export { contrast, palette, paletteTokens, themePalette, type Palette, type PageTheme } from './palette.ts';
@@ -100,6 +100,15 @@ function placement(name: string, entry: PageElement, parent: string, content: Co
   if (content === 'text') return `cannot be inside <${parent}>, which holds only text`;
 }
 
+// The first of a repeated attribute is the one the page keeps, as in rendering.
+const attributesOf = (node: Element) => new Map(node.attributes.map(({ name, value }) => [name, value] as const).reverse());
+const outline = (node: Element): Outline => ({
+  name: node.name,
+  at: node.at,
+  attributes: attributesOf(node),
+  children: node.children.flatMap((child) => child.kind === 'element' ? [outline(child)] : []),
+});
+
 const issueLimit = 20;
 
 /** Checks a page's source against the vocabulary. Each issue names the element or attribute and its line and column. */
@@ -140,6 +149,7 @@ export function validatePage(text: string, files: Snapshot['files']): PageIssue[
           if (problem) report(attribute.at, problem);
         }
         for (const name of entry.required ?? []) if (!node.attributes.some((attribute) => attribute.name === name)) report(node.at, (where) => `<${node.name}> at ${where} is missing its ${name} attribute`);
+        for (const issue of entry.check?.(outline(node)) ?? []) report(issue.at, issue.message);
         visit(node.children, node.name, entry.children ?? []);
       }
     }
@@ -164,7 +174,7 @@ function childrenOf(node: Element, context: PageContext, content: Content): Chil
     if (child.kind !== 'element') return [];
     const entry = entryOf(child, node.children, content);
     const attributes = entry && admitted(child, entry, context);
-    return attributes ? [{ name: child.name, attributes, text: textOf(child.children) }] : [];
+    return attributes ? [{ name: child.name, attributes, text: textOf(child.children), children: () => childrenOf(child, context, entry.children ?? []) }] : [];
   });
 }
 
@@ -187,7 +197,8 @@ function stylesOf(nodes: Node[], used = new Set<Style>(), content: Content = 'fl
   for (const node of nodes) {
     if (node.kind !== 'element') continue;
     const entry = entryOf(node, nodes, content);
-    for (const style of entry?.styles ?? []) used.add(style);
+    const styles = typeof entry?.styles === 'function' ? entry.styles(attributesOf(node)) : entry?.styles ?? [];
+    for (const style of styles) used.add(style);
     for (const { name } of node.attributes) if (entry?.attributes && Object.hasOwn(entry.attributes, name)) for (const style of attributeStyles[name] ?? []) used.add(style);
     stylesOf(node.children, used, entry ? entry.children ?? [] : content);
   }

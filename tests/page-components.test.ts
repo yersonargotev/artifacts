@@ -8,6 +8,7 @@ import { defaultTheme, directionStyle, pageDesign, renderPage, specimenDirection
 import * as componentStyles from '../packages/artifacts/src/page/components.ts';
 import { contentLook, themeRules } from '../packages/artifacts/src/page/design.ts';
 import { specimen } from '../packages/artifacts/src/page/specimen.ts';
+import { barStyle } from '../packages/artifacts/src/page/chart.ts';
 import { vocabulary } from '../packages/artifacts/src/page/vocabulary.ts';
 
 const cover = { path: 'portada.png', mediaType: 'image/png', encoding: 'base64' as const, data: 'iVBORw0KGgo=' };
@@ -145,9 +146,9 @@ test('the stylesheet paints only with colors the theme or the direction derives'
 
 test('a chart rejects data it cannot draw with a precise message', () => {
   assert.deepEqual(messages('<chart label="Gasto"><data value="1">Uno</data></chart>'), ['<chart> at 1:1 is missing its type attribute']);
-  assert.deepEqual(messages('<chart type="pie" label="Gasto"><data value="1">Uno</data></chart>'), ['Attribute type of <chart> at 1:8 must be bar, line or donut']);
+  assert.deepEqual(messages('<chart type="pie" label="Gasto"><data value="1">Uno</data></chart>'), ['Attribute type of <chart> at 1:8 must be bar, line, donut, area, stacked or scatter']);
   assert.deepEqual(messages('<chart type="bar" label="Gasto"><data value="120.000,50">Uno</data></chart>'), ['Attribute value of <data> at 1:39 must be a plain number with a dot for decimals and no grouping, such as 120000 or 98.6']);
-  assert.deepEqual(messages('<chart type="bar" label="Gasto"><p>Uno</p></chart><data value="1">Dos</data>'), ['<p> at 1:33 cannot be inside <chart>, which holds only <data>', '<data> at 1:51 belongs inside <chart>']);
+  assert.deepEqual(messages('<chart type="bar" label="Gasto"><p>Uno</p></chart><data value="1">Dos</data>'), ['<p> at 1:33 cannot be inside <chart>, which holds only <data> and <series>', '<data> at 1:51 belongs inside <chart> or <series>']);
   assert.deepEqual(messages('<chart type="bar" label="Gasto"><data value="1"><b>Uno</b></data></chart>'), ['<b> at 1:49 cannot be inside <data>, which holds only text']);
 });
 
@@ -273,6 +274,12 @@ test('the common attributes take only their values, and each component rejects o
   ]);
 });
 
+// A page with a bar chart adds one rule, which lets a long label yield to the bars on a phone; without it the page serves the captured bytes.
+const withoutBarRule = (html: string) => {
+  assert.equal(html.split(`${barStyle}\n`).length, 2, 'a page with a bar chart carries the label rule once');
+  return html.replace(`${barStyle}\n`, '');
+};
+
 test('a page carries the CSS of a component only when it uses it, so a page without the new components serves as before', async () => {
   const plain = document('<panel><p>Uno</p></panel>');
   for (const style of [componentStyles.cardStyle, componentStyles.toneStyle, componentStyles.variantStyle, componentStyles.spanStyle, componentStyles.tocStyle]) assert.equal(plain.includes(style), false);
@@ -288,8 +295,8 @@ test('a page carries the CSS of a component only when it uses it, so a page with
   const served: Record<string, string> = {};
   for (const [name, look] of Object.entries(golden.looks)) {
     const snapshot = { metadata: { title: 'Componentes', description: '' }, content: { kind: 'page' as const, text: golden.page, ...look }, files: [] };
-    for (const theme of [undefined, 'light', 'dark'] as const) served[`${name}/${theme ?? 'system'}`] = digest(renderPage(snapshot, { theme }));
-    served[`publication/${name}`] = digest(publicationContent(snapshot, false, 'render').document);
+    for (const theme of [undefined, 'light', 'dark'] as const) served[`${name}/${theme ?? 'system'}`] = digest(withoutBarRule(renderPage(snapshot, { theme })));
+    served[`publication/${name}`] = digest(withoutBarRule(publicationContent(snapshot, false, 'render').document));
   }
   assert.deepEqual(served, golden.renders);
 });

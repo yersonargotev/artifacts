@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { directionStyle, pageDesign, palette, renderPage, specimenDirections } from '../packages/artifacts/src/page/index.ts';
+import { barStyle } from '../packages/artifacts/src/page/chart.ts';
 import { composite } from '../packages/artifacts/src/page/palette.ts';
 import { markdownDocument } from '../packages/artifacts/src/panel/markdown.ts';
 import { accents, grounds, shapes, snapshotSchema, typePairings, type Direction, type Snapshot } from '../packages/contracts/src/index.ts';
@@ -89,6 +90,12 @@ test('Markdown takes its direction but no components, and keeps its links and es
   assert.ok(document.includes('<a href="https://example.com" target="_blank" rel="noopener noreferrer">web</a>'));
 });
 
+// A page with a bar chart adds one rule, which lets a long label yield to the bars on a phone; without it the page serves the captured bytes.
+const withoutBarRule = (html: string) => {
+  assert.equal(html.split(`${barStyle}\n`).length, 2, 'a page with a bar chart carries the label rule once');
+  return html.replace(`${barStyle}\n`, '');
+};
+
 test('a stored direction serves the same HTML as before themes, in the panel\'s light, dark and system appearance and in the publication', async () => {
   // Captured from main at 905115e, before themes existed, by rendering this fixture's page and Markdown with each direction.
   const golden = JSON.parse(await readFile(new URL('fixtures/direction-renders.json', import.meta.url), 'utf8')) as { page: string; markdown: string; directions: Direction[]; renders: Record<string, string> };
@@ -99,10 +106,10 @@ test('a stored direction serves the same HTML as before themes, in the panel\'s 
     const pageSnapshot = { metadata: { title: 'Direcciones', description: '' }, content: { kind: 'page' as const, text: golden.page, direction }, files: [] };
     const markdownSnapshot = { metadata: { title: 'Notas', description: '' }, content: { kind: 'markdown' as const, text: golden.markdown, direction }, files: [] };
     for (const theme of [undefined, 'light', 'dark'] as const) {
-      served[`page/${name}/${theme ?? 'system'}`] = digest(renderPage(pageSnapshot, { theme }));
+      served[`page/${name}/${theme ?? 'system'}`] = digest(withoutBarRule(renderPage(pageSnapshot, { theme })));
       served[`markdown/${name}/${theme ?? 'system'}`] = digest(markdownDocument(markdownSnapshot.content, [], theme));
     }
-    served[`publication/page/${name}`] = digest(publicationContent(pageSnapshot, false, 'render').document);
+    served[`publication/page/${name}`] = digest(withoutBarRule(publicationContent(pageSnapshot, false, 'render').document));
     served[`publication/markdown/${name}`] = digest(publicationContent(markdownSnapshot, false, 'render').document);
   }
   assert.equal(Object.keys(served).length, 64);
