@@ -253,6 +253,12 @@ export function renderChart(plot: Plot, globals: [string, string][]) {
   return tag('div', [['class', `chart ${frames[plot.type]}`], ...globals], inner);
 }
 
+/**
+ * A bar or stacked chart gives its labels at most 30% of its width and cuts a longer label with an ellipsis, so its bars keep a usable width on a phone; the tip and the table keep the whole label.
+ * The shared stylesheet's fit-content(40%) could not cut a label, since the list of labels is never narrower than its longest one. A document carries this only when it holds a bar or stacked chart.
+ */
+export const barStyle = ['.chart.bar{grid-template-columns:fit-content(30%) minmax(0,1fr) auto}', '.chart.bar>.chart-labels{min-width:0}'].join('\n');
+
 /** The rules of the chart types and series added after bar, line and donut, which a document carries only when it holds one of them, so a page with a single-series bar, line or donut serves as before. */
 export const chartStyle = [
   ...Array.from({ length: pageChartSeriesLimit }, (_, index) => `.s${index + 1}{--series:var(--s${index + 1})}`),

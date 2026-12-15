@@ -3,7 +3,7 @@ import { pageCalloutTones, pagePaints } from '@yargote/artifacts-contracts/page'
 import { sha256Hex } from '@yargote/artifacts-contracts/serialization';
 import { typeScale } from '@artifacts/palette';
 import { darkRule } from '../panel/theme.ts';
-import { chartStyle } from './chart.ts';
+import { barStyle, chartStyle } from './chart.ts';
 import { codeStyle, renderCode } from './code.ts';
 import * as components from './components.ts';
 import { enhancementScript } from './enhancement.ts';
@@ -286,4 +286,4 @@ const highlighted = renderCode({ code: 'const a = 1;', lang: 'ts', lines: true }
 const componentStyles = [...Object.values(components).filter((value) => typeof value === 'string'), ...pageCalloutTones.map(components.calloutIcon), components.renderMeter(1, 3, 'a'), components.renderTree('a/\n  b  # c', []), components.renderToc([{ id: 'a', text: 'A' }], [])];
 
 /** Names the stylesheet, the palettes, type pairings, themes, shapes, code styles, solid fills, chart series colors and styles, the highlighter's markup, the component styles and markup, and the font faces every page renders with, so an export records which design baked it. */
-export const designVersion = sha256Hex(JSON.stringify([pageDesign.stylesheet, everyCodeStyle, everySolidStyle, everySeriesStyle, chartStyle, highlighted, componentStyles, everyDirectionStyle, everyThemeStyle, themeRules, scaledHeadingRules, bandRule('.band'), pairings, everyDirectionShape, themeLooks, enhancementScript, pageDesign.faces.map(({ family, style, weight, sha256 }) => [family, style, weight, sha256])])).slice(0, 12);
+export const designVersion = sha256Hex(JSON.stringify([pageDesign.stylesheet, everyCodeStyle, everySolidStyle, everySeriesStyle, chartStyle, barStyle, highlighted, componentStyles, everyDirectionStyle, everyThemeStyle, themeRules, scaledHeadingRules, bandRule('.band'), pairings, everyDirectionShape, themeLooks, enhancementScript, pageDesign.faces.map(({ family, style, weight, sha256 }) => [family, style, weight, sha256])])).slice(0, 12);

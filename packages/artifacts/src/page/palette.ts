@@ -250,26 +250,35 @@ export function themePalette(name: Theme['name'], accent: NonNullable<Theme['acc
   return result;
 }
 
-// The chart series after the accent follow the Catppuccin chart series, blue, peach, teal, mauve and yellow, and then pink, green and sky: by name in a theme with its own colors, and by hue in a theme or direction that derives them.
-const seriesNames = ['blue', 'peach', 'teal', 'mauve', 'yellow', 'pink', 'green', 'sky'];
-const seriesHues = [258, 48, 188, 302, 72, 348, 148, 218];
-// The distance of two colors in OKLab, where 0.1 separates two series a reader tells apart at a glance.
+// The chart series after the accent follow the Catppuccin chart series, blue, peach, teal, mauve and yellow, and then pink, green, sky and red: by name in a theme with its own colors, and by hue in a theme or direction that derives them, which also tries lime.
+const seriesNames = ['blue', 'peach', 'teal', 'mauve', 'yellow', 'pink', 'green', 'sky', 'red'];
+const seriesHues = [258, 48, 188, 302, 72, 348, 148, 218, 26, 100];
+// The distance of two colors in OKLab, where 0.1 separates two series a reader tells apart at a glance, even as small legend swatches.
 const distance = (first: string, second: string) => {
   const [a, b] = [oklch(first), oklch(second)].map(({ l, c, h }) => [l, c * Math.cos(h * radians), c * Math.sin(h * radians)] as const);
   return Math.hypot(a![0] - b![0], a![1] - b![1], a![2] - b![2]);
 };
+/** The OKLab distance every pair of a look's series colors keeps. Catppuccin Mocha's pastels with the flamingo accent allow no more than 0.09, so 0.1 is the aim and 0.09 the floor. */
+export const seriesGap = { aim: 0.1, floor: 0.09 } as const;
 
 /**
- * The colors of a chart's series: the accent first, then each candidate in order that stands at least 0.1 apart from the colors already taken, and when too few do, the candidates farthest from those taken.
- * Each is a mark that reaches 3:1 on page, surface and sunken, so it moves only as far as that needs before it is compared.
+ * The colors of a chart's series: the accent first, then the first five candidates, in order, that stand at least seriesGap.aim apart from each other and from the accent, or else seriesGap.floor apart.
+ * Each candidate is a mark fitted to 3:1 on page, surface and sunken before it is compared. The search tries the next candidate whenever a choice leaves too few that stand apart.
  */
 function seriesColors(colors: Palette, candidates: readonly string[]): string[] {
-  const fitted = candidates.map((value) => fitHex(value, [colors.page, colors.surface, colors.sunken], 3));
-  const taken = [colors.accent];
-  const nearest = (value: string) => Math.min(...taken.map((color) => distance(color, value)));
-  for (const candidate of fitted) if (taken.length < pageChartSeriesLimit && nearest(candidate) >= 0.1) taken.push(candidate);
-  while (taken.length < pageChartSeriesLimit) taken.push(fitted.reduce((best, candidate) => nearest(candidate) > nearest(best) ? candidate : best));
-  return taken;
+  const fitted = [...new Set(candidates.map((value) => fitHex(value, [colors.page, colors.surface, colors.sunken], 3)))];
+  const pick = (taken: readonly string[], from: number, gap: number): readonly string[] | undefined => {
+    if (taken.length === pageChartSeriesLimit) return taken;
+    for (let index = from; index < fitted.length; index++) {
+      const candidate = fitted[index]!;
+      const found = taken.every((color) => distance(color, candidate) >= gap) ? pick([...taken, candidate], index + 1, gap) : undefined;
+      if (found) return found;
+    }
+    return undefined;
+  };
+  const found = pick([colors.accent], 0, seriesGap.aim) ?? pick([colors.accent], 0, seriesGap.floor);
+  if (!found) throw new Error(`No ${pageChartSeriesLimit} series colors stand ${seriesGap.floor} apart for the accent ${colors.accent}`);
+  return [...found];
 }
 
 /** The chart series colors of a direction in one theme. */

@@ -346,7 +346,8 @@ function enhanceToc(toc: HTMLElement) {
   update();
 }
 
-document.querySelectorAll<HTMLTableElement>('table:not(.sr-only)').forEach(enhanceTable);
+// A table only screen readers read, or a chart's table of values, gets no sort buttons or filter box, which a keyboard would reach unseen.
+document.querySelectorAll<HTMLTableElement>('table').forEach((table) => { if (!table.closest('.sr-only, .chart')) enhanceTable(table); });
 document.querySelectorAll<HTMLElement>('figure.code').forEach(enhanceCode);
 document.querySelectorAll<HTMLElement>('.chart').forEach(enhanceChart);
 document.querySelectorAll<HTMLElement>('.tabs').forEach(enhanceTabs);

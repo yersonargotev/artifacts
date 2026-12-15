@@ -1,6 +1,6 @@
 import type { Snapshot } from '@yargote/artifacts-contracts';
 import { pageChartSeriesLimit, pageChartTypes, pageComponents, pageMultiSeriesChartTypes, pagePaints, type PageChartType, type PageComponent, type PageComponentName } from '@yargote/artifacts-contracts/page';
-import { chartStyle, renderChart } from './chart.ts';
+import { barStyle, chartStyle, renderChart } from './chart.ts';
 import { codeSource, isCodeLanguage, lineRanges, renderCode } from './code.ts';
 import { calloutIcon, calloutStyle, cardStyle, compareStyle, meterStyle, renderMeter, renderToc, renderTree, spanStyle, stepsStyle, tabsStyle, timelineStyle, tocStyle, toneStyle, treeStyle, variantStyle, type Heading } from './components.ts';
 import { escapeText, tag } from './html.ts';
@@ -187,12 +187,14 @@ const singleSeriesTypes: readonly string[] = ['bar', 'line', 'donut'];
 const multiSeriesTypes: readonly string[] = pageMultiSeriesChartTypes;
 const chartTypes: readonly string[] = pageChartTypes;
 
-/** What a chart's children cannot hold together for its type: both forms at once, more series than the type draws or than the colors tell apart, and an x where the type has none or none where it needs one. */
+/** What a chart's children cannot hold together for its type: both forms at once, a lone series whose name nothing would show, more series than the type draws or than the colors tell apart, and an x where the type has none or none where it needs one. */
 function checkChart({ at, attributes, children }: Outline): Issue[] {
   const type = attributes.get('type');
   const series = children.filter(({ name }) => name === 'series');
   const issues: Issue[] = [];
-  if (series.length && children.some(({ name }) => name === 'data')) issues.push({ at, message: (where) => `<chart> at ${where} holds both <data> and <series>; put every <data> inside a <series>, or write no <series> for a single series` });
+  const mixed = series.length > 0 && children.some(({ name }) => name === 'data');
+  if (mixed) issues.push({ at, message: (where) => `<chart> at ${where} holds both <data> and <series>; put every <data> inside a <series>, or write no <series> for a single series` });
+  if (series.length === 1 && !mixed) issues.push({ at, message: (where) => `<chart> at ${where} holds one <series>, whose name a chart shows only beside other series; write its <data> straight inside <chart> and let the chart's label name it` });
   if (series.length > pageChartSeriesLimit) issues.push({ at, message: (where) => `<chart> at ${where} holds ${series.length} <series>, but a chart tells at most ${pageChartSeriesLimit} apart` });
   if (!type || !chartTypes.includes(type)) return issues;
   if (series.length > 1 && !multiSeriesTypes.includes(type)) issues.push({ at, message: (where) => `<chart> at ${where} holds ${series.length} <series>, but a ${type} chart draws one; use type ${multiSeriesTypes.slice(0, -1).join(', ')} or ${multiSeriesTypes.at(-1)} for several` });
@@ -319,8 +321,8 @@ const components: { readonly [Name in PageComponentName]: ComponentEntry<Name> }
   grid: { children: 'flow', expand: ({ attributes, inner }) => classed('div', 'grid', attributes, inner) },
   chart: {
     children: ['data', 'series'],
-    // A single-series bar, line or donut keeps the shared stylesheet alone, so a stored page serves the same bytes; a <series> brings the styles itself.
-    styles: (attributes) => singleSeriesTypes.includes(attributes.get('type') ?? '') ? [] : seriesStyles,
+    // A single-series line or donut keeps the shared stylesheet alone, so a stored page serves the same bytes; a bar or stacked chart brings the rule that lets a long label yield, and a <series> brings the series styles itself.
+    styles: (attributes) => [...(['bar', 'stacked'].includes(attributes.get('type') ?? '') ? [barStyle] : []), ...(singleSeriesTypes.includes(attributes.get('type') ?? '') ? [] : seriesStyles)],
     check: checkChart,
     expand: ({ attributes, children }) => {
       const points = (items: readonly Child[]) => items.filter(({ name, attributes: data }) => name === 'data' && data.has('value')).map(({ attributes: data, text }) => ({

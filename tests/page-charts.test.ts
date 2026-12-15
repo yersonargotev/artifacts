@@ -4,7 +4,7 @@ import { accents, grounds, pageThemes } from '../packages/contracts/src/index.ts
 import { pageChartTypes } from '../packages/contracts/src/page.ts';
 import { chartStyle } from '../packages/artifacts/src/page/chart.ts';
 import { renderPage, validatePage } from '../packages/artifacts/src/page/index.ts';
-import { contrast, directionSeries, palette, themePalette, themeSeries } from '../packages/artifacts/src/page/palette.ts';
+import { contrast, directionSeries, palette, seriesGap, themePalette, themeSeries } from '../packages/artifacts/src/page/palette.ts';
 
 const page = (text: string) => renderPage({ metadata: { title: 'Prueba', description: '' }, content: { kind: 'page', text }, files: [] });
 const body = (text: string) => {
@@ -19,7 +19,7 @@ const months = (values: number[]) => values.map((value, index) => `<data value="
 const charts = {
   bar: '<chart type="bar" label="Gasto" unit="COP"><data value="120000">Sábado</data><data value="-9500.5">Lunes</data></chart>',
   line: `<chart type="line" label="Visitas"><series name="Web">${months([820, 910, 870])}</series><series name="Móvil">${months([540, 620])}</series></chart>`,
-  donut: '<chart type="donut" label="Reparto"><series name="Gasto"><data value="3">Uno</data><data value="1">Dos</data></series></chart>',
+  donut: '<chart type="donut" label="Reparto"><data value="3">Uno</data><data value="1">Dos</data></chart>',
   area: `<chart type="area" label="Horas" unit="h"><series name="Diseño">${months([32, 40, -4])}</series><series name="Soporte">${months([20, 18, 26])}</series></chart>`,
   stacked: '<chart type="stacked" label="Gasto por día" unit="COP"><series name="Transporte"><data value="60000">Sábado</data><data value="25000">Domingo</data></series><series name="Comida"><data value="45000">Sábado</data></series></chart>',
   scatter: '<chart type="scatter" label="Precio y distancia" unit="COP"><series name="Hoteles"><data x="0.4" value="210000">Lago</data><data x="4" value="120000">Montaña</data></series><series name="Hostales"><data x="1.5" value="70000"></data></series></chart>',
@@ -63,8 +63,7 @@ test('area and stacked bars stack only values above zero and show each total, an
 
 test('a chart of one series keeps the markup it had before series, and only a chart that needs them carries the series styles', () => {
   const plain = '<chart type="line" label="Visitas"><data value="1">Ene</data><data value="2">Feb</data></chart>';
-  assert.equal(body(plain.replace('<data', '<series name="Web"><data').replace('</chart>', '</series></chart>')), body(plain), 'one <series> draws as the same <data> without it');
-  for (const source of [plain, charts.bar, charts.donut.replace(/<\/?series[^>]*>/g, '')]) {
+  for (const source of [plain, charts.bar, charts.donut]) {
     const html = page(source);
     assert.equal(html.includes(chartStyle), false, source);
     assert.equal(html.includes('--s1:'), false, source);
@@ -83,9 +82,10 @@ test('a chart rejects series and points it cannot draw with a precise message', 
   assert.deepEqual(messages('<chart type="bar" label="A"><series name="B"><data value="1">C</data></series><series name="D"><data value="2">C</data></series></chart>'), ['<chart> at 1:1 holds 2 <series>, but a bar chart draws one; use type line, area, stacked or scatter for several']);
   assert.deepEqual(messages(`<chart type="line" label="A">${seven}</chart>`), ['<chart> at 1:1 holds 7 <series>, but a chart tells at most 6 apart']);
   assert.deepEqual(messages('<chart type="scatter" label="A"><data value="1">B</data><data x="2" value="1">C</data></chart>'), ['<data> at 1:33 is missing its x attribute, which every point of a scatter chart needs']);
-  assert.deepEqual(messages('<chart type="line" label="A"><series name="B"><data x="1" value="1">C</data></series></chart>'), ['<data> at 1:47 takes x only in a scatter chart, and this chart is line']);
+  assert.deepEqual(messages('<chart type="line" label="A"><data x="1" value="1">C</data></chart>'), ['<data> at 1:30 takes x only in a scatter chart, and this chart is line']);
+  for (const type of pageChartTypes) assert.deepEqual(messages(`<chart type="${type}" label="A"><series name="B"><data${type === 'scatter' ? ' x="1"' : ''} value="1">C</data></series></chart>`), ['<chart> at 1:1 holds one <series>, whose name a chart shows only beside other series; write its <data> straight inside <chart> and let the chart\'s label name it'], `a lone series in a ${type} chart`);
   assert.deepEqual(messages('<chart type="scatter" label="A"><data x="1,5" value="1">B</data></chart>'), ['Attribute x of <data> at 1:39 must be a plain number with a dot for decimals and no grouping, such as 120000 or 98.6']);
-  assert.deepEqual(messages('<chart type="line" label="A"><series><data value="1">B</data></series></chart><series name="C"></series>'), ['<series> at 1:30 is missing its name attribute', '<series> at 1:79 belongs inside <chart>']);
+  assert.deepEqual(messages('<chart type="line" label="A"><series><data value="1">B</data></series><series name="D"><data value="2">B</data></series></chart><series name="C"></series>'), ['<series> at 1:30 is missing its name attribute', '<series> at 1:129 belongs inside <chart>']);
 });
 
 // The platform names its own marks with class, makes the drawing an image with role and stretches it with preserveAspectRatio; a donut also measures its ring with pathLength and starts each slice with stroke-dashoffset, as it did before series. An author may write none of these, so the page validator flags them and nothing else.
@@ -99,7 +99,7 @@ test('every chart type draws SVG within the page allowlist, painting through cla
   }
 });
 
-test('the series colors take the accent first, stand apart, and reach 3:1 on every background, in every theme, accent and direction, light and dark', () => {
+test('the series colors take the accent first, keep every pair apart in OKLab, and reach 3:1 on every background, in every theme, accent and direction, light and dark', () => {
   const oklab = (hex: string) => {
     const [r, g, b] = [1, 3, 5].map((start) => { const c = Number.parseInt(hex.slice(start, start + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }) as [number, number, number];
     const [l, m, s] = [0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b, 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b, 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b].map(Math.cbrt) as [number, number, number];
@@ -109,14 +109,21 @@ test('the series colors take the accent first, stand apart, and reach 3:1 on eve
     ...pageThemes.flatMap(({ name, accents: themeAccents }) => themeAccents.flatMap((accent) => (['light', 'dark'] as const).map((appearance) => ({ label: `${name}/${accent}/${appearance}`, series: themeSeries(name, accent, appearance), colors: themePalette(name, accent, appearance) })))),
     ...grounds.flatMap((ground) => accents.flatMap((accent) => (['light', 'dark'] as const).map((appearance) => ({ label: `${ground}/${accent}/${appearance}`, series: directionSeries({ ground, accent }, appearance), colors: palette({ ground, accent }, appearance) })))),
   ];
+  const belowAim: string[] = [];
   for (const { label, series, colors } of looks) {
     assert.equal(series.length, 6, label);
     assert.equal(series[0], colors.accent, `${label} starts with the accent`);
     for (const color of series) for (const background of [colors.page, colors.surface, colors.sunken]) assert(contrast(color, background) >= 3, `${label} ${color} on ${background}`);
+    let nearest = Infinity;
     for (const [index, color] of series.entries()) for (const other of series.slice(index + 1)) {
       const [a, b] = [oklab(color), oklab(other)];
-      assert(Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!) >= 0.06, `${label} tells ${color} from ${other}`);
+      const apart = Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+      assert(apart >= seriesGap.floor, `${label} tells ${color} from ${other} (${apart.toFixed(3)} apart)`);
+      nearest = Math.min(nearest, apart);
     }
+    if (nearest < seriesGap.aim) belowAim.push(label);
   }
+  assert.deepEqual(belowAim, ['catppuccin/flamingo/dark'], 'every look keeps its series the aimed distance apart, but Catppuccin Mocha with flamingo, whose pastels allow no more than the floor');
+  assert.deepEqual(themeSeries('editorial', 'indigo', 'light'), ['#6c72dd', '#c55f1d', '#be5590', '#2e9848', '#008fab', '#928100'], 'editorial indigo keeps violet out, which stood 0.066 from the accent');
   assert.deepEqual(themeSeries('catppuccin', 'blue', 'dark').slice(0, 3), ['#89b4fa', '#fab387', '#94e2d5'], 'Catppuccin follows its chart series: blue, peach, teal');
 });

@@ -177,12 +177,65 @@ async function checkComponents(page: Page, label: string) {
   await reader.close();
 }
 
+/** Runs in the page: how a bar and a stacked chart share their width with a long label: the page's horizontal overflow, and per chart its width, the width of its bars, and whether a total is cut. */
+function barWidths() {
+  return {
+    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    charts: [...document.querySelectorAll('.chart.bar')].map((chart) => ({
+      width: chart.getBoundingClientRect().width,
+      bars: chart.querySelector('svg.chart-marks')!.getBoundingClientRect().width,
+      cut: [...chart.querySelectorAll('.chart-values li')].some((total) => total.scrollWidth > total.clientWidth),
+    })),
+  };
+}
+
+/** Runs in the page: the controls a keyboard reaches inside a box only screen readers read, which a sighted keyboard user would land on unseen. */
+function hiddenControls() {
+  return [...document.querySelectorAll('.sr-only')].flatMap((box) => [...box.querySelectorAll('a[href],button,input,select,textarea,summary,[tabindex]')]).map((control) => control.outerHTML.slice(0, 80));
+}
+
+const longLabel = 'Bogotá con escala larga en Panamá';
+const longLabels = { metadata: { title: 'Rutas', description: '' }, content: { kind: 'page' as const, text: `<h1>Rutas</h1><chart type="bar" label="Costo por ruta" unit="USD"><data value="1150000">${longLabel}</data><data value="420000">Medellín</data></chart><chart type="stacked" label="Costo por ruta y concepto" unit="USD"><series name="Vuelo"><data value="900000">${longLabel}</data><data value="300000">Medellín</data></series><series name="Hotel"><data value="250000">${longLabel}</data><data value="120000">Medellín</data></series></chart>` }, files: [] };
+
 // tsx keeps function names with a __name helper that evaluate does not carry into the page.
 const keepNames = 'globalThis.__name = (target) => target';
 
 const looks = new Map<string, string>();
 let context: BrowserContext | undefined;
 try {
+  // A long label yields to the bars at a phone's width: 321 px is the panel's preview frame on a 375 px screen, and 375 px the publication.
+  for (const width of [321, 375]) {
+    for (const enhanced of [false, true]) {
+      const label = `long labels ${enhanced ? 'enhanced' : 'static'} ${width}`;
+      context = await browser.newContext({ viewport: { width, height: 900 } });
+      const page = await context.newPage();
+      await page.setContent(renderPage(longLabels, { theme: 'light', enhanced }));
+      await page.evaluate(keepNames);
+      const seen = await page.evaluate(barWidths);
+      assert(seen.overflow <= 0, `${label} has no horizontal overflow (${seen.overflow}px)`);
+      assert.equal(seen.charts.length, 2, `${label} draws the bar and the stacked chart`);
+      for (const chart of seen.charts) {
+        assert(chart.bars >= chart.width / 4, `${label} keeps a quarter of the chart for its bars (${chart.bars} of ${chart.width}px)`);
+        assert.equal(chart.cut, false, `${label} shows every total whole`);
+      }
+      if (enhanced) {
+        for (const name of ['Costo por ruta', 'Costo por ruta y concepto']) {
+          const frame = page.locator('.chart', { has: page.getByRole('img', { name, exact: true }) });
+          const track = (await frame.locator('.chart-track').first().boundingBox())!;
+          await page.mouse.move(track.x + track.width / 2, track.y + track.height / 2);
+          const tip = frame.locator('.chart-tip');
+          await tip.waitFor({ state: 'visible' });
+          assert((await tip.textContent())!.startsWith(`${longLabel}: `), `${label} shows the tip of the long label's bar in ${name}`);
+          await page.mouse.move(0, 0);
+        }
+      }
+      await page.screenshot({ path: join(evidence, `long-labels-${enhanced ? 'enhanced' : 'static'}-${width}.png`) });
+      await context.close();
+      context = undefined;
+    }
+  }
+  checks.push('a bar and a stacked chart with a long label keep a quarter of their width for the bars, show every total whole, overflow nothing and show the tip on hover, at 321 px (the panel preview frame) and 375 px, with and without the enhancement');
+
   for (const { name } of specimens) {
     for (const theme of themes) {
       for (const width of widths) {
@@ -257,6 +310,7 @@ try {
       page.on('pageerror', (error) => errors.push(error.message));
       await page.setContent(renderPage(specimens[0]!.snapshot, { theme, enhanced: true }));
       await page.evaluate(keepNames);
+      assert.deepEqual(await page.evaluate(hiddenControls), [], `${label} puts no keyboard control inside a box only screen readers read`);
       for (const chart of charts) {
         const target = await page.evaluate(chartTarget, chart);
         await page.mouse.move(target.x, target.y);
@@ -279,7 +333,7 @@ try {
       context = undefined;
     }
   }
-  checks.push(`in Chrome the enhancement shows a tip on each of the ${charts.length} specimen charts, bar, line, donut, multi-series line, area, stacked bars and scatter, naming each value by its series when the chart has several, and the same tip on its first point under keyboard focus, light and dark, at 375 and 1280 px`);
+  checks.push(`in Chrome the enhancement shows a tip on each of the ${charts.length} specimen charts, bar, line, donut, multi-series line, area, stacked bars and scatter, naming each value by its series when the chart has several, and the same tip on its first point under keyboard focus, light and dark, at 375 and 1280 px, with no keyboard control inside an .sr-only box`);
 
   for (const theme of themes) {
     context = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: theme });
