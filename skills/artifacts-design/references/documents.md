@@ -15,9 +15,11 @@ Compose as the design skill's "Compose the page" section describes. A Document a
 | Inventory with live filters | A summary, a filter bar with a live count, then one expandable row per record. With the starter's `.rows`, set `--cols` to match the summary cells. Rows stack to one column below 720 px. |
 | Calculate or simulate | Labeled inputs beside the result they change, with units and a realistic starting example. |
 
-## Choose a visual direction
+## Choose the look
 
-Decide the look before writing CSS. Count the letters in the artifact title, and take from each list below the entry at that count modulo the list length, counting from zero. That is the direction; the next entry of each list is the alternative when the first contradicts the subject or a rule in this file, for example an accent that collides with a status color the page uses.
+Decide the look before writing CSS. Use the house look: the starter's values, Inter, and JetBrains Mono. They are the platform's default page theme, so the Document looks like the rest of the product. Build a direction only when the user asks for another look, or when the Document belongs to a set that already has one, which it keeps.
+
+A direction takes one entry from each list below, chosen to fit the subject and what the user asked for. Pick another entry when one contradicts a rule in this file, for example an accent that collides with a status color the page uses.
 
 - **Ground**: white page with surfaces set apart by rules; cool gray page; warm paper page; page tinted with the accent hue at low chroma; neutral page under a full-width header band in a deep shade of the accent.
 - **Accent**: blue; indigo; violet; magenta; teal; cyan; copper; olive; ink, with no hue, where the accent is the strongest text color.
@@ -28,19 +30,17 @@ Keep all four parts and set the exact values yourself: the token colors for both
 
 ## Keep the role tokens
 
-[The starter](../templates/starter.html) shows the token roles, the light and dark theme blocks, and how each shared component uses the roles: contextual text and labels, lede, summary strip, pills, expandable rows, panel, note, table, filter bar, and footer. Keep the role names. Set your own values for color, font, radius, and width. Copy only the components the document uses, and restyle them to the direction. Add components the starter lacks.
-
-The starter's values are the Artifacts house look. Ship them unchanged only when the user asks for the house look or for Catppuccin.
+[The starter](../templates/starter.html) shows the token roles, the light and dark theme blocks, and how each shared component uses the roles: contextual text and labels, lede, summary strip, pills, expandable rows, panel, note, table, filter bar, and footer. Its values are the house look. Keep the role names. Copy only the components the document uses, and add components the starter lacks. For a direction, set your own values for color, font, radius, and width, and restyle the components to it.
 
 ## Typography
 
-The direction assigns `--f-display` and `--f-body`. Set `--f-mono` to JetBrains Mono or a system monospace stack. When the user names a face, it comes from one of three sources:
+The house look sets `--f-display` and `--f-body` to Inter and `--f-mono` to JetBrains Mono. A direction assigns `--f-display` and `--f-body`, and sets `--f-mono` to JetBrains Mono or a system monospace stack. When the user names a face, it comes from one of three sources:
 
-- **Bundled faces.** Bricolage Grotesque is a display grotesque. Public Sans is a neutral sans. Newsreader is a reading serif with italics. JetBrains Mono is a monospace. The embedding script handles these.
+- **Bundled faces.** Inter is the house look's sans, with italics. Bricolage Grotesque is a display grotesque. Public Sans is a neutral sans. Newsreader is a reading serif with italics. JetBrains Mono is a monospace. The embedding script handles these.
 - **System stacks.** They cost no bytes and render differently on each platform, so end each stack with a generic family. Examples: `Charter,"Iowan Old Style",Georgia,serif`, `"Avenir Next","Segoe UI",system-ui,sans-serif`, `ui-rounded,"SF Pro Rounded",system-ui,sans-serif`, and `Rockwell,"Roboto Slab",Georgia,serif`.
 - **Another face.** Embed its `woff2` yourself in a `@font-face` rule with a `data:` URI. Use a face only when its license allows embedding, and subset it to the characters the document needs. An unembedded face silently falls back.
 
-Use at most three families. Set the scale for the direction and the reading density. Keep body text at 15 px or more with a line height near 1.5, and labels at 12 px or more. Keep `text-wrap: balance` on headings and `font-variant-numeric: tabular-nums` wherever digits align.
+Use at most three families. The house look's scale is the starter's. A direction sets its own scale for its reading density. Keep body text at 14 px or more with a line height near 1.5, and labels at 12 px or more. Keep `text-wrap: balance` on headings and `font-variant-numeric: tabular-nums` wherever digits align.
 
 After the HTML file is complete, embed the bundled fonts it names:
 
@@ -48,11 +48,11 @@ After the HTML file is complete, embed the bundled fonts it names:
 node <skill-directory>/scripts/embed-fonts.mjs page.html
 ```
 
-For the CLI, `<skill-directory>` is the output of `artifacts skills path artifacts-design`. The script rewrites the file in place and is safe to rerun after edits. It selects bundled families from CSS `font-family` and `font` declarations in style elements and inline styles, including referenced custom properties. Comments, content text, and JavaScript strings do not select fonts. It adds italic faces for CSS `font-style: italic`, italic `font` shorthand, or real `<em>`, `<i>`, and `<cite>` elements. It leaves your own `@font-face` rules in place. It refuses to write a document above 1 MiB. Three bundled families add about 135 KB. Newsreader adds about 80 to 165 KB. Without Node, keep the fallback stacks and report that the fonts were not embedded.
+For the CLI, `<skill-directory>` is the output of `artifacts skills path artifacts-design`. The script rewrites the file in place and is safe to rerun after edits. It selects bundled families from CSS `font-family` and `font` declarations in style elements and inline styles, including referenced custom properties. Comments, content text, and JavaScript strings do not select fonts. It adds italic faces for CSS `font-style: italic`, italic `font` shorthand, or real `<em>`, `<i>`, and `<cite>` elements. It leaves your own `@font-face` rules in place. It refuses to write a document above 1 MiB. The house look's Inter and JetBrains Mono add about 90 KB, and Inter's italic about 50 KB more. Three bundled families add about 135 KB. Newsreader adds about 80 to 165 KB. Without Node, keep the fallback stacks and report that the fonts were not embedded.
 
 ## Color
 
-Build a palette for the direction on the starter's role tokens. [Catppuccin roles](catppuccin.md) describes each role and shows the house palette as a worked example.
+The house look takes the starter's colors as they are. [Catppuccin roles](catppuccin.md) describes each role and its house value. A direction builds its own palette on the same role tokens.
 
 - Follow the reader's theme. The panel sets `data-theme` on the root to its own theme, and elsewhere the system theme applies, so keep the starter's two dark blocks: the `prefers-color-scheme` block that skips `[data-theme="light"]` and the `[data-theme="dark"]` block. Define each color once as a token on bare `:root` and redefine only the tokens in both dark blocks. Never write a literal color in a component rule.
 - When the direction or the user calls for a single theme, set its values on bare `:root`, set the matching `color-scheme`, and drop the media blocks.
