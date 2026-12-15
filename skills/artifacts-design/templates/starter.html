@@ -5,16 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Artifact starter</title>
 <style>
-/* Role tokens with the house values. Keep the role names and set values for the artifact's own direction. */
+/* Role tokens with the house look: the values the Catppuccin page theme renders with. Keep the role names; change the values only for another look. */
 :root{
-  --page:#eff1f5; --surface:#ffffff; --sunken:#e6e9ef; --line:#ccd0da; --control:#8c8fa1;
-  --fg:#4c4f69; --muted:#5c5f77; --accent:#1e66f5; --on-accent:#ffffff; --accent-ink:#1957d0;
-  --ok:#40a02b; --ok-ink:#307820; --warn:#df8e1d; --warn-ink:#915c13; --bad:#d20f39; --bad-ink:#b20d30;
-  --neutral-soft:color-mix(in srgb,var(--fg) 9%,var(--surface));
-  --accent-soft:color-mix(in srgb,var(--accent) 14%,var(--surface));
-  --ok-soft:color-mix(in srgb,var(--ok) 14%,var(--surface));
-  --warn-soft:color-mix(in srgb,var(--warn) 14%,var(--surface));
-  --bad-soft:color-mix(in srgb,var(--bad) 14%,var(--surface));
+  --page:#eff1f5; --surface:#ffffff; --sunken:#e6e9ef; --line:#ccd0da; --control:#818594;
+  --fg:#4c4f69; --muted:#5a5c72; --accent:#1e66f5; --on-accent:#ffffff; --accent-ink:#0854e2;
+  --ok:#379821; --ok-ink:#1d7400; --warn:#bd7500; --warn-ink:#915800; --bad:#d20f39; --bad-ink:#bd0030;
+  --neutral-soft:#4c4f691a; --accent-soft:#d0dcf5; --ok-soft:#d5e5d7; --warn-soft:#ede2d5; --bad-soft:#ebcfd9;
   --f-display:"Bricolage Grotesque","Avenir Next",system-ui,sans-serif;
   --f-body:"Public Sans","Segoe UI",system-ui,sans-serif;
   --f-mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
@@ -22,14 +18,16 @@
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --page:#181825; --surface:#1e1e2e; --sunken:#11111b; --line:#313244; --control:#6c7086;
-  --fg:#cdd6f4; --muted:#a6adc8; --accent:#89b4fa; --on-accent:#11111b; --accent-ink:#89b4fa;
+  --page:#1e1e2e; --surface:#181825; --sunken:#11111b; --line:#313244; --control:#6c7086;
+  --fg:#cdd6f4; --muted:#acb3ce; --accent:#89b4fa; --on-accent:#11111b; --accent-ink:#89b4fa;
   --ok:#a6e3a1; --ok-ink:#a6e3a1; --warn:#f9e2af; --warn-ink:#f9e2af; --bad:#f38ba8; --bad-ink:#f38ba8;
+  --neutral-soft:#cdd6f41a; --accent-soft:#333c57; --ok-soft:#394545; --warn-soft:#4a4548; --bad-soft:#493446;
   color-scheme:dark}}
 :root[data-theme="dark"]{
-  --page:#181825; --surface:#1e1e2e; --sunken:#11111b; --line:#313244; --control:#6c7086;
-  --fg:#cdd6f4; --muted:#a6adc8; --accent:#89b4fa; --on-accent:#11111b; --accent-ink:#89b4fa;
+  --page:#1e1e2e; --surface:#181825; --sunken:#11111b; --line:#313244; --control:#6c7086;
+  --fg:#cdd6f4; --muted:#acb3ce; --accent:#89b4fa; --on-accent:#11111b; --accent-ink:#89b4fa;
   --ok:#a6e3a1; --ok-ink:#a6e3a1; --warn:#f9e2af; --warn-ink:#f9e2af; --bad:#f38ba8; --bad-ink:#f38ba8;
+  --neutral-soft:#cdd6f41a; --accent-soft:#333c57; --ok-soft:#394545; --warn-soft:#4a4548; --bad-soft:#493446;
   color-scheme:dark}
 
 *{box-sizing:border-box}

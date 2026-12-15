@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { validatePage } from '../packages/artifacts/src/page/index.ts';
+import { themePalette, themeSeries } from '../packages/artifacts/src/page/palette.ts';
 import { vocabulary } from '../packages/artifacts/src/page/vocabulary.ts';
 import { pageThemes, shapes, snapshotSchema, themeNames } from '../packages/contracts/src/index.ts';
 import { pageComponents } from '../packages/contracts/src/page.ts';
@@ -9,6 +10,8 @@ import { pageComponents } from '../packages/contracts/src/page.ts';
 const skill = await readFile(new URL('../skills/artifacts-design/SKILL.md', import.meta.url), 'utf8');
 // The skill sends an agent to its chart reference only for a chart with several series, area, stacked or scatter, so the examples and errors of both are checked.
 const charts = await readFile(new URL('../skills/artifacts-design/references/charts.md', import.meta.url), 'utf8');
+const starter = await readFile(new URL('../skills/artifacts-design/templates/starter.html', import.meta.url), 'utf8');
+const catppuccin = await readFile(new URL('../skills/artifacts-design/references/catppuccin.md', import.meta.url), 'utf8');
 const examples = [skill, charts].flatMap((markdown) => [...markdown.matchAll(/```html\n([\s\S]*?)```/g)].map(([, source]) => source!));
 const photo = { path: 'photo.jpg', mediaType: 'image/jpeg', encoding: 'base64' as const, data: '/9j/4AAQ' };
 
@@ -63,4 +66,32 @@ test('the page snapshots in the MCP and CLI references save as written', async (
     const snapshot = snapshotSchema.parse(pages[0]);
     assert.deepEqual(validatePage(snapshot.content.text, snapshot.files), [], path);
   }
+});
+
+// The starter's role tokens are the house look, so a Document in it looks like a page in the default theme. --control is the palette's line-strong.
+const house = (appearance: 'light' | 'dark') => {
+  const colors = themePalette('catppuccin', 'blue', appearance);
+  const tokens = ['page', 'surface', 'sunken', 'line', 'control', 'fg', 'muted', 'accent', 'accent-ink', 'on-accent', 'ok', 'ok-ink', 'warn', 'warn-ink', 'bad', 'bad-ink', 'accent-soft', 'ok-soft', 'warn-soft', 'bad-soft', 'neutral-soft'] as const;
+  return Object.fromEntries(tokens.map((token) => [`--${token}`, colors[token === 'control' ? 'line-strong' : token]]));
+};
+
+test('the starter and the Catppuccin reference carry the colors of the catppuccin page theme', () => {
+  const [light, dark] = [house('light'), house('dark')];
+  const block = (selector: string) => {
+    const start = starter.indexOf(`${selector}{`);
+    assert.notEqual(start, -1, `missing ${selector}`);
+    const body = starter.slice(start + selector.length + 1, starter.indexOf('}', start));
+    return Object.fromEntries([...body.matchAll(/(--[\w-]+):([^;]+);/g)].map(([, name, value]) => [name!, value!]).filter(([name]) => Object.hasOwn(light, name)));
+  };
+  assert.deepEqual(block('\n:root'), light);
+  assert.deepEqual(block(':root:not([data-theme="light"])'), dark);
+  assert.deepEqual(block(':root[data-theme="dark"]'), dark);
+
+  const [roles, series] = catppuccin.split('\n## Chart series\n') as [string, string];
+  const roleRows = tableRows(roles);
+  assert.deepEqual(Object.fromEntries(roleRows.map(([[token], , [value]]) => [token!, value!])), light);
+  assert.deepEqual(Object.fromEntries(roleRows.map(([[token], , , [value]]) => [token!, value!])), dark);
+  const seriesRows = tableRows(series);
+  assert.deepEqual(seriesRows.map(([, [value]]) => value), themeSeries('catppuccin', 'blue', 'light'));
+  assert.deepEqual(seriesRows.map(([, , [value]]) => value), themeSeries('catppuccin', 'blue', 'dark'));
 });
