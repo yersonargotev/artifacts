@@ -12,6 +12,8 @@ const faces = [
   { family: 'JetBrains Mono', style: 'normal', weight: '400 700', file: 'jetbrains-mono.woff2' },
   { family: 'Newsreader', style: 'normal', weight: '400 700', file: 'newsreader.woff2' },
   { family: 'Newsreader', style: 'italic', weight: '400 700', file: 'newsreader-italic.woff2' },
+  { family: 'Inter', style: 'normal', weight: '400 700', file: 'inter.woff2' },
+  { family: 'Inter', style: 'italic', weight: '400 700', file: 'inter-italic.woff2' },
 ];
 const limit = 1024 * 1024;
 

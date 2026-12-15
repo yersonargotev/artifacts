@@ -157,7 +157,7 @@ test('font embedder selects the starter families through its font variables', as
   await writeFile(path, starter);
   const result = run(path);
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(embeddedFaces(await readFile(path, 'utf8')), ['Bricolage Grotesque normal', 'Public Sans normal', 'JetBrains Mono normal']);
+  assert.deepEqual(embeddedFaces(await readFile(path, 'utf8')), ['JetBrains Mono normal', 'Inter normal']);
 });
 
 test('font embedder replaces stale faces and remains byte-identical on a second run', async (t) => {

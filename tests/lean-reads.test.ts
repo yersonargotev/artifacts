@@ -17,7 +17,7 @@ import { designSnapshot, fixture, grant } from './helpers.ts';
 
 const fullScope = 'openid profile offline_access artifacts:read artifacts:write artifacts:publish';
 const pixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-const picture = `data:image/png;base64,${randomBytes(3000).toString('base64')}`;
+const picture = `data:image/png;base64,${randomBytes(28_000).toString('base64')}`;
 
 async function fontDocument(): Promise<string> {
   const directory = await mkdtemp(join(tmpdir(), 'artifacts-lean-'));

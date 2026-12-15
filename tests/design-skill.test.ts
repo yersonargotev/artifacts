@@ -6,6 +6,7 @@ import { themePalette, themeSeries } from '../packages/artifacts/src/page/palett
 import { vocabulary } from '../packages/artifacts/src/page/vocabulary.ts';
 import { pageThemes, shapes, snapshotSchema, themeNames } from '../packages/contracts/src/index.ts';
 import { pageComponents } from '../packages/contracts/src/page.ts';
+import { fonts } from '../packages/palette/src/index.ts';
 
 const skill = await readFile(new URL('../skills/artifacts-design/SKILL.md', import.meta.url), 'utf8');
 // The skill sends an agent to its chart reference only for a chart with several series, area, stacked or scatter, so the examples and errors of both are checked.
@@ -94,4 +95,9 @@ test('the starter and the Catppuccin reference carry the colors of the catppucci
   const seriesRows = tableRows(series);
   assert.deepEqual(seriesRows.map(([, [value]]) => value), themeSeries('catppuccin', 'blue', 'light'));
   assert.deepEqual(seriesRows.map(([, , [value]]) => value), themeSeries('catppuccin', 'blue', 'dark'));
+});
+
+test('the starter sets its text in the fonts of the catppuccin page theme', () => {
+  const family = (token: string) => /^"?([^",]+)/.exec(new RegExp(`--f-${token}:([^;]+);`).exec(starter)![1]!)![1];
+  assert.deepEqual([family('display'), family('body'), family('mono')], [fonts.sans, fonts.sans, fonts.mono]);
 });
