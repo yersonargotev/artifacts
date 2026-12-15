@@ -4,17 +4,23 @@ import { escapeText, tag } from './html.ts';
 
 // A callout's info and tip borrow the accent and ok colors.
 export const toneStyle = [
-  '.neutral{--tone:var(--line-strong);--tone-ink:var(--fg);--tone-soft:var(--neutral-soft);--tone-solid:var(--neutral-solid)}',
-  '.accent,.callout.info{--tone:var(--accent);--tone-ink:var(--accent-ink);--tone-soft:var(--accent-soft);--tone-solid:var(--accent-solid)}',
-  '.ok,.callout.tip{--tone:var(--ok);--tone-ink:var(--ok-ink);--tone-soft:var(--ok-soft);--tone-solid:var(--ok-solid)}',
-  '.warn{--tone:var(--warn);--tone-ink:var(--warn-ink);--tone-soft:var(--warn-soft);--tone-solid:var(--warn-solid)}',
-  '.bad{--tone:var(--bad);--tone-ink:var(--bad-ink);--tone-soft:var(--bad-soft);--tone-solid:var(--bad-solid)}',
+  '.neutral{--tone:var(--line-strong);--tone-ink:var(--fg);--tone-soft:var(--neutral-soft)}',
+  '.accent,.callout.info{--tone:var(--accent);--tone-ink:var(--accent-ink);--tone-soft:var(--accent-soft)}',
+  '.ok,.callout.tip{--tone:var(--ok);--tone-ink:var(--ok-ink);--tone-soft:var(--ok-soft)}',
+  '.warn{--tone:var(--warn);--tone-ink:var(--warn-ink);--tone-soft:var(--warn-soft)}',
+  '.bad{--tone:var(--bad);--tone-ink:var(--bad-ink);--tone-soft:var(--bad-soft)}',
 ].join('\n');
 
 // A pill on a subtle surface would share or darken that surface's tint, so it takes the page color, on which its text reaches 4.5:1, and a ring in its text color, which reaches 3:1 against every subtle surface.
 // A solid surface in light is the tone's ink, which reaches 4.5:1 against the page color, so its text takes the page color. Dark sets the tone's solid fill and the text on it, so a solid surface stays a dark fill there.
 // A box inside it keeps its own surface, so it takes back the colors from outside.
+// Only a page with a variant reads a tone's solid fill, so the variant style sets it and a page that only takes a tone serves as before.
 export const variantStyle = [
+  '.neutral{--tone-solid:var(--neutral-solid)}',
+  '.accent,.callout.info{--tone-solid:var(--accent-solid)}',
+  '.ok,.callout.tip{--tone-solid:var(--ok-solid)}',
+  '.warn{--tone-solid:var(--warn-solid)}',
+  '.bad{--tone-solid:var(--bad-solid)}',
   ':is(.panel,.card,.callout).subtle{background:var(--tone-soft);border:1px solid transparent;box-shadow:none}',
   ':is(.panel,.card,.callout).subtle .pill{background:var(--page);box-shadow:inset 0 0 0 1px currentColor}',
   ':is(.panel,.card,.callout).outline{background:transparent;border:1px solid var(--tone);box-shadow:none}',
