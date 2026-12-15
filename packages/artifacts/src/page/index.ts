@@ -1,7 +1,9 @@
 import { Parser } from 'htmlparser2';
 import type { Snapshot } from '@yargote/artifacts-contracts';
 import { dataUris } from '@yargote/artifacts-contracts/lean';
+import { sha256Hex } from '@yargote/artifacts-contracts/serialization';
 import { contentLook, fontFaceRules, pageDesign, type PageDesign } from './design.ts';
+import { enhancementScript } from './enhancement.ts';
 import { escapeText, tag } from './html.ts';
 import type { PageTheme } from './palette.ts';
 import { slug, type Heading } from './components.ts';
@@ -9,6 +11,10 @@ import { attributeStyles, globalAttributes, vocabulary, type Child, type PageCon
 
 export { defaultTheme, designVersion, directionStyle, pageDesign, specimenDirections, themeStyle, type PageDesign } from './design.ts';
 export { contrast, palette, paletteTokens, themePalette, type Palette, type PageTheme } from './palette.ts';
+export { enhancementScript } from './enhancement.ts';
+
+/** The CSP source that admits the enhancement script and nothing else. */
+export const enhancementSource = `'sha256-${btoa(String.fromCharCode(...sha256Hex(enhancementScript).match(/../g)!.map((pair) => Number.parseInt(pair, 16))))}'`;
 
 type Attribute = { name: string; value: string; at: number };
 type Node =
@@ -220,14 +226,17 @@ function draw(snapshot: Pick<Snapshot, 'content' | 'files'>) {
 export const expandPage = (snapshot: Pick<Snapshot, 'content' | 'files'>) => draw(snapshot).html;
 
 /**
- * The whole document of a page: its source expanded into plain HTML with the design's stylesheet, its theme's colors, fonts and type, the CSS of the components it uses, and the images it names inlined, and no script.
+ * The whole document of a page: its source expanded into plain HTML with the design's stylesheet, its theme's colors, fonts and type, the CSS of the components it uses, and the images it names inlined.
  * A page that stored a direction renders with it as before themes existed; one with neither a theme nor a direction takes the default theme.
  * `theme` is the panel's theme and becomes `data-theme` on the root; without it the page follows the viewer's system appearance.
+ * `enhanced` adds the platform's enhancement script at the end of the body and a policy that admits only that script, so the document stays the static page plus one script.
  */
-export function renderPage(snapshot: Pick<Snapshot, 'metadata' | 'content' | 'files'>, { theme, design = pageDesign }: { theme?: PageTheme; design?: PageDesign } = {}) {
+export function renderPage(snapshot: Pick<Snapshot, 'metadata' | 'content' | 'files'>, { theme, design = pageDesign, enhanced = false }: { theme?: PageTheme; design?: PageDesign; enhanced?: boolean } = {}) {
   const look = contentLook(snapshot.content, '.page>header:first-child');
   const faces = fontFaceRules(design.faces.filter(({ family }) => look.families.has(family)));
   const { html, styles } = draw(snapshot);
   const rules = `${look.rules && `\n${look.rules}`}${[...styles].map((style) => `\n${typeof style === 'string' ? style : style(look)}`).join('')}`;
-  return `<!doctype html><html lang="es"${theme === undefined ? '' : ` data-theme="${theme}"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>${escapeText(snapshot.metadata.title)}</title><style>\n${faces}\n${look.css}\n${design.stylesheet}${rules}\n</style></head><body><main class="page">${html}</main></body></html>`;
+  const policy = enhanced ? `<meta http-equiv="Content-Security-Policy" content="script-src ${enhancementSource}">` : '';
+  const script = enhanced ? `<script>${enhancementScript}</script>` : '';
+  return `<!doctype html><html lang="es"${theme === undefined ? '' : ` data-theme="${theme}"`}><head><meta charset="utf-8">${policy}<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>${escapeText(snapshot.metadata.title)}</title><style>\n${faces}\n${look.css}\n${design.stylesheet}${rules}\n</style></head><body><main class="page">${html}</main>${script}</body></html>`;
 }

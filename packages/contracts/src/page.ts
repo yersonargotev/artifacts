@@ -24,7 +24,7 @@ const heading = (part: string): PageComponentAttribute => ({ description: `The $
 
 /**
  * The components a page composes with, besides plain HTML. Every element also takes id, title and lang.
- * The platform renders them without scripts, so a page reads the same in every browser and in the app; nothing filters or counts live.
+ * The platform renders them on the server, so a page reads complete in every browser and in the app. In Chrome its own enhancement script adds table sorting and filtering, copying, chart tooltips, tabs and the current toc section.
  */
 export const pageComponents = {
   stats: { description: 'A row of headline figures that wraps on narrow screens. Holds only <stat>.', attributes: {} },
@@ -55,7 +55,7 @@ export const pageComponents = {
     description: 'A block that stands out from the text with an icon, a title and a tinted surface, for a warning, a tip or context the reader must not miss. Use <note> for a single statement.',
     attributes: { tone: { description: 'Its colour and icon; info when absent.', values: pageCalloutTones }, title: heading('callout'), variant, span },
   },
-  tabs: { description: 'Variants of the same content, such as one command per package manager. Holds only <tab>. Without scripts every tab shows as a section titled by its label.', attributes: {} },
+  tabs: { description: 'Variants of the same content, such as one command per package manager. Holds only <tab>. In Chrome the platform turns them into tabs; without scripts every tab shows as a section titled by its label.', attributes: {} },
   tab: { description: 'One variant inside <tabs>.', attributes: { label: { description: 'The name of the tab, shown as its title.', required: true } } },
   meter: {
     description: 'A progress bar or a share with its label. Its text is the label, and the percentage shows beside it.',

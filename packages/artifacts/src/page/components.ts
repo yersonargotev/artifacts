@@ -139,6 +139,7 @@ export const tocStyle = [
   '.toc li+li{margin-top:2px}',
   '.toc a{text-decoration:none}',
   '@media (hover:hover) and (pointer:fine){.toc a:hover{text-decoration:underline}}',
+  '@media (min-width:721px){.sidebar>aside:has(.toc){align-self:stretch}.sidebar>aside .toc{position:sticky;top:24px;max-height:calc(100vh - 48px);overflow-y:auto;border-left:0;padding-left:16px;box-shadow:inset 2px 0 var(--line)}}',
   'h2[id]{scroll-margin-top:16px}',
 ].join('\n');
 

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { test } from 'node:test';
 import { Script } from 'node:vm';
 import { canvasDocument } from '../apps/publication/src/canvas.ts';
-import { markdownPolicy, markdownPreviewSandbox, previewDocument, publicationDocument, staticHtmlNotice } from '../apps/publication/src/document.ts';
+import { enhancedPagePolicy, enhancedPageSandbox, markdownPolicy, markdownPreviewSandbox, previewDocument, publicationContent, publicationDocument, staticHtmlNotice } from '../apps/publication/src/document.ts';
+import { enhancementScript, validatePage } from '../packages/artifacts/src/page/index.ts';
 import { frameThemeListener, frameThemeMessage } from '../packages/artifacts/src/panel/theme.ts';
 import { createPublicationApp } from '../apps/publication/src/http.ts';
 import { escapeHtml } from '../apps/publication/src/markup.ts';
@@ -400,7 +401,7 @@ test('previewDocument carries the panel theme to the root, the boards, and later
   assert(published.includes('<style>:root{color-scheme:light dark;background:Canvas;color:CanvasText}</style>') && !published.includes('<script>'), 'a published source listing follows the system appearance');
 });
 
-async function publishedKind(content: { kind: 'html' | 'markdown'; text: string }) {
+async function publishedKind(content: { kind: 'html' | 'markdown' | 'page'; text: string }) {
   const snapshot = { ...artifact.revision.snapshot, content };
   const handler = createPublicationApp(environment(), async (input) => String(input).endsWith('/consume')
     ? Response.json({ artifactId: 'artifact-a', userId: 'owner-a', sessionId: 'session-a', expiresAt: Date.now() + 60_000 })
@@ -443,6 +444,49 @@ test('the Código view of a published Markdown page shows its stored source', as
   const body = await content.text();
   assert(body.includes(`<pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:17px/1.6 system-ui">${escapeHtml(wiki)}</pre>`));
   assert(!/<h1|<a |<script/.test(body));
+});
+
+const scriptsOf = (html: string) => [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(([, body]) => body);
+const staticOf = (html: string) => html.replace(/<meta http-equiv="Content-Security-Policy" content="script-src '[^']+'">/, '').replace(`<script>${enhancementScript}</script>`, '');
+const enhancementHash = `'sha256-${createHash('sha256').update(enhancementScript).digest('base64')}'`;
+const tablePage = '<h1>Gastos</h1><table><thead><tr><th>Día</th><th>Total</th></tr></thead><tbody><tr><td>Sábado</td><td>120 000</td></tr><tr><td>Domingo</td><td>85 000</td></tr></tbody></table>';
+
+test('a published page runs the platform enhancement only on the Chrome path, pinned by its hash', async () => {
+  const { get } = await publishedKind({ kind: 'page', text: tablePage });
+  const agents = {
+    chrome: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36',
+    safari: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15',
+    'iOS app': 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
+    'Android app': 'Mozilla/5.0 (Linux; Android 15; Pixel 9 Build/AP3A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/154.0.0.0 Mobile Safari/537.36',
+    'Chrome 151': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36',
+    firefox: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:152.0) Gecko/20100101 Firefox/152.0',
+  };
+  const served: Record<string, string> = {};
+  for (const [name, agent] of Object.entries(agents)) {
+    const enhanced = name === 'chrome';
+    const outer = await (await get('/a/artifact-a', agent)).text();
+    assert(outer.includes(`sandbox="${enhanced ? enhancedPageSandbox : markdownPreviewSandbox}"`), `${name} frames the page with ${enhanced ? 'scripts allowed' : 'no scripts'}`);
+    const content = await get('/a/artifact-a/r/revision-1/content', agent);
+    assert.equal(content.headers.get('content-security-policy'), enhanced ? enhancedPagePolicy : markdownPolicy, name);
+    assert.equal(content.headers.get('connection-allowlist'), null, `${name}: an empty allowlist would block the page's links`);
+    served[name] = await content.text();
+    assert.deepEqual(scriptsOf(served[name]), enhanced ? [enhancementScript] : [], `${name} serves ${enhanced ? 'only the platform script' : 'no script'}`);
+  }
+  for (const name of Object.keys(agents).filter((name) => name !== 'chrome')) assert.equal(served[name], staticOf(served.chrome!), `${name} gets the static page that Chrome gets before the enhancement`);
+  assert.notEqual(served.chrome, staticOf(served.chrome!));
+  assert.deepEqual(enhancedPagePolicy.match(/script-src ([^;]+);/)?.[1], enhancementHash, 'the policy admits the enhancement script by its hash and no other script');
+  assert.equal(enhancedPagePolicy, markdownPolicy.replace("script-src 'none'", `script-src ${enhancementHash}`).replace('; sandbox ', '; sandbox allow-scripts '), 'the enhanced policy differs from the static one only in the script it admits and allow-scripts');
+  assert(served.chrome!.includes(`<meta http-equiv="Content-Security-Policy" content="script-src ${enhancementHash}">`), 'the document carries the same pin, so an export keeps it');
+});
+
+test('the content policy keeps author scripts and event handlers out of a page, so an enhanced page runs only the platform script', () => {
+  const rejected = ['<p>Uno</p><script>alert(1)</script>', '<p onclick="go()">Uno</p>', '<img src="x" onerror="alert(1)" alt="">', '<a href="javascript:alert(1)">Uno</a>', '<p style="color:red">Uno</p>', '<svg onload="alert(1)"></svg>'];
+  for (const text of rejected) assert.notDeepEqual(validatePage(text, []), [], `saving rejects ${text}`);
+  const stored = { ...artifact.revision.snapshot, files: [], content: { kind: 'page' as const, text: `<p onclick="go()">Uno</p><script>alert(1)</script><a href="javascript:alert(2)">Dos</a>${tablePage}` } };
+  const { document, policy } = publicationContent(stored, true, 'render');
+  assert.deepEqual(scriptsOf(document), [enhancementScript], 'a stored page that slipped a script past an older vocabulary still renders with the platform script alone');
+  assert(!/onclick|alert|javascript:/.test(staticOf(document)));
+  assert.doesNotMatch(policy, /script-src[^;]*unsafe/, 'the policy allows no inline script but the hashed one');
 });
 
 test('only a Markdown page or its content accepts view=source, and no other query', async () => {

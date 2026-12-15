@@ -16,6 +16,10 @@ _Avoid_: Wiki entry, note
 The named look of a page or Markdown, `catppuccin` by default, with an accent and a shape that it validates. The platform turns it into colors, fonts and shapes in both appearances.
 _Avoid_: Direction, style, skin
 
+**Enhancement**:
+The platform's own script that adds behavior to a page already drawn in full on the server: sorting and filtering tables, copying code, chart tooltips, tabs and the current section of the table of contents. The panel and the publication serve it only to Chrome 152 and newer, where the connection allowlist is verified, and every other engine reads the static page there. An export carries it, so any browser that opens the export with scripts on runs it.
+_Avoid_: Hydration, interactivity, author script
+
 **Direction**:
 The legacy read format of a page's look: a ground, an accent, a type pairing and a shape. Pages written between #324 and themes stored one. It still renders, and no write takes it.
 _Avoid_: Theme

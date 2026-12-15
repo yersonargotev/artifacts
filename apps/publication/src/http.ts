@@ -172,7 +172,7 @@ export function createPublicationApp(environment: PublicationEnvironment, fetchB
       if (contentRequest) {
         if (request.headers.get('sec-fetch-dest') !== 'iframe') return new Response('El contenido solo está disponible dentro de su publicación.', { status: 403, headers: routeHeaders });
         const content = publicationContent(artifact.revision.snapshot, interactive, view);
-        // An empty connection allowlist also blocks link navigations, so content that follows its links omits it. That content runs no scripts.
+        // An empty connection allowlist also blocks link navigations, so content that follows its links omits it. That content runs no script but a page's enhancement, whose policy keeps connect-src 'none'.
         const connections: Record<string, string> = content.navigates ? {} : { 'connection-allowlist': '()' };
         return new Response(content.document, { headers: { ...headers, 'content-security-policy': content.policy, ...connections } });
       }

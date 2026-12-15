@@ -13,7 +13,7 @@ Write a **page** (`content.kind: "page"`) unless the work needs something only a
 
 Write a **Document** only for one of these:
 
-- An interactive tool that needs scripts, such as a calculator, a simulator, a live filter, or a game. A page runs no scripts.
+- An interactive tool that needs scripts, such as a calculator, a simulator, or a game. A page runs no author scripts. In Chrome the platform alone sorts and filters its tables, copies code, shows chart values, switches tabs and marks the current `<toc>` section.
 - A look or layout the user asks for that components and a theme cannot give.
 - Several boards in one design canvas: `design`.
 - A revision of an existing `html` or `design` Document. Convert it to a page only when the user asks.
@@ -117,7 +117,7 @@ Components share four attributes, and each takes only the ones its entry in `pag
 </rows>
 ```
 
-`<table>` sits on its own surface and scrolls sideways when wider than the screen. A cell that holds only a figure stays on one line with aligned digits.
+`<table>` sits on its own surface and scrolls sideways when wider than the screen. A cell that holds only a figure stays on one line with aligned digits. Put the header row in `<thead>`: in Chrome a reader can then sort by any column, and filter a table of six or more rows.
 
 ```html
 <table><caption>Trip expenses</caption><thead><tr><th scope="col">Day</th><th scope="col">Item</th><th scope="col">Total</th></tr></thead><tbody><tr><td>Saturday</td><td>Transport</td><td>120 000 COP</td></tr><tr><td>Sunday</td><td>Boat</td><td>85 000 COP</td></tr></tbody></table>
