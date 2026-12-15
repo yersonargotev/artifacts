@@ -192,6 +192,15 @@ try {
   await page.evaluate(() => document.exitFullscreen());
   await page.waitForFunction(() => !document.fullscreenElement);
   await page.waitForFunction((element) => element === document.activeElement, await fullscreenButton.elementHandle(), { timeout: 2_000 }).catch(() => assert.fail('leaving fullscreen returns the focus to Pantalla completa'));
+  await fullscreenButton.click();
+  await page.waitForFunction(() => document.fullscreenElement !== null && document.activeElement === document.fullscreenElement);
+  // The browser reports the exit a frame after exitFullscreen resolves, so a control focused in between must keep the focus.
+  assert.equal(await page.evaluate(async (control) => {
+    await document.exitFullscreen();
+    control.focus();
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    return document.activeElement === control;
+  }, await detailLink.elementHandle()), true, 'a control focused as fullscreen closes keeps the focus');
   const pendingMenu = await openBarMenu(page);
   assert.deepEqual(pendingMenu.heading, ['Borrador con cambios', 'Revisión 2'], 'the title menu heading names the artifact and its head revision');
   assert.deepEqual(pendingMenu.items, [['Ver detalle', `/artifacts/${pending.artifactId}`, null], ['Abrir publicación', pending.publication!.url, null], ['Pantalla completa', null, 'f'], ['Mover a proyecto…', `/move?artifactId=${pending.artifactId}`, null], ['Eliminar…', `/artifacts/${pending.artifactId}/delete?return=%2F%3Fproject%3DLectura`, null]], 'the title menu lists Ver detalle, Abrir publicación, Pantalla completa with its f key, Mover, and Eliminar');
