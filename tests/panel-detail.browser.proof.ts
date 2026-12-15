@@ -115,10 +115,22 @@ try {
   assert.equal(await page.locator('.preview').evaluate((frame) => frame.getBoundingClientRect().width), 390);
   assert(desktopWidth > 390);
   await capture('preview-mobile-toggle');
-  await page.getByRole('button', { name: 'Abrir vista previa en pantalla completa', exact: true }).press('Enter');
-  await page.waitForFunction(() => document.fullscreenElement === document.querySelector('iframe.preview'));
+  const fullscreen = page.getByRole('button', { name: 'Abrir vista previa en pantalla completa', exact: true });
+  await fullscreen.press('Enter');
+  await page.waitForFunction(() => document.fullscreenElement === document.querySelector('iframe.preview') && document.activeElement === document.fullscreenElement).catch(() => assert.fail('fullscreen moves the focus into the frame'));
   await page.evaluate(() => document.exitFullscreen());
-  await page.getByRole('button', { name: 'Escritorio', exact: true }).press('Enter');
+  await page.waitForFunction((element) => element === document.activeElement, await fullscreen.elementHandle(), { timeout: 2_000 }).catch(() => assert.fail('leaving fullscreen returns the focus to the fullscreen button'));
+  await fullscreen.press('Enter');
+  await page.waitForFunction(() => document.fullscreenElement === document.querySelector('iframe.preview') && document.activeElement === document.fullscreenElement);
+  // The browser reports the exit a frame after exitFullscreen resolves, so a control focused in between must keep the focus.
+  const desktop = page.getByRole('button', { name: 'Escritorio', exact: true });
+  assert.equal(await page.evaluate(async (control) => {
+    await document.exitFullscreen();
+    control.focus();
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    return document.activeElement === control;
+  }, await desktop.elementHandle()), true, 'a control focused as fullscreen closes keeps the focus');
+  await desktop.press('Enter');
   browsing = true;
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
