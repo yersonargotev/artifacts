@@ -257,7 +257,7 @@ The phone sheet:
 
 The app keeps its tokens and client registration in the platform secure store, and its status in memory (`apps/mobile/src/session.ts`, `session-store.ts`, `session-state.ts`). States: `Checking`, `SignedIn`, `SignedOut(notice?)`. The root layout routes `SignedIn` to the two tabs, Leer and Compartidos conmigo, and `SignedOut` to the sign-in screen. The account menu in the tab header signs out.
 
-Invariants: only one refresh runs at a time, and it reads the stored tokens itself, because the provider rotates refresh tokens. Leaving `SignedIn` switches the screens to `SignedOut` first, then deletes the tokens and the last-seen cache, then asks the server to revoke the refresh token without waiting for the answer. Each session is a generation: a refresh or a read that started in an ended session saves no tokens and caches nothing. A refresh that cannot reach the server leaves the session alone. A new install starts signed out, because iOS keeps Keychain items after the app is deleted.
+Invariants: only one refresh runs at a time, and it reads the stored tokens itself, because the provider rotates refresh tokens. Leaving `SignedIn` switches the screens to `SignedOut` first, then deletes the tokens and the last-seen cache, then asks the server to revoke the refresh token without waiting for the answer. Each session is a generation: a refresh or a read that started in an ended session saves no tokens and caches nothing, and a token request that started in one sends no refresh token. A refresh that cannot reach the server leaves the session alone. A new install starts signed out, because iOS keeps Keychain items after the app is deleted.
 
 | From | Event | Guard | To | Code |
 | --- | --- | --- | --- | --- |
@@ -267,6 +267,7 @@ Invariants: only one refresh runs at a time, and it reads the stored tokens itse
 | `SignedOut` | sign-in | refused, dismissed, or unreachable | `SignedOut(notice)` | `session.ts` `signIn`, `session-state.ts` `signInNotice` |
 | `SignedIn` | token needed | access token expires within 30 s | refresh, or join the one in flight, then `SignedIn` | `session-store.ts` `accessToken` |
 | `SignedOut` | refresh returns | started in an ended session | unchanged; the tokens are not saved and the caller gets `SessionEnded` | `session-store.ts` `renew` |
+| `SignedOut` | token request resumes after reading the tokens | started in an ended session | unchanged; no refresh starts and the caller gets `SessionEnded` | `session-store.ts` `accessToken` |
 | `SignedIn` | refresh | `invalid_grant` | `SignedOut(expired or refused)` | `session.ts` `refresh`, `use-read.ts` |
 | `SignedIn` | refresh | network failure | unchanged; the read is offline | `session.ts` `refresh` |
 | `SignedIn` | REST 401 | — | `SignedOut(expired)` | `screen.ts` `failure`, `use-read.ts` |
@@ -286,9 +287,9 @@ Each app screen renders one `Screen<T>` value from one read (`apps/mobile/src/sc
 
 ## Mobile paged list
 
-A paged screen reads its first page as a screen read, so the first page is cached and refreshed there. The pages after it live in memory as `Pages<T>`, the loaded items and a `Tail` (`apps/mobile/src/pages.ts` `nextPages`, `use-pages.ts`). States of the tail: `More(cursor)`, `Loading(cursor)`, `Failed(cursor, error)`, `End`. The reading list (`apps/mobile/app/(tabs)/index.tsx`) pages project sections instead of rows: each page is grouped the way the panel groups one page, and a section that ends one page joins the next page's first section when both name the same project. While a new filter loads, the previous list stays on screen; the list remounts when the new filter's first page arrives, so a new filter opens at the top as the panel's does.
+A paged screen reads its first page as a screen read, so the first page is cached and refreshed there. The pages after it live in memory as `Pages<T>`, the loaded items and a `Tail` (`apps/mobile/src/pages.ts` `nextPages`, `createPageRequests`, `use-pages.ts`). States of the tail: `More(cursor)`, `Loading(cursor)`, `Failed(cursor, error)`, `End`. The reading list (`apps/mobile/app/(tabs)/index.tsx`) pages project sections instead of rows: each page is grouped the way the panel groups one page, and a section that ends one page joins the next page's first section when both name the same project. While a new filter loads, the previous list stays on screen; the list remounts when the new filter's first page arrives, so a new filter opens at the top as the panel's does.
 
-Invariants: at most one page request runs, and only a response for the cursor in flight changes the list. A new first page, from the cache, the network, or a pull to refresh, restarts the tail from its `nextCursor`. Scrolling requests only from `More`; `Failed` waits for the retry button.
+Invariants: at most one page request runs, and only a response for the cursor in flight changes the list. A new first page, from the cache, the network, or a pull to refresh, restarts the tail from its `nextCursor`. A scroll or retry that lands while a request for an earlier first page runs waits for it, then runs against the list on screen, so it is neither dropped nor sent beside the old request. Scrolling requests only from `More`; `Failed` waits for the retry button.
 
 | From | Event | Guard | To |
 | --- | --- | --- | --- |
@@ -303,12 +304,12 @@ Invariants: at most one page request runs, and only a response for the cursor in
 
 The detail reads the share list as a second screen read, which its pull to refresh reloads with the detail, and the share section runs one write at a time as a `ShareWrite` (`apps/mobile/src/shares.ts` `next`, `shares-section.tsx`). States: `Idle`, `Confirming(unshare)`, `Sending(intent)`, `Done(intent, notification?)`, `Failed(invalid email)`, `Failed(intent, error)`. An intent carries its request ID.
 
-Invariants: a request starts only on the move into `Sending`, so an invalid address never reaches the network. A tap that repeats the failed intent (the same normalized address and notify choice, or the same share) reuses its request ID, so the server replays a write it already applied. Nothing retries on its own, and writes are never queued offline. Shares are sent with `requireNew`, so an address that already has access fails as `exists` instead of sending a second invitation.
+Invariants: a request starts only on the move into `Sending`, so an invalid address never reaches the network. An intent that failed offline or `rejected` may have been applied, so it stays unsettled until it is sent again and answered, through an invalid address, a cancelled removal, or another write. A tap that repeats an unsettled intent (the same normalized address and notify choice, or the same share) reuses its request ID, so the server replays a write it already applied. A refusal the server explained (`exists`, `share-limit`, `request-conflict`) settles the intent. Nothing retries on its own, and writes are never queued offline. Shares are sent with `requireNew`, so an address that already has access fails as `exists` instead of sending a second invitation.
 
 | From | Event | Guard | To |
 | --- | --- | --- | --- |
 | not `Sending` or `Confirming` | share tapped | address fails the contracts' email schema | `Failed(invalid email)` |
-| not `Sending` or `Confirming` | share tapped | valid address | `Sending(share)`, with the failed intent's request ID when it is the same intent, else a new one |
+| not `Sending` or `Confirming` | share tapped | valid address | `Sending(share)`, with an unsettled intent's request ID when it is the same intent, else a new one |
 | not `Sending` or `Confirming` | remove tapped | — | `Confirming(unshare)`, with the same request ID rule |
 | `Confirming` | cancel | — | `Idle` |
 | `Confirming` | confirm | — | `Sending(unshare)` |
@@ -319,11 +320,11 @@ Invariants: a request starts only on the move into `Sending`, so an invalid addr
 
 The reader's Publicar publishes the revision its header names through one `Publish` value (`apps/mobile/src/publish.ts` `nextPublish`, `use-publish.ts`). States: `Idle`, `Confirming(intent)`, `Sending(intent)`, `Done(publication)`, `Failed(reason, error, intent)` with reason `offline`, `conflict`, or `rejected`. The intent is the `PublishInput`: a request ID generated when the owner taps publish, that revision, and the publication version the reader last read (0 when unpublished).
 
-Invariants: at most one publish request runs. A retry sends the same intent, so the store replays its receipt instead of publishing twice. Nothing retries on its own, and nothing is queued offline. A conflict cannot be retried, because its expected version is stale; the reader reads the artifact again and the owner asks again. The action is hidden when the head revision is the published one.
+Invariants: at most one publish request runs. A retry sends the same intent, so the store replays its receipt instead of publishing twice. Nothing retries on its own, and nothing is queued offline. A conflict cannot be retried, because its expected version is stale; the reader reads the artifact again and the owner asks again. The action is hidden when the head revision is the published one, and after a publish the reader shows the publication it made until a read brings a newer one (`publish.ts` `afterPublish`), so Publicar hides before the reread lands. Cancelling an `offline` or `rejected` failure keeps its intent unsettled, because the store may have published it; asking again for the same revision and expected version sends that intent, so the store replays its receipt instead of answering `conflict`.
 
 | From | Event | Guard | To |
 | --- | --- | --- | --- |
-| `Idle`, `Done`, `Failed(conflict)` | publish tapped | head is not published | `Confirming(intent)` with a new request ID |
+| `Idle`, `Done`, `Failed(conflict)` | publish tapped | head is not published | `Confirming(intent)` with a new request ID, or the unsettled intent when it names the same revision and version |
 | `Confirming` | cancel | — | `Idle` |
 | `Confirming` | confirm | — | `Sending(intent)` |
 | `Sending` | published | — | `Done(publication)`; the reader reads the artifact again |
@@ -331,7 +332,7 @@ Invariants: at most one publish request runs. A retry sends the same intent, so 
 | `Sending` | failed | 409 `conflict` | `Failed(conflict)`; the reader reads the artifact again |
 | `Sending` | failed | other error | `Failed(rejected)`; a 401 ends the session instead |
 | `Failed(offline)`, `Failed(rejected)` | retry | — | `Sending(intent)`, same request ID |
-| `Failed(offline)`, `Failed(rejected)` | cancel | — | `Idle` |
+| `Failed(offline)`, `Failed(rejected)` | cancel | — | `Idle`, keeping the intent unsettled |
 
 ## Mobile reader
 
@@ -366,3 +367,7 @@ Ranked by impact. Each confirmed finding has a runtime repro.
 | 7 | Removing a guest's last share leaves their sessions and refresh tokens inert. Sharing again revives them. | A guest whose access was removed regained every old session and token when shared again. | Fixed in [#195](https://github.com/yersonargotev/artifacts/pull/195) |
 | 8 | The selection bar mints a request ID per submit, so a double click sends two commands. | An extra receipt. The command is absolute, so nothing changes twice. | Gone: the panel no longer has a selection bar ([#271](https://github.com/yersonargotev/artifacts/issues/271)) |
 | 9 | A batch that exhausts its constraint retries throws a raw constraint error, which REST reports as 503 and Sentry. | Noise under heavy contention. A retry with the same request ID is safe. | Suspected |
+| 10 | A mobile token request that read the tokens before sign-out started its refresh after it, in the new generation, so the refresh read the tokens before the delete and saved the rotated ones. | Sign-out left valid tokens in the Keychain, and the next launch was signed in. | Fixed; `tests/mobile-shell.test.ts` |
+| 11 | The mobile reader kept offering Publicar until its reread landed, and a cancelled offline publish took a new request ID. Both sent a stale expected version. | The owner was told the publication changed elsewhere after their own publish. | Fixed; `tests/mobile-publish.test.ts` |
+| 12 | A mobile scroll that landed while a page for an earlier first page loaded was dropped when the cursors matched, and sent beside it when they did not. | The list stopped at its end until the user scrolled away and back, and two page requests ran. | Fixed; `tests/mobile-library.test.ts` |
+| 13 | A mobile share whose answer was lost lost its request ID after an invalid address, a cancelled removal, or another write. | Sharing the same address again answered "ya tiene acceso" for access the owner's own tap had granted. | Fixed; `tests/mobile-shares.test.ts` |

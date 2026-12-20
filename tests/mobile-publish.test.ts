@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createArtifactHttpClient, HttpError } from '../packages/client/src/index.ts';
 import type { Snapshot } from '../packages/contracts/src/index.ts';
-import { nextPublish, publishIntent, startPublish, type Publish, type PublishEvent, type PublishIntent } from '../apps/mobile/src/publish.ts';
+import { afterPublish, nextPublish, publishIntent, startPublish, type Publish, type PublishEvent, type PublishIntent } from '../apps/mobile/src/publish.ts';
 import { fixture, grant } from './helpers.ts';
 
 const fullScope = 'openid profile offline_access artifacts:read artifacts:write artifacts:publish';
@@ -38,7 +38,28 @@ test('a failure without network keeps the intent, and only the retry button send
   assert.deepEqual(failed, { kind: 'failed', reason: 'offline', error: offline, intent });
   assert.deepEqual(run([{ kind: 'asked', intent: { ...intent, input: { ...intent.input, requestId: 'mobile-publish-2' } } }], failed), failed);
   assert.deepEqual(run([{ kind: 'retried' }], failed), { kind: 'sending', intent });
-  assert.deepEqual(run([{ kind: 'cancelled' }], failed), { kind: 'idle' });
+  assert.deepEqual(run([{ kind: 'cancelled' }], failed), { kind: 'idle', unsettled: intent });
+});
+
+test('a publish whose answer was lost and was dismissed replays its request ID when the owner asks again for the same revision', () => {
+  const failed = run([{ kind: 'asked', intent }, { kind: 'confirmed' }, { kind: 'failed', error: offline }]);
+  const again = { input: { ...intent.input, requestId: 'mobile-publish-2' }, sequence: 2 };
+  const confirmed = run([{ kind: 'cancelled' }, { kind: 'asked', intent: again }, { kind: 'cancelled' }, { kind: 'asked', intent: again }, { kind: 'confirmed' }], failed);
+  assert.deepEqual(confirmed, { kind: 'sending', intent }, 'the dismissed intent is sent again, not a new one that would conflict with it');
+  const newer = { input: { ...intent.input, requestId: 'mobile-publish-3', revisionId: 'r3', expectedPublicationVersion: 2 }, sequence: 3 };
+  assert.deepEqual(run([{ kind: 'cancelled' }, { kind: 'asked', intent: newer }, { kind: 'confirmed' }], failed), { kind: 'sending', intent: newer }, 'another revision or version is a new intent');
+});
+
+test('after publishing, the reader shows the publication it made until a read brings a newer one, so Publicar does not offer it again', () => {
+  const shown = { artifactId: 'a1', headRevisionId: 'r2', revision: { sequence: 2 }, publication: { revisionId: 'r1', version: 1, url: 'https://published.example.test/a/a1' } };
+  const done = run([{ kind: 'asked', intent }, { kind: 'confirmed' }, { kind: 'published', publication }]);
+  const known = afterPublish(shown, done);
+  assert.deepEqual(known.publication, { revisionId: 'r2', version: 2, url: publication.url });
+  assert.equal(publishIntent(known, 'mobile-publish-again'), undefined, 'the published head offers no publish');
+  const reread = { ...shown, publication: { revisionId: 'r3', version: 3, url: publication.url } };
+  assert.equal(afterPublish(reread, done), reread, 'a newer read wins');
+  assert.equal(afterPublish({ ...shown, artifactId: 'a2' }, done).publication, shown.publication, 'another artifact keeps its own facts');
+  assert.equal(afterPublish(shown, { kind: 'idle' }), shown);
 });
 
 test('a version conflict cannot be retried; a new intent from the reloaded detail can be confirmed', () => {

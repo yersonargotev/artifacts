@@ -41,7 +41,7 @@ export function createSessionStore({ secrets, storage, cache, refresh, revoke, n
   const renew = async (): Promise<Tokens> => {
     const started = generation;
     const tokens = await readTokens();
-    if (!tokens) throw new SessionEnded();
+    if (!tokens || started !== generation) throw new SessionEnded();
     if (tokens.expiresAt > now() + 30_000) return tokens;
     if (!tokens.refreshToken) throw new SessionEnded(refreshNotice({ code: 'invalid_grant' }));
     const renewed = await refresh(tokens.refreshToken);
@@ -86,10 +86,12 @@ export function createSessionStore({ secrets, storage, cache, refresh, revoke, n
       if (tokens?.refreshToken) void revoke(tokens.refreshToken).catch(() => {});
     },
     // One refresh at a time: the provider rotates refresh tokens.
+    // A call that began before the session ended starts no refresh, because its refresh would belong to the next generation and save tokens after sign-out.
     async accessToken(): Promise<string> {
       if (!refreshing) {
+        const started = generation;
         const tokens = await readTokens();
-        if (!tokens) throw new SessionEnded();
+        if (!tokens || started !== generation) throw new SessionEnded();
         if (tokens.expiresAt > now() + 30_000) return tokens.accessToken;
       }
       return (await (refreshing ?? startRefresh())).accessToken;

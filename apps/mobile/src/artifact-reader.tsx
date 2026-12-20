@@ -12,7 +12,7 @@ import { markChosen } from './open-timing.ts';
 import { publicationState } from './library.ts';
 import { StateLabel } from './list-row.tsx';
 import type { Page, Tail } from './pages.ts';
-import { publishIntent, type Publish, type PublishEvent } from './publish.ts';
+import { afterPublish, publishIntent, type Publish, type PublishEvent } from './publish.ts';
 import { usePublish } from './use-publish.ts';
 import { positionText, previewOf, publishableOf, readerPages, sharedPreviewOf, wantsMore, type Publishable, type ReaderRow, type SharedItem } from './reader.ts';
 import { moreArtifactsFailure, relativeTime, type LibraryItem } from './reading-list.ts';
@@ -111,7 +111,7 @@ type FrameProps = { position: string; current: boolean; chrome: ChromeControl; o
 const fullscreenTool = (run: () => void): Tool => ({ label: 'Pantalla completa', short: 'Pantalla', icon: '⤢', run });
 const publicationTool = (url: string): Tool => ({ label: 'Abrir publicación', short: 'Publicación', icon: '◎', run: () => void WebBrowser.openBrowserAsync(url) });
 
-function OwnedPage({ item, publishable, tone, onChanged, refresh, onFullscreen, ...frame }: FrameProps & {
+function OwnedPage({ item, publishable: read, tone, onChanged, refresh, onFullscreen, ...frame }: FrameProps & {
   item: LibraryItem; publishable: Publishable; tone: ((project: string) => ProjectTone) | undefined; onChanged: () => void; refresh: (artifactId: string) => Promise<void>;
 }) {
   const theme = useTheme();
@@ -120,6 +120,7 @@ function OwnedPage({ item, publishable, tone, onChanged, refresh, onFullscreen, 
   const { state: publish, dispatch, send: sendPublish } = usePublish(() => refresh(artifactId));
   // A timed-out publish may still have landed, so every attempt reloads the list.
   const send = (event: PublishEvent) => sendPublish(event).finally(onChanged);
+  const publishable = afterPublish(read, publish);
   const { publication } = publishable;
   const state = publicationState(publishable);
 

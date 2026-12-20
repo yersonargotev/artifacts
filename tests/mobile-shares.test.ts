@@ -40,7 +40,20 @@ test('unsharing asks first, cancel sends nothing, and confirm sends the share wi
   const write = run([{ kind: 'confirm' }], confirming);
   assert.deepEqual(write, { kind: 'sending', intent: { kind: 'unshare', requestId: 'unshare-request-1', share: ana } });
   const retried = run([{ kind: 'refused', error: { kind: 'offline' } }, { kind: 'ask', share: ana, requestId: 'unshare-request-2' }], write);
-  assert.deepEqual(retried, confirming, 'a retried unshare asks again with the first request ID');
+  assert.deepEqual(retried.kind === 'confirming' && retried.intent, confirming.kind === 'confirming' && confirming.intent, 'a retried unshare asks again with the first request ID');
+});
+
+test('a write whose answer was lost keeps its request ID through an invalid address, a cancelled removal, or another write', () => {
+  const share = (email: string, requestId: string): ShareWriteEvent => ({ kind: 'share', email, notify: true, requestId });
+  const lost = run([share('ana@example.com', 'share-request-1'), { kind: 'refused', error: { kind: 'offline' } }]);
+  const resent = (write: ShareWrite) => (write.kind === 'sending' ? write.intent.requestId : undefined);
+  assert.equal(resent(run([share('ana@', 'share-request-2'), share('ana@example.com', 'share-request-3')], lost)), 'share-request-1', 'after a typo');
+  assert.equal(resent(run([{ kind: 'ask', share: ana, requestId: 'unshare-request-1' }, { kind: 'cancel' }, share('ana@example.com', 'share-request-3')], lost)), 'share-request-1', 'after a cancelled removal');
+  const other = run([share('bob@example.com', 'share-request-2'), { kind: 'sent' }, share('ana@example.com', 'share-request-3')], lost);
+  assert.equal(resent(other), 'share-request-1', 'after another address was shared');
+  assert.equal(resent(run([{ kind: 'sent' }, share('ana@example.com', 'share-request-4')], other)), 'share-request-4', 'a settled intent gives up its request ID');
+  const explained = run([share('ana@example.com', 'share-request-1'), { kind: 'refused', error: { kind: 'exists' } }, share('ana@', 'share-request-2'), share('ana@example.com', 'share-request-3')]);
+  assert.equal(resent(explained), 'share-request-3', 'a refusal the server explained applied nothing, so the next tap is a new intent');
 });
 
 test('while a write is sending or confirming, other taps change nothing, and a failure never retries on its own', () => {

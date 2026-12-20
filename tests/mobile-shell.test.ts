@@ -202,6 +202,44 @@ test('a read that resolves while sign-out clears the cache is not cached for the
   assert.equal(await cache.get(['identity']), undefined);
 });
 
+test('a token request that began before sign-out starts no refresh, so sign-out leaves no tokens behind', async () => {
+  const secrets = memorySecrets({ tokens: expired('r1') });
+  const firstRead = gate();
+  let hold = false;
+  const read = secrets.getItemAsync;
+  secrets.getItemAsync = async (key) => {
+    const value = await read(key);
+    if (hold) { hold = false; await firstRead.opened; }
+    return value;
+  };
+  // The secure store runs its calls in order, so a read queued before sign-out's delete still sees the tokens: hold the delete to replay that order.
+  const deleting = gate();
+  const remove = secrets.deleteItemAsync;
+  secrets.deleteItemAsync = async (key) => { await deleting.opened; await remove(key); };
+  const storage = installedStorage();
+  const answer = gate();
+  const sent: string[] = [];
+  const store = createSessionStore({ secrets, storage, cache: createLastSeenCache(storage), refresh: async (refreshToken) => { sent.push(refreshToken); await answer.opened; return renewed(); }, revoke: async () => {} });
+  await store.restore();
+  hold = true;
+  const token = assert.rejects(store.accessToken(), SessionEnded);
+  await tick();
+  const ended = store.end();
+  await tick();
+  firstRead.open();
+  await tick();
+  await tick();
+  deleting.open();
+  await ended;
+  answer.open();
+  await token;
+  assert.deepEqual(sent, [], 'no refresh token is sent for an ended session');
+  assert.equal(secrets.items.has('tokens'), false, 'no tokens are saved after sign-out');
+  const relaunched = createSessionStore({ secrets, storage, cache: createLastSeenCache(storage), refresh: async () => renewed(), revoke: async () => {} });
+  await relaunched.restore();
+  assert.deepEqual(relaunched.session(), { kind: 'signed-out' });
+});
+
 test('a caller that read the tokens before another refresh rotated them does not send the old refresh token', async () => {
   const secrets = memorySecrets({ tokens: expired('r1') });
   const paused: (() => void)[] = [];
