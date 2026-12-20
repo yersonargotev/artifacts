@@ -15,13 +15,15 @@ export type SendError =
   | { kind: 'rejected'; message: string };
 
 // Each intent keeps its request ID until it is done, so a retried tap replays the stored result instead of applying twice.
-export type ShareWrite =
+// An intent whose outcome the app does not know stays in `unsettled` through other taps, an invalid address or a cancelled removal; a failed write holds its own intent and lists only the others.
+export type ShareWrite = (
   | { kind: 'idle' }
   | { kind: 'confirming'; intent: UnshareIntent }
   | { kind: 'sending'; intent: Intent }
   | { kind: 'done'; intent: Intent; notification?: Notification }
   | { kind: 'failed'; error: { kind: 'invalid-email' } }
-  | { kind: 'failed'; intent: Intent; error: SendError };
+  | { kind: 'failed'; intent: Intent; error: SendError }
+) & { unsettled?: readonly Intent[] };
 
 // requestId is a fresh ID the reducer uses only when the tap starts a new intent.
 export type ShareWriteEvent =
@@ -32,30 +34,39 @@ export type ShareWriteEvent =
   | { kind: 'sent'; notification?: Notification }
   | { kind: 'refused'; error: SendError };
 
-const failedIntent = (write: ShareWrite) => (write.kind === 'failed' && 'intent' in write ? write.intent : undefined);
+// A lost answer or a server failure may hide a write the server applied; a refusal the server explained applied nothing.
+const unknownOutcome = (error: SendError) => error.kind === 'offline' || error.kind === 'rejected';
+const other = (intents: readonly Intent[], intent: Intent) => intents.filter((kept) => kept.requestId !== intent.requestId);
+
+function unsettledOf(write: ShareWrite): readonly Intent[] {
+  const kept = write.unsettled ?? [];
+  return write.kind === 'failed' && 'intent' in write && unknownOutcome(write.error) ? [...other(kept, write.intent), write.intent] : kept;
+}
+
+const withUnsettled = <T extends ShareWrite>(write: T, unsettled: readonly Intent[]): ShareWrite => (unsettled.length ? { ...write, unsettled } : write);
 
 export function next(write: ShareWrite, event: ShareWriteEvent): ShareWrite {
+  const unsettled = unsettledOf(write);
   switch (event.kind) {
     case 'share': {
       if (busy(write)) return write;
       const email = shareSchema.shape.email.safeParse(event.email);
-      if (!email.success) return { kind: 'failed', error: { kind: 'invalid-email' } };
-      const retried = failedIntent(write);
-      const same = retried?.kind === 'share' && retried.email === email.data && retried.notify === event.notify;
-      return { kind: 'sending', intent: { kind: 'share', requestId: same ? retried.requestId : event.requestId, email: email.data, notify: event.notify } };
+      if (!email.success) return withUnsettled({ kind: 'failed', error: { kind: 'invalid-email' } }, unsettled);
+      const retried = unsettled.find((intent) => intent.kind === 'share' && intent.email === email.data && intent.notify === event.notify);
+      const intent: Intent = { kind: 'share', requestId: retried?.requestId ?? event.requestId, email: email.data, notify: event.notify };
+      return withUnsettled({ kind: 'sending', intent }, other(unsettled, intent));
     }
     case 'ask': {
       if (busy(write)) return write;
-      const retried = failedIntent(write);
-      const same = retried?.kind === 'unshare' && retried.share.shareId === event.share.shareId;
-      return { kind: 'confirming', intent: { kind: 'unshare', requestId: same ? retried.requestId : event.requestId, share: event.share } };
+      const retried = unsettled.find((intent) => intent.kind === 'unshare' && intent.share.shareId === event.share.shareId);
+      return withUnsettled({ kind: 'confirming', intent: { kind: 'unshare', requestId: retried?.requestId ?? event.requestId, share: event.share } }, unsettled);
     }
-    case 'cancel': return write.kind === 'confirming' ? { kind: 'idle' } : write;
-    case 'confirm': return write.kind === 'confirming' ? { kind: 'sending', intent: write.intent } : write;
+    case 'cancel': return write.kind === 'confirming' ? withUnsettled({ kind: 'idle' }, unsettled) : write;
+    case 'confirm': return write.kind === 'confirming' ? withUnsettled({ kind: 'sending', intent: write.intent }, other(unsettled, write.intent)) : write;
     case 'sent':
       if (write.kind !== 'sending') return write;
-      return event.notification ? { kind: 'done', intent: write.intent, notification: event.notification } : { kind: 'done', intent: write.intent };
-    case 'refused': return write.kind === 'sending' ? { kind: 'failed', intent: write.intent, error: event.error } : write;
+      return withUnsettled(event.notification ? { kind: 'done', intent: write.intent, notification: event.notification } : { kind: 'done', intent: write.intent }, unsettled);
+    case 'refused': return write.kind === 'sending' ? withUnsettled({ kind: 'failed', intent: write.intent, error: event.error }, unsettled) : write;
   }
 }
 
